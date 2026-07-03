@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOMA.TONE · SM-01</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@200;300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- shown only when the module scripts fail to boot (e.g. opened via
+     file:// — browsers block ES modules there). main.js removes it. -->
+<div id="boot-warning" style="position:fixed;inset:0;z-index:99;background:#141218;color:#e6e1d3;font-family:'IBM Plex Mono',monospace;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;">
+  <div style="max-width:560px;border:1px solid #2b2733;padding:32px;font-size:12px;line-height:2;">
+    <div style="letter-spacing:0.35em;font-weight:500;margin-bottom:16px;">SOMA·TONE — NOT SERVED</div>
+    <div style="color:#a39e91;">
+      The instrument must be served over HTTP — module scripts do not load
+      from <span style="color:#c4a06a;">file://</span>.<br><br>
+      In the <span style="color:#c4a06a;">somatone</span> folder run:<br>
+      <span style="color:#e6e1d3;">python -m http.server 8093</span><br>
+      then open <span style="color:#c4a06a;">http://localhost:8093</span>
+    </div>
+  </div>
+</div>
+
+<header id="masthead">
+  <div class="wordmark">SOMA<span class="dot">·</span>TONE</div>
+  <div class="mast-readouts">
+    <div class="readout"><span class="ro-label">CARRIER</span><span class="ro-value" id="ro-carrier">136.10 Hz</span></div>
+    <div class="readout"><span class="ro-label">AMPLITUDE</span><span class="ro-value" id="ro-amp">0.000</span></div>
+    <div class="readout"><span class="ro-label">COHERENCE</span><span class="ro-value" id="ro-coherence">—</span></div>
+    <div class="readout"><span class="ro-label">BREATH</span><span class="ro-value" id="ro-breath">STANDBY</span></div>
+    <div class="readout"><span class="ro-label">MIDI</span><span class="ro-value" id="ro-midi">—</span></div>
+  </div>
+  <div class="doc-ref">LABORATORY FOR SOMATIC ACOUSTICS · SM-01/A</div>
+</header>
+
+<main id="rack">
+
+  <nav id="lens-rail" aria-label="Observation lenses">
+    <div class="rail-label">LENS</div>
+    <div id="lens-list"></div>
+    <div class="rail-foot">
+      <div class="annotation">the specimen never<br>changes — only the<br>optics do</div>
+    </div>
+  </nav>
+
+  <section id="aperture-frame">
+    <canvas id="aperture"></canvas>
+    <div class="reg-mark rm-tl"></div>
+    <div class="reg-mark rm-tr"></div>
+    <div class="reg-mark rm-bl"></div>
+    <div class="reg-mark rm-br"></div>
+    <div id="lens-caption">
+      <span id="lens-caption-id">L·01</span>
+      <span id="lens-caption-name">FIELD</span>
+      <span id="lens-caption-measure">observing the body’s resonant topology</span>
+    </div>
+  </section>
+
+  <aside id="control-rail" aria-label="Instrument controls">
+    <div id="controls"></div>
+  </aside>
+
+</main>
+
+<footer id="transport">
+  <button id="engage" class="engage-btn" data-state="standby">
+    <span class="engage-lamp"></span><span id="engage-label">ENGAGE</span>
+  </button>
+  <canvas id="scope"></canvas>
+  <div class="transport-readouts">
+    <div class="readout"><span class="ro-label">PHASE</span><span class="ro-value" id="ro-phase">0.00</span></div>
+    <div class="readout"><span class="ro-label">RATIO</span><span class="ro-value" id="ro-ratio">—</span></div>
+  </div>
+  <div class="plate-controls">
+    <button id="plate-file" class="plate-btn" title="Sign and download the current observation as a plate">FILE PLATE</button>
+    <button id="plate-load" class="plate-btn" title="Reproduce an observation from a plate token">LOAD</button>
+    <button id="save-mix" class="plate-btn" title="Render one loop of the arrangement to a WAV">SAVE</button>
+    <button id="save-stems" class="plate-btn" title="Render each stem to its own WAV, zipped with the signed plate">STEMS</button>
+    <button id="tape" class="plate-btn" title="Record the live performance — the unrepeatable take">TAPE</button>
+  </div>
+  <div class="motto">every line is a force · every color is matter</div>
+</footer>
+
+<div id="scan-drawer" hidden>
+  <div class="plate-panel scan-panel">
+    <div class="ctl-section-label">THE READING</div>
+    <p class="annotation">the camera measures — motility, light, warmth, respiration. a measurement,
+    not a diagnosis. nothing recorded, nothing leaves this machine.</p>
+    <canvas id="scan-canvas" width="460" height="330"></canvas>
+    <div id="scan-status" class="annotation">requesting the camera…</div>
+    <div class="plate-actions">
+      <button id="scan-cancel" class="plate-btn">DISMISS</button>
+    </div>
+  </div>
+</div>
+
+<div id="plate-drawer" hidden>
+  <div class="plate-panel">
+    <div class="ctl-section-label">OBSERVATION PLATE</div>
+    <p class="annotation">paste a plate token — the instrument will reproduce the recorded state exactly</p>
+    <input id="plate-input" type="text" spellcheck="false" autocomplete="off" placeholder="TOKEN">
+    <div class="plate-actions">
+      <button id="plate-apply" class="plate-btn">REPRODUCE</button>
+      <button id="plate-cancel" class="plate-btn">DISMISS</button>
+    </div>
+    <div id="plate-status" class="annotation"></div>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

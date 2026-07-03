@@ -1,0 +1,593 @@
+// Laboratory controls (Manifesto §07). Every control shows its quantity.
+// Builds the right rail: oscillator bank, breath clock, calibration
+// references. Talks only to the audio engine and breath clock.
+
+import { PLANETARY, MERIDIAN, BREATH_RATIOS, applyPreset } from '../presets.js';
+import { SUITES, SUITE_CLOCKS, FAMILIES } from '../engine/suites.js';
+import { ARP_DIRS, ARP_RATES } from '../engine/arrange.js';
+import { CHAMBERS } from '../engine/chamber.js';
+import { PROTOCOLS } from '../engine/seance.js';
+
+const WAVES = [
+  { id: 'sine', label: 'SIN' },
+  { id: 'triangle', label: 'TRI' },
+  { id: 'sawtooth', label: 'SAW' },
+  { id: 'square', label: 'SQR' },
+  { id: 'harmonic', label: 'HRM' },
+  { id: 'glass', label: 'GLS' },
+  { id: 'vox', label: 'VOX' },
+  { id: 'sculpt', label: 'SCP' },
+];
+
+const BEAT_BANDS = [
+  { label: 'OFF',      beat: 0 },
+  { label: 'Δ 2.00',   beat: 2 },
+  { label: 'θ 6.00',   beat: 6 },
+  { label: 'SCHU 7.83', beat: 7.83 },
+  { label: 'α 10.00',  beat: 10 },
+  { label: 'β 20.00',  beat: 20 },
+  { label: 'γ 40.00',  beat: 40 },
+];
+
+export function buildControls(root, audio, breathClock, suiteEngine, arranger, seanceCtl, onCarrierChange) {
+  root.innerHTML = '';
+
+  // ---------- SÉANCE ----------
+  // a scored program: protocol × duration × reading → one deterministic
+  // piece. The reading is the seed; the seed is you, now.
+  const seSec = section(root, 'SÉANCE');
+  const protoRow = el('div', 'ratio-row');
+  const protoBtns = PROTOCOLS.map(p => {
+    const b = el('button', 'ratio-btn');
+    b.textContent = p.name;
+    b.title = p.note;
+    b.addEventListener('click', () => { seanceCtl.state.protocolId = p.id; syncSeance(); });
+    protoRow.appendChild(b);
+    return b;
+  });
+  seSec.appendChild(protoRow);
+  const durRow = el('div', 'ratio-row');
+  const durBtns = [10, 20, 30].map(m => {
+    const b = el('button', 'ratio-btn');
+    b.textContent = `${m} MIN`;
+    b.addEventListener('click', () => { seanceCtl.state.minutes = m; syncSeance(); });
+    durRow.appendChild(b);
+    return b;
+  });
+  seSec.appendChild(durRow);
+  const readRow = el('div', 'plate-actions');
+  const readBtn = el('button', 'plate-btn');
+  readBtn.textContent = 'TAKE READING';
+  readBtn.title = 'the camera measures the operator and the room — the séance is seeded by it';
+  readBtn.addEventListener('click', () => seanceCtl.takeReading());
+  const beginBtn = el('button', 'plate-btn seance-btn');
+  beginBtn.addEventListener('click', () => { seanceCtl.toggle(); syncSeance(); });
+  readRow.append(readBtn, beginBtn);
+  seSec.appendChild(readRow);
+  const readingLine = el('div', 'annotation');
+  seSec.appendChild(readingLine);
+  const seanceReadout = el('div', 'suite-readout');
+  seanceReadout.textContent = '—';
+  seSec.appendChild(seanceReadout);
+
+  function syncSeance() {
+    protoBtns.forEach((b, i) =>
+      b.classList.toggle('active', PROTOCOLS[i].id === seanceCtl.state.protocolId));
+    durBtns.forEach((b, i) =>
+      b.classList.toggle('active', [10, 20, 30][i] === seanceCtl.state.minutes));
+    const active = seanceCtl.engine.active;
+    beginBtn.textContent = active ? 'END SÉANCE' : 'BEGIN';
+    beginBtn.dataset.on = String(active);
+    const v = seanceCtl.state.vector;
+    readingLine.textContent = v
+      ? `READ ${v.takenAt ? v.takenAt.slice(11, 16) : ''} · MOT ${v.motility.toFixed(2)} · ` +
+        `LUX ${v.lux.toFixed(2)} · ` +
+        (v.respiration ? `RESP ${v.respiration}/min` : 'RESP unresolved')
+      : 'UNREAD — the séance will use the neutral vector';
+  }
+  syncSeance();
+
+  // ---------- HARMONIC SUITES ----------
+  // ~100 loopable chord fields across eleven families, transposed to
+  // carrier + PITCH; advancing per breath, per BPM (4 beats a field),
+  // or on a fixed clock
+  const suiteSec = section(root, 'HARMONIC SUITES');
+
+  let family = suiteEngine.suite ? suiteEngine.suite.family : 'noct';
+  const famGrid = el('div', 'beat-grid fam-grid');
+  const famBtns = FAMILIES.map(f => {
+    const b = el('button', 'ratio-btn');
+    b.textContent = f.label;
+    b.addEventListener('click', () => { family = f.id; renderList(); syncFamilies(); });
+    famGrid.appendChild(b);
+    return b;
+  });
+  suiteSec.appendChild(famGrid);
+
+  const actionRow = el('div', 'ratio-row');
+  const offBtn = el('button', 'ratio-btn');
+  offBtn.textContent = 'OFF';
+  offBtn.addEventListener('click', () => { suiteEngine.select(null); syncSuites(); });
+  const drawBtn = el('button', 'ratio-btn');
+  drawBtn.textContent = 'DRAW';
+  drawBtn.title = 'draw a random suite from the whole library';
+  drawBtn.addEventListener('click', () => {
+    const pick = suiteEngine.draw();
+    family = pick.family;
+    renderList();
+    syncFamilies();
+    syncSuites();
+  });
+  actionRow.append(offBtn, drawBtn);
+  suiteSec.appendChild(actionRow);
+
+  const suiteList = el('div', 'preset-list suite-list');
+  suiteSec.appendChild(suiteList);
+  let suiteBtns = [];
+  function renderList() {
+    suiteList.innerHTML = '';
+    suiteBtns = SUITES.filter(s => s.family === family).map(s => {
+      const b = el('button', 'preset-btn');
+      b.innerHTML = `<span>${s.name}</span><span class="pf">${s.chords.length} · ${s.note}</span>`;
+      b.addEventListener('click', () => { suiteEngine.select(s.id); syncSuites(); });
+      suiteList.appendChild(b);
+      return b;
+    });
+    syncSuites();
+  }
+
+  const clockRow = el('div', 'ratio-row');
+  const clockBtns = SUITE_CLOCKS.map(c => {
+    const b = el('button', 'ratio-btn');
+    b.textContent = c.label;
+    b.addEventListener('click', () => { suiteEngine.setClock(c.mode); syncClocks(); });
+    clockRow.appendChild(b);
+    return b;
+  });
+  suiteSec.appendChild(clockRow);
+
+  // BPM: steppers + TAP (the lamp blinks the beat when BPM drives)
+  const bpmRow = el('div', 'freq-row');
+  const bpmLabel = el('span', 'slider-label');
+  bpmLabel.textContent = 'BPM';
+  const bpmMinus = stepBtn('−', () => { suiteEngine.setBpm(suiteEngine.bpm - 2); syncBpm(); });
+  const bpmVal = el('span', 'freq-value');
+  const bpmPlus = stepBtn('+', () => { suiteEngine.setBpm(suiteEngine.bpm + 2); syncBpm(); });
+  const tapBtn = el('button', 'ratio-btn tap-btn');
+  tapBtn.textContent = 'TAP';
+  tapBtn.title = 'tap the tempo';
+  tapBtn.addEventListener('click', () => { suiteEngine.tap(); syncBpm(); });
+  bpmRow.append(bpmLabel, bpmMinus, bpmVal, bpmPlus, tapBtn);
+  suiteSec.appendChild(bpmRow);
+
+  // CLICK + PITCH share a row of laboratory space
+  const cpRow = el('div', 'freq-row');
+  const clickBtn = el('button', 'toggle');
+  clickBtn.addEventListener('click', () => {
+    suiteEngine.click = !suiteEngine.click;
+    syncClick();
+  });
+  const pitchLabel = el('span', 'slider-label');
+  pitchLabel.textContent = 'PITCH';
+  const pitchMinus = stepBtn('−', () => { suiteEngine.setPitch(suiteEngine.pitch - 1); syncPitch(); });
+  const pitchVal = el('span', 'freq-value pitch-value');
+  const pitchPlus = stepBtn('+', () => { suiteEngine.setPitch(suiteEngine.pitch + 1); syncPitch(); });
+  cpRow.append(clickBtn, pitchLabel, pitchMinus, pitchVal, pitchPlus);
+  suiteSec.appendChild(cpRow);
+
+  const suiteWaveRow = el('div', 'slider-row');
+  const swLabel = el('span', 'slider-label');
+  swLabel.textContent = 'VOICE';
+  const swBtns = el('div', 'wave-grid suite-waves');
+  ['harmonic', 'glass', 'vox', 'sine', 'sculpt'].forEach(w => {
+    const b = el('button', 'wave-btn');
+    b.textContent = WAVES.find(x => x.id === w).label;
+    b.addEventListener('click', () => { audio.setSuiteWave(w); syncSuiteWave(); });
+    swBtns.appendChild(b);
+  });
+  suiteWaveRow.append(swLabel, swBtns);
+  suiteSec.appendChild(suiteWaveRow);
+  // how wide the five chord voices sit across the stereo field
+  sliderRow(suiteSec, 'SPREAD', 0, 100, Math.round(audio.suiteSpread * 100),
+            v => audio.setSuiteSpread(v / 100), v => (v / 100).toFixed(2));
+  const suiteReadout = el('div', 'suite-readout');
+  suiteReadout.textContent = '—';
+  suiteSec.appendChild(suiteReadout);
+
+  function syncFamilies() {
+    famBtns.forEach((b, i) => b.classList.toggle('active', FAMILIES[i].id === family));
+  }
+  function syncSuites() {
+    offBtn.classList.toggle('active', !suiteEngine.suite);
+    const visible = SUITES.filter(s => s.family === family);
+    suiteBtns.forEach((b, i) =>
+      b.classList.toggle('active', suiteEngine.suite === visible[i]));
+  }
+  function syncClocks() {
+    clockBtns.forEach((b, i) =>
+      b.classList.toggle('active', SUITE_CLOCKS[i].mode === suiteEngine.clockMode));
+  }
+  function syncBpm() { bpmVal.textContent = String(suiteEngine.bpm); }
+  function syncClick() {
+    clickBtn.textContent = 'CLICK';
+    clickBtn.dataset.on = String(suiteEngine.click);
+  }
+  function syncPitch() {
+    const p = suiteEngine.pitch;
+    pitchVal.textContent = `${p > 0 ? '+' : ''}${p} ST`;
+  }
+  function syncSuiteWave() {
+    [...swBtns.children].forEach(b => {
+      const w = WAVES.find(x => x.label === b.textContent);
+      b.classList.toggle('active', w && w.id === audio.suiteWave);
+    });
+  }
+  renderList();
+  syncFamilies(); syncClocks(); syncBpm(); syncClick(); syncPitch(); syncSuiteWave();
+
+  // ---------- ARRANGEMENT ----------
+  // complexity gates the stems; the sliders are the operator's desk
+  const arr = section(root, 'ARRANGEMENT');
+  const cxRow = el('div', 'ratio-row');
+  const cxBtns = [1, 2, 3, 4, 5].map(c => {
+    const b = el('button', 'ratio-btn');
+    b.textContent = `C${c}`;
+    b.title = ['field pad alone', '+ bass root', '+ figuration (quarters)',
+               'figuration in eighths', 'figuration in triplets'][c - 1];
+    b.addEventListener('click', () => { arranger.setComplexity(c); syncComplexity(); });
+    cxRow.appendChild(b);
+    return b;
+  });
+  arr.appendChild(cxRow);
+  const STEM_ROWS = [
+    ['field',  'FIELD'],
+    ['bass',   'BASS'],
+    ['figure', 'FIGURE'],
+    ['pedal',  'PEDAL'],
+    ['air',    'AIR'],
+  ];
+  for (const [key, label] of STEM_ROWS) {
+    sliderRow(arr, label, 0, 100, Math.round(audio.stems[key] * 100),
+              v => audio.setStemVolume(key, v / 100),
+              v => (v / 100).toFixed(2));
+  }
+  function syncComplexity() {
+    cxBtns.forEach((b, i) => b.classList.toggle('active', i + 1 === arranger.complexity));
+  }
+  syncComplexity();
+
+  // ---------- ARPEGGIATOR ----------
+  // the figure, shaped: direction, rate, span, gate
+  const arpSec = section(root, 'ARPEGGIATOR');
+  const dirRow = el('div', 'ratio-row');
+  const dirBtns = ARP_DIRS.map(d => {
+    const b = el('button', 'ratio-btn');
+    b.textContent = d;
+    b.addEventListener('click', () => { arranger.setArp({ dir: d }); syncArp(); });
+    dirRow.appendChild(b);
+    return b;
+  });
+  arpSec.appendChild(dirRow);
+  const rateRow = el('div', 'ratio-row');
+  const rateBtns = ARP_RATES.map(r => {
+    const b = el('button', 'ratio-btn');
+    b.textContent = r.label;
+    b.addEventListener('click', () => { arranger.setArp({ subdiv: r.subdiv }); syncArp(); });
+    rateRow.appendChild(b);
+    return b;
+  });
+  arpSec.appendChild(rateRow);
+  const spanRow = el('div', 'ratio-row');
+  const spanBtns = [1, 2].map(sp => {
+    const b = el('button', 'ratio-btn');
+    b.textContent = `${sp} OCT`;
+    b.addEventListener('click', () => { arranger.setArp({ span: sp }); syncArp(); });
+    spanRow.appendChild(b);
+    return b;
+  });
+  arpSec.appendChild(spanRow);
+  sliderRow(arpSec, 'GATE', 20, 150, Math.round(arranger.arp.gate * 100),
+            v => arranger.setArp({ gate: v / 100 }), v => (v / 100).toFixed(2));
+  const arpNote = el('div', 'annotation');
+  arpNote.textContent = 'sounds from complexity C3 · pulsed by the BPM';
+  arpSec.appendChild(arpNote);
+  function syncArp() {
+    dirBtns.forEach((b, i) => b.classList.toggle('active', ARP_DIRS[i] === arranger.arp.dir));
+    rateBtns.forEach((b, i) => b.classList.toggle('active', ARP_RATES[i].subdiv === arranger.arp.subdiv));
+    spanBtns.forEach((b, i) => b.classList.toggle('active', i + 1 === arranger.arp.span));
+  }
+  syncArp();
+
+  // ---------- OSCILLATOR BANK ----------
+  const bank = section(root, 'OSCILLATOR BANK');
+  const voiceEls = audio.voices.map((v, i) => buildVoice(bank, audio, i, onCarrierChange));
+
+  // ---------- INTERAURAL BEAT ----------
+  // carrier right ear = carrier + beat; the beating exists between the
+  // ears, not in the air — stereo transducers required
+  const beatSec = section(root, 'INTERAURAL BEAT');
+  const beatRow = el('div', 'beat-grid');
+  const beatBtns = BEAT_BANDS.map(b => {
+    const btn = el('button', 'ratio-btn');
+    btn.textContent = b.label;
+    btn.addEventListener('click', () => {
+      audio.setBeat(b.beat);
+      syncBeat();
+    });
+    beatRow.appendChild(btn);
+    return btn;
+  });
+  beatSec.appendChild(beatRow);
+  const beatNote = el('div', 'annotation');
+  beatNote.textContent = 'carrier R = carrier + beat · stereo transducers required';
+  beatSec.appendChild(beatNote);
+  function syncBeat() {
+    beatBtns.forEach((btn, bi) =>
+      btn.classList.toggle('active', Math.abs(BEAT_BANDS[bi].beat - audio.beat) < 0.005));
+  }
+  syncBeat();
+
+  // ---------- TIMBRE ----------
+  const timbre = section(root, 'TIMBRE');
+  sliderRow(timbre, 'UNISON', 0, 20, audio.detune, v => audio.setDetune(v),
+            v => `${v.toFixed(0)}¢`);
+  sliderRow(timbre, 'DRIVE', 100, 250, audio.drive * 100, v => audio.setDrive(v / 100),
+            v => (v / 100).toFixed(2));
+  // lowpass aperture — logarithmic; breath opens it
+  sliderRow(timbre, 'CUTOFF', 0, 100, cutoffToSlider(audio.cutoff),
+            v => audio.setCutoff(sliderToCutoff(v)),
+            v => fmtHz(sliderToCutoff(v)));
+  sliderRow(timbre, 'RES', 5, 100, audio.resonance * 10,
+            v => audio.setResonance(v / 10), v => (v / 10).toFixed(1));
+  sliderRow(timbre, 'CHAMBER', 0, 100, Math.round(audio.chamber * 100),
+            v => audio.setChamber(v / 100), v => (v / 100).toFixed(2));
+  // which room: the synthesized impulse, or a Sound-IP voice as space
+  const roomRow = el('div', 'beat-grid');
+  const roomBtns = CHAMBERS.map(c => {
+    const b = el('button', 'ratio-btn');
+    b.textContent = c.label;
+    b.addEventListener('click', () => {
+      audio.setChamberIR(c.id);
+      roomBtns.forEach((x, xi) => x.classList.toggle('active', CHAMBERS[xi].id === c.id));
+    });
+    if (audio.chamberIR === c.id) b.classList.add('active');
+    roomRow.appendChild(b);
+    return b;
+  });
+  timbre.appendChild(roomRow);
+  sliderRow(timbre, 'ECHO', 0, 60, Math.round(audio.echo * 100),
+            v => audio.setEcho(v / 100), v => (v / 100).toFixed(2));
+  const echoRow = el('div', 'ratio-row');
+  const echoBtns = [250, 375, 500].map(ms => {
+    const b = el('button', 'ratio-btn');
+    b.textContent = `${ms} MS`;
+    b.addEventListener('click', () => {
+      audio.setEchoTime(ms / 1000);
+      echoBtns.forEach(x => x.classList.toggle('active', x === b));
+    });
+    if (Math.round(audio.echoTime * 1000) === ms) b.classList.add('active');
+    echoRow.appendChild(b);
+    return b;
+  });
+  timbre.appendChild(echoRow);
+  const filterNote = el('div', 'annotation');
+  filterNote.textContent = 'the aperture follows breath — inhale opens it';
+  timbre.appendChild(filterNote);
+
+  // ---------- BREATH CLOCK ----------
+  const breath = section(root, 'BREATH CLOCK');
+  const ratioRow = el('div', 'ratio-row');
+  const ratioBtns = BREATH_RATIOS.map(r => {
+    const b = el('button', 'ratio-btn');
+    b.textContent = r.label;
+    if (r.inhale === breathClock.inhale && r.hold === breathClock.hold &&
+        r.exhale === breathClock.exhale) b.classList.add('active');
+    b.addEventListener('click', () => {
+      breathClock.setRatio(r.inhale, r.hold, r.exhale);
+      ratioBtns.forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+    });
+    ratioRow.appendChild(b);
+    return b;
+  });
+  breath.appendChild(ratioRow);
+  const meter = el('div', 'breath-meter');
+  const fill = el('div', 'breath-meter-fill');
+  meter.appendChild(fill);
+  breath.appendChild(meter);
+
+  // ---------- CALIBRATION REFERENCES ----------
+  const plan = section(root, 'PLANETARY SERIES');
+  const planList = el('div', 'preset-list');
+  plan.appendChild(planList);
+  const planBtns = PLANETARY.map(p => presetButton(planList, p));
+
+  const meri = section(root, 'MERIDIAN SERIES');
+  const meriList = el('div', 'preset-list');
+  meri.appendChild(meriList);
+  const meriBtns = MERIDIAN.map(p => presetButton(meriList, p));
+
+  const allPresetBtns = [...planBtns, ...meriBtns];
+  function presetButton(list, p) {
+    const b = el('button', 'preset-btn');
+    b.innerHTML = `<span>${p.label}</span><span class="pf">${p.freq.toFixed(2)} Hz</span>`;
+    b.addEventListener('click', () => {
+      applyPreset(audio, p.freq);
+      allPresetBtns.forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      voiceEls.forEach(refresh => refresh());
+      onCarrierChange();
+    });
+    list.appendChild(b);
+    return b;
+  }
+
+  // per-frame UI update
+  return {
+    tick() {
+      fill.style.transform = `scaleX(${breathClock.value.toFixed(3)})`;
+      const label = suiteEngine.currentLabel();
+      const txt = label ?? '—';
+      if (suiteReadout.textContent !== txt) suiteReadout.textContent = txt;
+      const st = seanceCtl.engine.status() ?? '—';
+      if (seanceReadout.textContent !== st) {
+        seanceReadout.textContent = st;
+        syncSeance(); // BEGIN/END and reading line stay honest
+      }
+    },
+    flashBeat(accent) {
+      tapBtn.classList.remove('beat', 'beat-accent');
+      void tapBtn.offsetWidth; // restart the lamp
+      tapBtn.classList.add(accent ? 'beat-accent' : 'beat');
+    },
+    refreshVoices() { voiceEls.forEach(r => r()); },
+  };
+}
+
+// log mapping for the lowpass aperture: slider 0..100 ↔ 200..8000 Hz
+function sliderToCutoff(v) {
+  return Math.round(200 * Math.pow(40, v / 100));
+}
+function cutoffToSlider(hz) {
+  return (Math.log(hz / 200) / Math.log(40)) * 100;
+}
+function fmtHz(hz) {
+  return hz >= 1000 ? (hz / 1000).toFixed(1) + 'k' : String(hz);
+}
+
+function fmtPan(p) {
+  if (Math.abs(p) < 0.005) return 'C';
+  return (p < 0 ? 'L' : 'R') + Math.abs(p).toFixed(2);
+}
+
+function buildVoice(parent, audio, i, onCarrierChange) {
+  const v = audio.voices[i];
+  const box = el('div', 'voice');
+
+  const head = el('div', 'voice-head');
+  const id = el('span', 'voice-id');
+  id.textContent = `OSC·${v.id}${i === 0 ? ' · CARRIER' : ''}`;
+  const tog = el('button', 'toggle');
+  tog.addEventListener('click', () => {
+    audio.setVoice(i, { on: !audio.voices[i].on });
+    refresh();
+    onCarrierChange();
+  });
+  head.append(id, tog);
+  box.appendChild(head);
+
+  const freqRow = el('div', 'freq-row');
+  const minus = stepBtn('−', () => nudge(-1));
+  const val = el('span', 'freq-value');
+  const unit = el('span', 'freq-unit');
+  unit.textContent = 'Hz';
+  const plus = stepBtn('+', () => nudge(1));
+  freqRow.append(minus, val, unit, plus);
+  box.appendChild(freqRow);
+
+  function nudge(dir) {
+    const f = Math.round((audio.voices[i].freq + dir * 0.5) * 100) / 100;
+    audio.setVoice(i, { freq: Math.min(880, Math.max(30, f)) });
+    refresh();
+    onCarrierChange();
+  }
+
+  const waveRow = el('div', 'wave-grid');
+  const waveBtns = WAVES.map(wv => {
+    const b = el('button', 'wave-btn');
+    b.textContent = wv.label;
+    b.addEventListener('click', () => {
+      audio.setVoice(i, { wave: wv.id });
+      refresh();
+    });
+    waveRow.appendChild(b);
+    return b;
+  });
+  box.appendChild(waveRow);
+
+  const levRow = el('div', 'slider-row');
+  const levLabel = el('span', 'slider-label');
+  levLabel.textContent = 'LEVEL';
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.min = '0'; slider.max = '100';
+  const levVal = el('span', 'slider-val');
+  slider.addEventListener('input', () => {
+    audio.setVoice(i, { level: slider.value / 100 });
+    levVal.textContent = (slider.value / 100).toFixed(2);
+  });
+  levRow.append(levLabel, slider, levVal);
+  box.appendChild(levRow);
+
+  const panRow = el('div', 'slider-row');
+  const panLabel = el('span', 'slider-label');
+  panLabel.textContent = 'PAN';
+  const panSlider = document.createElement('input');
+  panSlider.type = 'range';
+  panSlider.min = '-100'; panSlider.max = '100';
+  const panVal = el('span', 'slider-val');
+  panSlider.addEventListener('input', () => {
+    audio.setVoice(i, { pan: panSlider.value / 100 });
+    panVal.textContent = fmtPan(panSlider.value / 100);
+  });
+  panRow.append(panLabel, panSlider, panVal);
+  box.appendChild(panRow);
+
+  parent.appendChild(box);
+
+  function refresh() {
+    const cur = audio.voices[i];
+    tog.textContent = cur.on ? 'ACTIVE' : 'MUTED';
+    tog.dataset.on = String(cur.on);
+    val.textContent = cur.freq.toFixed(2);
+    slider.value = String(Math.round(cur.level * 100));
+    levVal.textContent = cur.level.toFixed(2);
+    panSlider.value = String(Math.round((cur.pan || 0) * 100));
+    panVal.textContent = fmtPan(cur.pan || 0);
+    waveBtns.forEach((b, wi) => b.classList.toggle('active', WAVES[wi].id === cur.wave));
+  }
+  refresh();
+  return refresh;
+}
+
+function section(root, label) {
+  const s = el('div', 'ctl-section');
+  const l = el('div', 'ctl-section-label');
+  l.textContent = label;
+  s.appendChild(l);
+  root.appendChild(s);
+  return s;
+}
+
+function stepBtn(txt, fn) {
+  const b = el('button', 'stepper');
+  b.textContent = txt;
+  b.addEventListener('click', fn);
+  return b;
+}
+
+function sliderRow(parent, label, min, max, value, onInput, fmt) {
+  const row = el('div', 'slider-row');
+  const l = el('span', 'slider-label');
+  l.textContent = label;
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.min = String(min);
+  slider.max = String(max);
+  slider.value = String(value);
+  const val = el('span', 'slider-val');
+  val.textContent = fmt(Number(value));
+  slider.addEventListener('input', () => {
+    onInput(Number(slider.value));
+    val.textContent = fmt(Number(slider.value));
+  });
+  row.append(l, slider, val);
+  parent.appendChild(row);
+  return row;
+}
+
+function el(tag, cls) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  return e;
+}

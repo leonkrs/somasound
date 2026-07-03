@@ -1,0 +1,664 @@
+// The signal path (Manifesto §08), revision C.
+//
+//   bank (3 manual voices) ──┐
+//                            ├→ sum → filter → soft-clip → breath gain
+//   suite (5 chord voices) ──┘         → master → analyser → limiter → out
+//
+// Rev B lifted the SoundIP synthesis DNA (detuned unison, tanh
+// saturation, stereo drift, breath noise, binaural carrier).
+// Rev C adds custom harmonic spectra (HRM/GLS/VOX), a breath-coupled
+// lowpass aperture, and a dedicated five-voice pool for the harmonic
+// suites — slow chord fields that glide, never strike.
+// The analyser measures AFTER the master ramp — silence is dark.
+
+import { buildImpulse, getImpulse } from './chamber.js';
+
+// a gentle default for the operator's own spectrum — near-harmonic
+const DEFAULT_SCULPT = [1, 0.5, 0.33, 0.25, 0.2, 0.16, 0.13, 0.11, 0.09, 0.07, 0.05, 0.04, 0, 0, 0, 0];
+
+const RAMP = 0.35;        // seconds — the instrument never clicks
+const SUITE_LEVELS = [0.17, 0.13, 0.115, 0.10, 0.09]; // bass carries
+
+const STD_WAVES = ['sine', 'triangle', 'sawtooth', 'square'];
+
+export class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.engaged = false;
+    this.voices = [
+      { id: 'A', on: true,  freq: 136.10, wave: 'sine', level: 0.50, pan: 0 },
+      { id: 'B', on: true,  freq: 204.15, wave: 'sine', level: 0.22, pan: 0 },
+      { id: 'C', on: false, freq: 272.20, wave: 'sine', level: 0.14, pan: 0 },
+    ];
+    this.suiteSpread = 0.5; // how wide the chord pool sits in the field
+    this.beat = 0;        // interaural beat, Hz — carrier R ear = freq + beat
+    this.detune = 8;      // unison spread, cents
+    this.drive = 1.15;    // soft-clip drive
+    this.cutoff = 2600;   // lowpass aperture, Hz (breath opens it)
+    this.resonance = 0.8; // lowpass Q
+    this.chamber = 0.32;  // the room: convolution wet level
+    this.echo = 0.18;     // the echo: delayed answer level
+    this.echoTime = 0.375; // seconds
+    this.chamberIR = 'synth'; // which room: synth or a Sound-IP voice
+    this.sculpt = [...DEFAULT_SCULPT]; // the operator-drawn spectrum
+    this.suiteActive = false;
+    this.suiteFreqs = [];   // live chord, for the lenses
+    this.suiteWave = 'harmonic';
+    // stem volumes — the operator's mixing desk (Manifesto §08 rev. E)
+    this.stems = { pedal: 1, field: 1, bass: 0.85, figure: 0.8, air: 1 };
+    this._bassFreq = null;
+    this.nodes = null;      // built lazily on first engage (user gesture)
+    this._midiVoices = new Map();
+    this.amp = 0;           // smoothed RMS 0..1
+    this._breathValue = 0;
+    this._timeData = null;
+    this._freqData = null;
+  }
+
+  _build() {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+    // custom spectra — engraved once per context
+    this._customWaves = {
+      harmonic: mkWave(ctx, [1, 0.5, 0.33, 0.25, 0.2, 0.167, 0.143, 0.125]),
+      glass:    mkWave(ctx, [1, 0, 0, 0.4, 0, 0, 0.25, 0, 0, 0.15, 0, 0, 0.08]),
+      vox:      mkWave(ctx, [1, 0.7, 0.35, 0.15, 0.3, 0.25, 0.1, 0.05, 0.15, 0.1]),
+      sculpt:   mkWave(ctx, this.sculpt),
+    };
+
+    const bankGain = ctx.createGain();
+    bankGain.gain.value = this.stems.pedal;
+    const suiteGain = ctx.createGain();
+    suiteGain.gain.value = 0;
+    const bassGain = ctx.createGain();
+    bassGain.gain.value = 0;
+    const figureGain = ctx.createGain();
+    figureGain.gain.value = 1;
+    const sum = ctx.createGain();
+    bankGain.connect(sum);
+    suiteGain.connect(sum);
+    bassGain.connect(sum);
+    figureGain.connect(sum);
+
+    // the bass stem: one deep voice that follows the chord root
+    const bassOsc = ctx.createOscillator();
+    bassOsc.type = 'sine';
+    bassOsc.frequency.value = 68;
+    bassOsc.start();
+    bassOsc.connect(bassGain);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = this.cutoff;
+    filter.Q.value = this.resonance;
+
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = softClipCurve(this.drive);
+    shaper.oversample = '2x';
+    const breathGain = ctx.createGain();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.85;
+    const master = ctx.createGain();
+    master.gain.value = 0;
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.knee.value = 4;
+    limiter.ratio.value = 16;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.25;
+
+    // the chamber: dry passes straight, wet answers through the room
+    const convolver = ctx.createConvolver();
+    convolver.buffer = buildImpulse(ctx);
+    const chamberGain = ctx.createGain();
+    chamberGain.gain.value = this.chamber;
+
+    // the echo: a delayed answer, darkened each return
+    const echoDelay = ctx.createDelay(2.0);
+    echoDelay.delayTime.value = this.echoTime;
+    const echoFilter = ctx.createBiquadFilter();
+    echoFilter.type = 'lowpass';
+    echoFilter.frequency.value = 2800;
+    const echoFb = ctx.createGain();
+    echoFb.gain.value = 0.38;
+    const echoGain = ctx.createGain();
+    echoGain.gain.value = this.echo;
+
+    sum.connect(filter);
+    filter.connect(shaper);
+    shaper.connect(breathGain);
+    breathGain.connect(master);
+    breathGain.connect(convolver);
+    convolver.connect(chamberGain);
+    chamberGain.connect(master);
+    breathGain.connect(echoDelay);
+    echoDelay.connect(echoFilter);
+    echoFilter.connect(echoFb);
+    echoFb.connect(echoDelay);
+    echoFilter.connect(echoGain);
+    echoGain.connect(master);
+    master.connect(analyser);
+    analyser.connect(limiter);
+    limiter.connect(ctx.destination);
+
+    // the tape head: whatever leaves the limiter can be recorded live
+    const tapeDest = ctx.createMediaStreamDestination();
+    limiter.connect(tapeDest);
+
+    const voiceNodes = this.voices.map((v, i) => this._buildStack(ctx, bankGain, v.wave, v.freq, i === 0));
+    voiceNodes.forEach((n, i) => {
+      const v = this.voices[i];
+      n.gain.gain.value = v.on ? v.level : 0;
+      n.userPan.pan.value = v.pan;
+    });
+
+    // suite pool: five stacks, silent until a chord arrives,
+    // spread across the stereo field
+    const suiteNodes = [];
+    for (let i = 0; i < 5; i++) {
+      const n = this._buildStack(ctx, suiteGain, this.suiteWave, 220, false, i);
+      n.gain.gain.value = 0;
+      suiteNodes.push(n);
+    }
+    suiteNodes.forEach((n, i) => {
+      n.userPan.pan.value = this._spreadPan(i);
+    });
+
+    // breath noise: a whisper of band-passed air that rides the inhale
+    const noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const nd = noiseBuf.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    const noiseSrc = ctx.createBufferSource();
+    noiseSrc.buffer = noiseBuf;
+    noiseSrc.loop = true;
+    const noiseFilter = ctx.createBiquadFilter();
+    noiseFilter.type = 'bandpass';
+    noiseFilter.frequency.value = 750;
+    noiseFilter.Q.value = 0.7;
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.value = 0;
+    noiseSrc.connect(noiseFilter);
+    noiseFilter.connect(noiseGain);
+    noiseGain.connect(sum);
+    noiseSrc.start();
+
+    this.ctx = ctx;
+    this.nodes = {
+      bankGain, suiteGain, bassGain, figureGain, bassOsc, sum, filter,
+      shaper, breathGain, analyser, master, limiter, voiceNodes,
+      suiteNodes, noiseGain, convolver, chamberGain, tapeDest,
+      echoDelay, echoGain,
+    };
+    this._timeData = new Float32Array(analyser.fftSize);
+    this._freqData = new Uint8Array(analyser.frequencyBinCount);
+
+    // state chosen before first engage is honored now
+    if (this.chamberIR !== 'synth') this.setChamberIR(this.chamberIR);
+    if (this.suiteActive) this._rampSuite(true);
+    if (this._pendingChord) {
+      this.setSuiteChord(this._pendingChord, 0.4);
+      this._pendingChord = null;
+    }
+    if (this.beat) this.setBeat(this.beat);
+  }
+
+  // one oscillator stack: main (binaural pair when carrier) + detuned
+  // unison pair, with slow stereo drift on non-carrier stacks
+  _buildStack(ctx, dest, wave, freq, isCarrier, driftSeed = 0) {
+    const gain = ctx.createGain();
+    // the operator's placement in the field, after everything else
+    const userPan = new StereoPannerNode(ctx, { pan: 0 });
+    gain.connect(userPan);
+    userPan.connect(dest);
+
+    const mk = (f, detuneCents = 0) => {
+      const o = ctx.createOscillator();
+      this._applyWave(o, wave);
+      o.frequency.value = f;
+      o.detune.value = detuneCents;
+      o.start();
+      return o;
+    };
+
+    const node = { gain, userPan, main: [], unison: [], wave };
+
+    if (isCarrier) {
+      const oL = mk(freq), oR = mk(freq + this.beat);
+      const pL = new StereoPannerNode(ctx, { pan: -1 });
+      const pR = new StereoPannerNode(ctx, { pan: 1 });
+      const gL = ctx.createGain(); gL.gain.value = 0.5;
+      const gR = ctx.createGain(); gR.gain.value = 0.5;
+      oL.connect(gL); gL.connect(pL); pL.connect(gain);
+      oR.connect(gR); gR.connect(pR); pR.connect(gain);
+      node.main = [oL, oR];
+    } else {
+      const o = mk(freq);
+      const pan = new StereoPannerNode(ctx, { pan: 0 });
+      o.connect(pan);
+      pan.connect(gain);
+      node.main = [o];
+      const lfo = ctx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = 0.27 + driftSeed * 0.037;
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.value = 0.14;
+      lfo.connect(lfoGain);
+      lfoGain.connect(pan.pan);
+      lfo.start();
+      node.lfo = lfo;
+    }
+
+    const uGain = ctx.createGain();
+    uGain.gain.value = 0.35;
+    uGain.connect(gain);
+    const uUp = mk(freq, this.detune);
+    const uDn = mk(freq, -this.detune);
+    uUp.connect(uGain);
+    uDn.connect(uGain);
+    node.unison = [uUp, uDn];
+
+    return node;
+  }
+
+  _applyWave(osc, wave) {
+    if (STD_WAVES.includes(wave)) osc.type = wave;
+    else if (this._customWaves && this._customWaves[wave])
+      osc.setPeriodicWave(this._customWaves[wave]);
+    else osc.type = 'sine';
+  }
+
+  engage() {
+    if (!this.nodes) this._build();
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    this.engaged = true;
+    const g = this.nodes.master.gain;
+    g.cancelScheduledValues(this.ctx.currentTime);
+    g.setTargetAtTime(0.8, this.ctx.currentTime, RAMP);
+  }
+
+  standby() {
+    this.engaged = false;
+    if (!this.nodes) return;
+    const g = this.nodes.master.gain;
+    g.cancelScheduledValues(this.ctx.currentTime);
+    g.setTargetAtTime(0, this.ctx.currentTime, RAMP);
+  }
+
+  setVoice(i, patch) {
+    const v = this.voices[i];
+    Object.assign(v, patch);
+    if (!this.nodes) return;
+    const n = this.nodes.voiceNodes[i];
+    const t = this.ctx.currentTime;
+    if (patch.wave !== undefined)
+      [...n.main, ...n.unison].forEach(o => this._applyWave(o, v.wave));
+    if (patch.freq !== undefined) {
+      if (i === 0) {
+        n.main[0].frequency.setTargetAtTime(v.freq, t, 0.08);
+        n.main[1].frequency.setTargetAtTime(v.freq + this.beat, t, 0.08);
+      } else {
+        n.main[0].frequency.setTargetAtTime(v.freq, t, 0.08);
+      }
+      n.unison.forEach(o => o.frequency.setTargetAtTime(v.freq, t, 0.08));
+    }
+    if (patch.on !== undefined || patch.level !== undefined)
+      n.gain.gain.setTargetAtTime(v.on ? v.level : 0, t, 0.15);
+    if (patch.pan !== undefined)
+      n.userPan.pan.setTargetAtTime(v.pan, t, 0.1);
+  }
+
+  // the chord pool sits across the field: voice i takes its station
+  _spreadPan(i) {
+    return this.suiteSpread * ((i / 4) * 2 - 1);
+  }
+
+  setSuiteSpread(v) {
+    this.suiteSpread = Math.min(1, Math.max(0, v));
+    if (!this.nodes) return;
+    const t = this.ctx.currentTime;
+    this.nodes.suiteNodes.forEach((n, i) =>
+      n.userPan.pan.setTargetAtTime(this._spreadPan(i), t, 0.15));
+  }
+
+  // ---- harmonic suite pool ----
+
+  // glide the pool onto a chord (array of Hz, low→high). Voices beyond
+  // the chord fall silent. Nothing strikes; everything arrives.
+  setSuiteChord(freqs, glide = 1.8) {
+    this.suiteFreqs = freqs.slice(0, 5);
+    if (!this.nodes) { this._pendingChord = this.suiteFreqs; return; }
+    const t = this.ctx.currentTime;
+    const k = Math.max(0.05, glide / 3); // setTargetAtTime time constant
+    this.nodes.suiteNodes.forEach((n, i) => {
+      if (i < this.suiteFreqs.length) {
+        const f = this.suiteFreqs[i];
+        n.main[0].frequency.setTargetAtTime(f, t, k);
+        n.unison.forEach(o => o.frequency.setTargetAtTime(f, t, k));
+        n.gain.gain.setTargetAtTime(SUITE_LEVELS[i], t, k * 0.8);
+      } else {
+        n.gain.gain.setTargetAtTime(0, t, k * 0.8);
+      }
+    });
+  }
+
+  setSuiteWave(wave) {
+    this.suiteWave = wave;
+    if (!this.nodes) return;
+    for (const n of this.nodes.suiteNodes)
+      [...n.main, ...n.unison].forEach(o => this._applyWave(o, wave));
+  }
+
+  // engaging a suite ducks the manual bank to a pedal under the chords
+  setSuiteActive(on) {
+    this.suiteActive = on;
+    if (!on) this.suiteFreqs = [];
+    if (!this.nodes) return;
+    this._rampSuite(on);
+  }
+
+  _rampSuite(on) {
+    const t = this.ctx.currentTime;
+    this.nodes.suiteGain.gain.setTargetAtTime(
+      (on ? 0.95 : 0) * this.stems.field, t, 0.8);
+    this.nodes.bankGain.gain.setTargetAtTime(
+      (on ? 0.3 : 1) * this.stems.pedal, t, 0.8);
+    if (!on) for (const n of this.nodes.suiteNodes)
+      n.gain.gain.setTargetAtTime(0, t, 0.5);
+  }
+
+  // ---- arrangement stems ----
+
+  // the bass follows the chord root; null lets it rest
+  setBassNote(freq) {
+    this._bassFreq = freq;
+    if (!this.nodes) return;
+    const t = this.ctx.currentTime;
+    if (freq) {
+      this.nodes.bassOsc.frequency.setTargetAtTime(freq, t, 0.3);
+      this.nodes.bassGain.gain.setTargetAtTime(0.22 * this.stems.bass, t, 0.5);
+    } else {
+      this.nodes.bassGain.gain.setTargetAtTime(0, t, 0.5);
+    }
+  }
+
+  // one figuration note — a nocturne left hand, arriving not striking
+  figureNote(freq, dur = 0.5, level = 1) {
+    if (!this.nodes || !this.engaged) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = freq;
+    const g = ctx.createGain();
+    const peak = 0.14 * level * this.stems.figure;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + 0.03);
+    g.gain.setTargetAtTime(0, t + 0.05, dur / 3);
+    osc.connect(g);
+    g.connect(this.nodes.figureGain);
+    osc.start(t);
+    osc.stop(t + dur + 0.4);
+  }
+
+  setStemVolume(name, v) {
+    this.stems[name] = v;
+    if (!this.nodes) return;
+    const t = this.ctx.currentTime;
+    if (name === 'pedal')
+      this.nodes.bankGain.gain.setTargetAtTime(
+        (this.suiteActive ? 0.3 : 1) * v, t, 0.2);
+    else if (name === 'field')
+      this.nodes.suiteGain.gain.setTargetAtTime(
+        (this.suiteActive ? 0.95 : 0) * v, t, 0.2);
+    else if (name === 'bass')
+      this.nodes.bassGain.gain.setTargetAtTime(
+        (this._bassFreq ? 0.22 : 0) * v, t, 0.2);
+    // figure and air apply at emission time
+  }
+
+  // metronome tick — a small filtered blip, post-breath so it keeps
+  // laboratory time rather than breathing with the field
+  clickTick(accent = false) {
+    if (!this.nodes || !this.engaged) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = accent ? 1780 : 1320;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(accent ? 0.10 : 0.06, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    osc.connect(g);
+    g.connect(this.nodes.master);
+    osc.start(t);
+    osc.stop(t + 0.07);
+  }
+
+  // ---- global stages ----
+
+  setBeat(b) {
+    this.beat = b;
+    if (!this.nodes) return;
+    this.nodes.voiceNodes[0].main[1].frequency
+      .setTargetAtTime(this.voices[0].freq + b, this.ctx.currentTime, 0.15);
+  }
+
+  setDetune(cents) {
+    this.detune = cents;
+    if (!this.nodes) return;
+    const t = this.ctx.currentTime;
+    for (const n of [...this.nodes.voiceNodes, ...this.nodes.suiteNodes]) {
+      n.unison[0].detune.setTargetAtTime(cents, t, 0.1);
+      n.unison[1].detune.setTargetAtTime(-cents, t, 0.1);
+    }
+  }
+
+  setDrive(d) {
+    this.drive = d;
+    if (!this.nodes) return;
+    this.nodes.shaper.curve = softClipCurve(d);
+  }
+
+  setCutoff(hz) {
+    this.cutoff = hz;
+    if (!this.nodes) return;
+    this._applyFilter();
+  }
+
+  setResonance(q) {
+    this.resonance = q;
+    if (!this.nodes) return;
+    this.nodes.filter.Q.setTargetAtTime(q, this.ctx.currentTime, 0.1);
+  }
+
+  setChamber(v) {
+    this.chamber = v;
+    if (!this.nodes) return;
+    this.nodes.chamberGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.2);
+  }
+
+  setEcho(v) {
+    this.echo = v;
+    if (!this.nodes) return;
+    this.nodes.echoGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.2);
+  }
+
+  setEchoTime(seconds) {
+    this.echoTime = seconds;
+    if (!this.nodes) return;
+    this.nodes.echoDelay.delayTime.setTargetAtTime(seconds, this.ctx.currentTime, 0.1);
+  }
+
+  // swap the room — the IR loads and lands without interrupting signal
+  async setChamberIR(id) {
+    this.chamberIR = id;
+    if (!this.nodes) return;
+    const buf = await getImpulse(this.ctx, id);
+    if (this.chamberIR === id) this.nodes.convolver.buffer = buf;
+  }
+
+  // the operator-drawn spectrum: 16 partial amplitudes, 0..1
+  setSculpt(partials) {
+    this.sculpt = partials.slice(0, 16).map(v => Math.min(1, Math.max(0, v)));
+    // a spectrum of nothing is not a wave — keep a whisper of fundamental
+    if (Math.max(...this.sculpt) < 0.01) this.sculpt[0] = 0.01;
+    if (!this.nodes) return;
+    this._customWaves.sculpt = mkWave(this.ctx, this.sculpt);
+    // anything currently speaking the sculpted wave re-learns it
+    for (const [i, v] of this.voices.entries()) {
+      if (v.wave === 'sculpt') {
+        const n = this.nodes.voiceNodes[i];
+        [...n.main, ...n.unison].forEach(o => this._applyWave(o, 'sculpt'));
+      }
+    }
+    if (this.suiteWave === 'sculpt')
+      for (const n of this.nodes.suiteNodes)
+        [...n.main, ...n.unison].forEach(o => this._applyWave(o, 'sculpt'));
+  }
+
+  // ---- MIDI: the field played by hand ----
+
+  midiNoteOn(note, velocity = 0.8) {
+    if (!this.nodes) return;
+    this.midiNoteOff(note); // retrigger cleanly
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const freq = 440 * Math.pow(2, (note - 69) / 12);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.22 * velocity, t + 0.03);
+    gain.connect(this.nodes.figureGain);
+    const oscs = [0, this.detune, -this.detune].map((det, i) => {
+      const o = ctx.createOscillator();
+      this._applyWave(o, this.suiteWave);
+      o.frequency.value = freq;
+      o.detune.value = det;
+      const g = ctx.createGain();
+      g.gain.value = i === 0 ? 1 : 0.35;
+      o.connect(g);
+      g.connect(gain);
+      o.start(t);
+      return o;
+    });
+    this._midiVoices.set(note, { oscs, gain, freq });
+  }
+
+  midiNoteOff(note) {
+    if (!this.nodes) return;
+    const v = this._midiVoices.get(note);
+    if (!v) return;
+    this._midiVoices.delete(note);
+    const t = this.ctx.currentTime;
+    v.gain.gain.cancelScheduledValues(t);
+    v.gain.gain.setTargetAtTime(0, t, 0.12);
+    v.oscs.forEach(o => o.stop(t + 0.8));
+  }
+
+  midiFreqs() {
+    return [...this._midiVoices.values()].map(v => v.freq);
+  }
+
+  _applyFilter() {
+    // the aperture follows breath: inhale opens, exhale settles
+    const f = this.cutoff * (0.55 + 0.75 * this._breathValue);
+    this.nodes.filter.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.25);
+  }
+
+  // breath coupling: gain swell ±2 dB, air on the inhale, aperture opens
+  setBreath(value01) {
+    this._breathValue = value01;
+    if (!this.nodes) return;
+    const t = this.ctx.currentTime;
+    const g = 0.79 + value01 * 0.47;
+    this.nodes.breathGain.gain.setTargetAtTime(g, t, 0.2);
+    this.nodes.noiseGain.gain.setTargetAtTime(
+      (0.002 + 0.012 * value01) * this.stems.air, t, 0.3);
+    this._applyFilter();
+  }
+
+  // per-frame: smoothed RMS amplitude 0..1
+  update() {
+    if (!this.nodes) { this.amp += (0 - this.amp) * 0.05; return; }
+    const a = this.nodes.analyser;
+    a.getFloatTimeDomainData(this._timeData);
+    let sum = 0;
+    for (let i = 0; i < this._timeData.length; i += 4) {
+      const s = this._timeData[i];
+      sum += s * s;
+    }
+    const rms = Math.sqrt(sum / (this._timeData.length / 4));
+    const target = Math.min(1, rms * 1.8);
+    this.amp += (target - this.amp) * 0.08;
+  }
+
+  getWaveform() {
+    if (!this.nodes) return null;
+    this.nodes.analyser.getFloatTimeDomainData(this._timeData);
+    return this._timeData;
+  }
+
+  getSpectrum() {
+    if (!this.nodes) return null;
+    this.nodes.analyser.getByteFrequencyData(this._freqData);
+    return this._freqData;
+  }
+
+  activeVoices() {
+    return this.voices.filter(v => v.on);
+  }
+
+  // what the lenses observe: the manual bank (ducked when a suite
+  // sounds) plus the live chord — everything that reaches the air
+  visualVoices() {
+    const duck = this.suiteActive ? 0.3 : 1;
+    const bank = this.voices
+      .filter(v => v.on)
+      .map(v => ({ on: true, freq: v.freq, wave: v.wave, level: v.level * duck }));
+    const suite = this.suiteFreqs.map((f, i) => ({
+      on: true, freq: f, wave: this.suiteWave, level: SUITE_LEVELS[i] * 2,
+    }));
+    const midi = this.midiFreqs().map(f => ({
+      on: true, freq: f, wave: this.suiteWave, level: 0.3,
+    }));
+    return [...bank, ...suite, ...midi];
+  }
+
+  // ratio simplicity between the two loudest active voices
+  coherence() {
+    const act = this.activeVoices();
+    if (act.length < 2) return { ratio: null, coherence: null };
+    const [a, b] = act.slice(0, 2);
+    const r = Math.max(a.freq, b.freq) / Math.min(a.freq, b.freq);
+    let best = { p: 1, q: 1, err: Infinity };
+    for (let q = 1; q <= 8; q++) {
+      const p = Math.round(r * q);
+      if (p < 1 || p > 16) continue;
+      const err = Math.abs(r - p / q) / r;
+      if (err < best.err) best = { p, q, err };
+    }
+    const coherence = Math.max(0, 1 - best.err * 40);
+    return { ratio: `${best.p}:${best.q}`, coherence };
+  }
+}
+
+// tanh soft saturation — SoundIP's soft_clip(), as a WaveShaper curve
+function softClipCurve(drive, n = 1024) {
+  const curve = new Float32Array(n);
+  const norm = Math.tanh(drive);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1;
+    curve[i] = Math.tanh(x * drive) / norm;
+  }
+  return curve;
+}
+
+// a PeriodicWave from a partial-amplitude list (index 0 = fundamental)
+function mkWave(ctx, partials) {
+  const n = partials.length + 1;
+  const real = new Float32Array(n);
+  const imag = new Float32Array(n);
+  partials.forEach((a, i) => { imag[i + 1] = a; });
+  return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+}

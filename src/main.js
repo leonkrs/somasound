@@ -1,0 +1,589 @@
+// SOMA.TONE · SM-01 — the instrument loop.
+// One phenomenon, seven lenses. The field persists; only the optics
+// change. Lens switches crossfade (~900ms) with full state inherited
+// mid-flight (Manifesto §05, Law 5).
+
+import { AudioEngine } from './engine/audio.js';
+import { BreathClock } from './engine/breath.js';
+import { SuiteEngine, SUITES } from './engine/suites.js';
+import { Arranger } from './engine/arrange.js';
+import { renderMix, renderStems, loopDuration } from './engine/render.js';
+import { initMidi } from './engine/midi.js';
+import { Reading } from './engine/scan.js';
+import { composeSeance, SeanceEngine, UNREAD } from './engine/seance.js';
+import { encodeWav } from './util/wav.js';
+import { makeZip } from './util/zip.js';
+import { decodeToken, filePlate, downloadPlate } from './engine/record.js';
+import { buildControls } from './ui/controls.js';
+import { PIG, wash } from './lenses/common.js';
+
+import field from './lenses/field.js';
+import topology from './lenses/topology.js';
+import orbital from './lenses/orbital.js';
+import cymatics from './lenses/cymatics.js';
+import neural from './lenses/neural.js';
+import magnetic from './lenses/magnetic.js';
+import breathlens from './lenses/breathlens.js';
+import specimen from './lenses/specimen.js';
+import consolelens from './lenses/console.js';
+
+const LENSES = [field, topology, orbital, cymatics, neural, magnetic, breathlens, specimen, consolelens];
+
+// ---------- state ----------
+const audio = new AudioEngine();
+const breath = new BreathClock();
+const suite = new SuiteEngine(audio);
+const arranger = new Arranger(audio, suite);
+const seance = new SeanceEngine({ audio, suite, arranger, breath });
+const pokes = []; // { x, y, age } in aperture pixels
+
+// the séance desk: protocol, duration, and the reading that seeds it
+const seanceCtl = {
+  engine: seance,
+  state: { protocolId: 'descente', minutes: 20, vector: null },
+  async takeReading() {
+    const drawer = document.getElementById('scan-drawer');
+    const status = document.getElementById('scan-status');
+    const canvas = document.getElementById('scan-canvas');
+    drawer.hidden = false;
+    status.textContent = 'requesting the camera…';
+    let cancelled = false;
+    const cancelBtn = document.getElementById('scan-cancel');
+    const onCancel = () => { cancelled = true; };
+    cancelBtn.addEventListener('click', onCancel, { once: true });
+    try {
+      const vector = await new Reading().take({
+        canvas,
+        seconds: 24,
+        onStatus: t => { status.textContent = t; },
+        isCancelled: () => cancelled || drawer.hidden,
+      });
+      seanceCtl.state.vector = vector;
+      status.textContent =
+        `READ · MOT ${vector.motility.toFixed(2)} · LUX ${vector.lux.toFixed(2)} · ` +
+        (vector.respiration
+          ? `RESP ${vector.respiration}/min (conf ${vector.respConfidence.toFixed(2)})`
+          : 'RESP unresolved');
+      setTimeout(() => { drawer.hidden = true; rebuildControls(); }, 1600);
+    } catch (e) {
+      status.textContent = cancelled
+        ? 'READING DISMISSED'
+        : 'CAMERA REFUSED — the séance will run on the neutral vector';
+      setTimeout(() => { drawer.hidden = true; }, 1800);
+    }
+  },
+  toggle() {
+    if (seance.active) seance.end();
+    else seance.begin(composeSeance(
+      seanceCtl.state.protocolId, seanceCtl.state.minutes,
+      seanceCtl.state.vector || UNREAD));
+    engageBtn.dataset.state = audio.engaged ? 'engaged' : 'standby';
+    engageLabel.textContent = audio.engaged ? 'STANDBY' : 'ENGAGE';
+  },
+};
+
+document.getElementById('scan-cancel').addEventListener('click', () => {
+  document.getElementById('scan-drawer').hidden = true;
+});
+
+// a chord change is a disturbance — the field answers in every lens,
+// and the arrangement takes the new root
+suite.onChord = (idx) => {
+  arranger.chordChanged();
+  pokes.push({
+    x: W * (0.30 + 0.40 * ((idx * 0.37 + 0.13) % 1)),
+    y: H * (0.30 + 0.40 * ((idx * 0.61 + 0.29) % 1)),
+    age: 0,
+  });
+};
+
+// the beat: lamp always, tick only when the operator asked for it
+suite.onBeat = (accent) => {
+  ui.flashBeat(accent);
+  if (suite.click) audio.clickTick(accent);
+};
+
+let active = 0;
+let previous = -1;
+let fade = 1; // 0 → 1 while crossfading into `active`
+
+// ---------- canvases ----------
+const aperture = document.getElementById('aperture');
+const apctx = aperture.getContext('2d');
+const scope = document.getElementById('scope');
+const scopectx = scope.getContext('2d');
+
+// each lens draws on its own persistent canvas (trails, dissolution)
+const layers = LENSES.map(() => {
+  const c = document.createElement('canvas');
+  return { canvas: c, ctx: c.getContext('2d') };
+});
+
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  const r = aperture.getBoundingClientRect();
+  W = Math.max(1, Math.round(r.width));
+  H = Math.max(1, Math.round(r.height));
+  aperture.width = W * DPR;
+  aperture.height = H * DPR;
+  for (const l of layers) {
+    l.canvas.width = W * DPR;
+    l.canvas.height = H * DPR;
+    l.ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    l.ctx.fillStyle = PIG.void;
+    l.ctx.fillRect(0, 0, W, H);
+  }
+  const sr = scope.getBoundingClientRect();
+  scope.width = Math.max(1, Math.round(sr.width)) * DPR;
+  scope.height = Math.max(1, Math.round(sr.height)) * DPR;
+  scopectx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+
+// ---------- lens rail ----------
+const lensList = document.getElementById('lens-list');
+const lensBtns = LENSES.map((l, i) => {
+  const b = document.createElement('button');
+  b.className = 'lens-item' + (i === 0 ? ' active' : '');
+  b.innerHTML = `<span class="li-id">${l.id}</span><span class="li-name">${l.name}</span>`;
+  b.addEventListener('click', () => setLens(i));
+  lensList.appendChild(b);
+  return b;
+});
+
+function setLens(i) {
+  if (i === active) {
+    // asking for the same lens again rotates its form, if it has one
+    if (LENSES[i].alternate) LENSES[i].alternate();
+    return;
+  }
+  previous = active;
+  active = i;
+  fade = 0;
+  lensBtns.forEach((b, bi) => b.classList.toggle('active', bi === active));
+  document.getElementById('lens-caption-id').textContent = LENSES[i].id;
+  document.getElementById('lens-caption-name').textContent = LENSES[i].name;
+  document.getElementById('lens-caption-measure').textContent = LENSES[i].measure;
+}
+
+// ---------- transport ----------
+const engageBtn = document.getElementById('engage');
+const engageLabel = document.getElementById('engage-label');
+function toggleEngage() {
+  if (audio.engaged) {
+    audio.standby();
+    engageBtn.dataset.state = 'standby';
+    engageLabel.textContent = 'ENGAGE';
+  } else {
+    audio.engage();
+    engageBtn.dataset.state = 'engaged';
+    engageLabel.textContent = 'STANDBY';
+  }
+}
+engageBtn.addEventListener('click', toggleEngage);
+
+// ---------- direct excitation & the console's hand ----------
+// lenses that shape (the console) consume the pointer; the rest of the
+// instrument treats a touch as a measurement poke
+function forwardPointer(type, e) {
+  const r = aperture.getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  const lens = LENSES[active];
+  if (lens.onPointer && lens.onPointer(type, x, y)) return true;
+  if (type === 'down') pokes.push({ x, y, age: 0 });
+  return false;
+}
+aperture.addEventListener('pointerdown', e => {
+  aperture.setPointerCapture(e.pointerId);
+  forwardPointer('down', e);
+  forwardPointer('move', e); // a press already shapes
+});
+aperture.addEventListener('pointermove', e => {
+  if (e.buttons) forwardPointer('move', e);
+});
+aperture.addEventListener('pointerup', e => forwardPointer('up', e));
+
+// ---------- keyboard: operators use keys ----------
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= LENSES.length) setLens(n - 1);
+  else if (e.code === 'Space') { e.preventDefault(); toggleEngage(); }
+  else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    const d = e.key === 'ArrowUp' ? 0.5 : -0.5;
+    audio.setVoice(0, { freq: Math.round((audio.voices[0].freq + d) * 100) / 100 });
+    ui.refreshVoices();
+    updateCarrierReadout();
+  }
+});
+
+// ---------- controls + readouts ----------
+const roCarrier = document.getElementById('ro-carrier');
+const roAmp = document.getElementById('ro-amp');
+const roCoh = document.getElementById('ro-coherence');
+const roBreath = document.getElementById('ro-breath');
+const roPhase = document.getElementById('ro-phase');
+const roRatio = document.getElementById('ro-ratio');
+
+function updateCarrierReadout() {
+  roCarrier.textContent = `${audio.voices[0].freq.toFixed(2)} Hz`;
+  suite.retranspose(); // the suite follows the carrier
+}
+let ui;
+function rebuildControls() {
+  ui = buildControls(document.getElementById('controls'),
+                     audio, breath, suite, arranger, seanceCtl, updateCarrierReadout);
+}
+rebuildControls();
+updateCarrierReadout();
+
+// ---------- observation plates ----------
+// the current state IS a recipe: capture, sign, reproduce (Manifesto §07 —
+// presets are calibration references; plates are filed observations)
+
+function captureRecipe() {
+  return {
+    v: 1,
+    voices: audio.voices.map(v => ({ on: v.on, freq: v.freq, wave: v.wave, level: v.level, pan: v.pan })),
+    suiteSpread: audio.suiteSpread,
+    beat: audio.beat,
+    detune: audio.detune,
+    drive: audio.drive,
+    cutoff: audio.cutoff,
+    resonance: audio.resonance,
+    chamber: audio.chamber,
+    chamberIR: audio.chamberIR,
+    echo: audio.echo,
+    echoTime: audio.echoTime,
+    sculpt: [...audio.sculpt],
+    arp: { ...arranger.arp },
+    suite: suite.suite ? { id: suite.suite.id, clock: suite.clockMode } : null,
+    bpm: suite.bpm,
+    pitch: suite.pitch,
+    click: suite.click,
+    complexity: arranger.complexity,
+    stems: { ...audio.stems },
+    suiteWave: audio.suiteWave,
+    seance: {
+      protocol: seanceCtl.state.protocolId,
+      minutes: seanceCtl.state.minutes,
+      vector: seanceCtl.state.vector,
+    },
+    breath: { inhale: breath.inhale, hold: breath.hold, exhale: breath.exhale },
+    lens: active,
+  };
+}
+
+function applyRecipe(r) {
+  r.voices.slice(0, audio.voices.length).forEach((v, i) => audio.setVoice(i, {
+    on: !!v.on,
+    freq: Math.min(880, Math.max(30, Number(v.freq) || 136.10)),
+    wave: ['sine', 'triangle', 'sawtooth', 'square', 'harmonic', 'glass', 'vox', 'sculpt']
+      .includes(v.wave) ? v.wave : 'sine',
+    level: Math.min(1, Math.max(0, Number(v.level) || 0)),
+    pan: Math.min(1, Math.max(-1, Number(v.pan) || 0)),
+  }));
+  if (Number.isFinite(Number(r.suiteSpread)))
+    audio.setSuiteSpread(Math.min(1, Math.max(0, Number(r.suiteSpread))));
+  audio.setBeat(Math.min(40, Math.max(0, Number(r.beat) || 0)));
+  const det = Number(r.detune);
+  audio.setDetune(Number.isFinite(det) ? Math.min(20, Math.max(0, det)) : 8);
+  audio.setDrive(Math.min(2.5, Math.max(1, Number(r.drive) || 1.15)));
+  if (Number.isFinite(Number(r.cutoff)))
+    audio.setCutoff(Math.min(8000, Math.max(200, Number(r.cutoff))));
+  if (Number.isFinite(Number(r.resonance)))
+    audio.setResonance(Math.min(10, Math.max(0.5, Number(r.resonance))));
+  if (Number.isFinite(Number(r.chamber)))
+    audio.setChamber(Math.min(1, Math.max(0, Number(r.chamber))));
+  if (Number.isFinite(Number(r.echo)))
+    audio.setEcho(Math.min(0.6, Math.max(0, Number(r.echo))));
+  if (typeof r.chamberIR === 'string') audio.setChamberIR(r.chamberIR);
+  if (Array.isArray(r.sculpt)) audio.setSculpt(r.sculpt.map(Number));
+  if (Number.isFinite(Number(r.echoTime)))
+    audio.setEchoTime(Math.min(2, Math.max(0.05, Number(r.echoTime))));
+  if (r.arp) arranger.setArp({
+    dir: ['UP', 'DOWN', 'UP·DN', 'DRAW'].includes(r.arp.dir) ? r.arp.dir : 'UP·DN',
+    subdiv: [1, 2, 3, 4].includes(r.arp.subdiv) ? r.arp.subdiv : 2,
+    span: [1, 2].includes(r.arp.span) ? r.arp.span : 1,
+    gate: Number.isFinite(Number(r.arp.gate))
+      ? Math.min(1.5, Math.max(0.2, Number(r.arp.gate))) : 0.9,
+  });
+  if (['harmonic', 'glass', 'vox', 'sine'].includes(r.suiteWave))
+    audio.setSuiteWave(r.suiteWave);
+  if (r.breath) breath.setRatio(r.breath.inhale || 4, r.breath.hold || 0, r.breath.exhale || 6);
+  if (Number.isFinite(Number(r.bpm))) suite.setBpm(Number(r.bpm));
+  if (Number.isFinite(Number(r.pitch))) suite.setPitch(Number(r.pitch));
+  suite.click = !!r.click;
+  if (Number.isFinite(Number(r.complexity))) arranger.setComplexity(Number(r.complexity));
+  if (r.stems) for (const k of Object.keys(audio.stems)) {
+    const v = Number(r.stems[k]);
+    if (Number.isFinite(v)) audio.setStemVolume(k, Math.min(1, Math.max(0, v)));
+  }
+  if (r.suite && SUITES.some(s => s.id === r.suite.id)) {
+    const c = r.suite.clock;
+    // v1 plates stored seconds (0 = breath); v2 stores the mode itself
+    suite.setClock(c === 0 ? 'breath'
+      : ['breath', 'bpm'].includes(c) ? c
+      : Number.isFinite(Number(c)) && Number(c) > 0 ? Number(c) : 'breath');
+    suite.select(r.suite.id);
+  } else {
+    suite.select(null);
+  }
+  if (r.seance) {
+    if (['descente', 'immobile', 'aube', 'continuum'].includes(r.seance.protocol))
+      seanceCtl.state.protocolId = r.seance.protocol;
+    if ([10, 20, 30].includes(r.seance.minutes)) seanceCtl.state.minutes = r.seance.minutes;
+    if (r.seance.vector && Number.isFinite(Number(r.seance.vector.motility)))
+      seanceCtl.state.vector = r.seance.vector;
+  }
+  if (Number.isInteger(r.lens) && r.lens >= 0 && r.lens < LENSES.length) setLens(r.lens);
+  rebuildControls();
+  updateCarrierReadout();
+}
+
+const plateFileBtn = document.getElementById('plate-file');
+const plateDrawer = document.getElementById('plate-drawer');
+const plateInput = document.getElementById('plate-input');
+const plateStatus = document.getElementById('plate-status');
+
+plateFileBtn.addEventListener('click', async () => {
+  const plate = await filePlate(captureRecipe());
+  downloadPlate(plate);
+  try { await navigator.clipboard.writeText(plate.token); } catch { /* clipboard denied */ }
+  plateFileBtn.textContent = 'PLATE FILED';
+  plateFileBtn.classList.add('confirm');
+  setTimeout(() => {
+    plateFileBtn.textContent = 'FILE PLATE';
+    plateFileBtn.classList.remove('confirm');
+  }, 2200);
+});
+
+document.getElementById('plate-load').addEventListener('click', () => {
+  plateStatus.textContent = '';
+  plateInput.value = '';
+  plateDrawer.hidden = false;
+  plateInput.focus();
+});
+document.getElementById('plate-cancel').addEventListener('click', () => {
+  plateDrawer.hidden = true;
+});
+document.getElementById('plate-apply').addEventListener('click', applyPlateToken);
+plateInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') applyPlateToken();
+  e.stopPropagation();
+});
+
+function applyPlateToken() {
+  let raw = plateInput.value.trim();
+  try {
+    // accept a bare token or a whole pasted certificate JSON
+    if (raw.startsWith('{')) raw = JSON.parse(raw).token;
+    applyRecipe(decodeToken(raw));
+    plateDrawer.hidden = true;
+  } catch {
+    plateStatus.textContent = 'NOT A PLATE — token unreadable';
+  }
+}
+
+// ---------- the tape machine ----------
+// SAVE prints one loop of the arrangement; STEMS prints each layer to
+// its own tape, filed together with the signed plate.
+
+function downloadBytes(bytes, name, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes], { type }));
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function stamp() {
+  return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+}
+
+async function withRenderLock(btn, fn) {
+  if (btn.dataset.busy) return;
+  const label = btn.textContent;
+  btn.dataset.busy = '1';
+  btn.textContent = 'PRINTING…';
+  try {
+    await fn();
+    btn.textContent = 'PRINTED';
+    setTimeout(() => { btn.textContent = label; delete btn.dataset.busy; }, 2200);
+  } catch (e) {
+    console.error('render failed:', e);
+    btn.textContent = 'FAILED';
+    setTimeout(() => { btn.textContent = label; delete btn.dataset.busy; }, 2200);
+  }
+}
+
+const saveMixBtn = document.getElementById('save-mix');
+const saveStemsBtn = document.getElementById('save-stems');
+
+saveMixBtn.addEventListener('click', () => withRenderLock(saveMixBtn, async () => {
+  const recipe = captureRecipe();
+  const buffer = await renderMix(recipe);
+  downloadBytes(encodeWav(buffer), `somatone-mix-${stamp()}.wav`, 'audio/wav');
+}));
+
+// TAPE: the live take — pokes, drifts, and all; unrepeatable by design
+const tapeBtn = document.getElementById('tape');
+let recorder = null;
+tapeBtn.addEventListener('click', () => {
+  if (recorder) {
+    recorder.stop();
+    return;
+  }
+  if (!audio.nodes) audio.engage(); // the tape needs a signal path
+  const chunks = [];
+  recorder = new MediaRecorder(audio.nodes.tapeDest.stream,
+    { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 256000 });
+  recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  recorder.onstop = () => {
+    const blob = new Blob(chunks, { type: 'audio/webm' });
+    blob.arrayBuffer().then(buf =>
+      downloadBytes(new Uint8Array(buf), `somatone-take-${stamp()}.webm`, 'audio/webm'));
+    recorder = null;
+    tapeBtn.textContent = 'TAPE';
+    tapeBtn.classList.remove('taping');
+  };
+  recorder.start();
+  tapeBtn.textContent = 'TAPING';
+  tapeBtn.classList.add('taping');
+});
+
+saveStemsBtn.addEventListener('click', () => withRenderLock(saveStemsBtn, async () => {
+  const recipe = captureRecipe();
+  const [stems, mix, plate] = [await renderStems(recipe), await renderMix(recipe),
+                               await filePlate(recipe)];
+  const files = [
+    { name: 'mix.wav', data: encodeWav(mix) },
+    ...Object.entries(stems).map(([name, buf]) =>
+      ({ name: `stems/${name}.wav`, data: encodeWav(buf) })),
+    { name: 'plate.json', data: new TextEncoder().encode(JSON.stringify(plate, null, 2)) },
+  ];
+  downloadBytes(makeZip(files), `somatone-stems-${stamp()}.zip`, 'application/zip');
+}));
+
+// ---------- init lenses ----------
+consolelens.bind(audio, () => ui.refreshVoices()); // the bench needs hands on the engine
+for (const l of LENSES) l.init();
+
+// ---------- the loop ----------
+let last = performance.now();
+let frame = 0;
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const t = now / 1000;
+
+  breath.update(dt);
+  audio.update();
+  audio.setBreath(breath.value);
+  suite.update(dt, breath);
+  arranger.update(dt);
+  seance.update(dt);
+
+  for (let i = pokes.length - 1; i >= 0; i--) {
+    pokes[i].age += dt;
+    if (pokes[i].age > 2.5) pokes.splice(i, 1);
+  }
+
+  const state = {
+    t, dt,
+    amp: audio.amp, // the analyser is the only truth — silence is dark
+    breath,
+    voices: audio.visualVoices(), // bank + live chord: what reaches the air
+    engaged: audio.engaged,
+    pokes,
+  };
+
+  // render active lens (and outgoing lens while crossfading)
+  if (fade < 1) fade = Math.min(1, fade + dt / 0.9);
+  LENSES[active].render(layers[active].ctx, W, H, state);
+  if (fade < 1 && previous >= 0)
+    LENSES[previous].render(layers[previous].ctx, W, H, state);
+
+  // composite to the aperture
+  apctx.setTransform(1, 0, 0, 1, 0, 0);
+  apctx.fillStyle = PIG.void;
+  apctx.fillRect(0, 0, aperture.width, aperture.height);
+  if (fade < 1 && previous >= 0) {
+    apctx.globalAlpha = 1 - fade;
+    apctx.drawImage(layers[previous].canvas, 0, 0);
+  }
+  apctx.globalAlpha = fade;
+  apctx.drawImage(layers[active].canvas, 0, 0);
+  apctx.globalAlpha = 1;
+
+  // readouts (throttled — readouts breathe, they don't flicker)
+  if (frame % 6 === 0) {
+    roAmp.textContent = audio.amp.toFixed(3);
+    roBreath.textContent = `${breath.phase} ${breath.value.toFixed(2)}`;
+    roPhase.textContent = breath.cyclePhase.toFixed(2);
+    const { ratio, coherence } = audio.coherence();
+    roRatio.textContent = ratio ?? '—';
+    roCoh.textContent = coherence === null ? '—' : coherence.toFixed(2);
+    ui.tick();
+  }
+
+  drawScope();
+  frame++;
+  requestAnimationFrame(loop);
+}
+
+// footer oscilloscope: the signal itself, or a resting line at standby
+function drawScope() {
+  const sw = scope.width / DPR, sh = scope.height / DPR;
+  scopectx.fillStyle = PIG.void;
+  scopectx.fillRect(0, 0, sw, sh);
+  scopectx.strokeStyle = wash(PIG.amber, 0.7);
+  scopectx.lineWidth = 1;
+  scopectx.beginPath();
+  const wave = audio.getWaveform();
+  if (wave) {
+    const n = 512;
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1)) * sw;
+      const y = sh / 2 - wave[(i * 2) | 0] * sh * 0.42;
+      if (i === 0) scopectx.moveTo(x, y); else scopectx.lineTo(x, y);
+    }
+  } else {
+    // standby: a quiet line that breathes
+    for (let i = 0; i < 64; i++) {
+      const x = (i / 63) * sw;
+      const y = sh / 2 + Math.sin(i * 0.5 + last / 900) * breath.value * 1.5;
+      if (i === 0) scopectx.moveTo(x, y); else scopectx.lineTo(x, y);
+    }
+  }
+  scopectx.stroke();
+}
+
+// modules booted — dismiss the not-served warning
+document.getElementById('boot-warning')?.remove();
+
+// MIDI: notes excite the field where a hand would
+const roMidi = document.getElementById('ro-midi');
+initMidi(audio, {
+  onNote: (note) => {
+    pokes.push({
+      x: W * (0.2 + 0.6 * Math.min(1, Math.max(0, (note - 36) / 48))),
+      y: H * 0.5,
+      age: 0,
+    });
+  },
+  onState: (count) => {
+    roMidi.textContent = count > 0 ? `${count} IN` : '—';
+  },
+}).then(m => { if (!m.supported) roMidi.textContent = 'N/A'; });
+
+// operator console access — the laboratory notebook's back door
+window.SOMA = {
+  audio, breath, suite, arranger, seance, seanceCtl, composeSeance, setLens,
+  captureRecipe, applyRecipe, filePlate, renderMix, renderStems, loopDuration,
+};
+
+resize();
+requestAnimationFrame(loop);
