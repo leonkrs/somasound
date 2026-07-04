@@ -2,7 +2,7 @@
 // Builds the right rail: oscillator bank, breath clock, calibration
 // references. Talks only to the audio engine and breath clock.
 
-import { PLANETARY, MERIDIAN, BREATH_RATIOS, applyPreset } from '../presets.js';
+import { PLANETARY, MERIDIAN, SOLFEGGIO, BREATH_RATIOS, applyPreset } from '../presets.js';
 import { SUITES, SUITE_CLOCKS, FAMILIES } from '../engine/suites.js';
 import { ARP_DIRS, ARP_RATES } from '../engine/arrange.js';
 import { CHAMBERS } from '../engine/chamber.js';
@@ -426,7 +426,12 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   meri.appendChild(meriList);
   const meriBtns = MERIDIAN.map(p => presetButton(meriList, p));
 
-  const allPresetBtns = [...planBtns, ...meriBtns];
+  const solf = section(root, 'SOLFEGGIO SERIES', 'tradition');
+  const solfList = el('div', 'preset-list');
+  solf.appendChild(solfList);
+  const solfBtns = SOLFEGGIO.map(p => presetButton(solfList, p));
+
+  const allPresetBtns = [...planBtns, ...meriBtns, ...solfBtns];
   function presetButton(list, p) {
     const b = el('button', 'preset-btn');
     b.innerHTML = `<span>${p.label}</span><span class="pf">${p.freq.toFixed(2)} Hz</span>`;
@@ -569,13 +574,35 @@ function buildVoice(parent, audio, i, onCarrierChange) {
   return refresh;
 }
 
+const FOLD_KEY = 'somatone.folded';
+function foldedSet() {
+  try { return new Set(JSON.parse(localStorage.getItem(FOLD_KEY)) || []); }
+  catch { return new Set(); }
+}
+
 function section(root, label, provKey) {
   const s = el('div', 'ctl-section');
   const l = el('div', 'ctl-section-label');
   const name = el('span');
-  name.textContent = label;
+  const mark = el('span', 'fold-mark');
+  const folded = foldedSet();
+  const setMark = () => { mark.textContent = s.classList.contains('collapsed') ? '▸' : '▾'; };
+  name.append(mark, document.createTextNode(label));
   l.appendChild(name);
-  if (provKey) l.appendChild(tierChip(provKey));
+  if (provKey) {
+    const chip = tierChip(provKey);
+    chip.addEventListener('click', e => e.stopPropagation()); // the caveat, not the fold
+    l.appendChild(chip);
+  }
+  if (folded.has(label)) s.classList.add('collapsed');
+  setMark();
+  l.addEventListener('click', () => {
+    s.classList.toggle('collapsed');
+    setMark();
+    const set = foldedSet();
+    if (s.classList.contains('collapsed')) set.add(label); else set.delete(label);
+    localStorage.setItem(FOLD_KEY, JSON.stringify([...set]));
+  });
   s.appendChild(l);
   root.appendChild(s);
   return s;

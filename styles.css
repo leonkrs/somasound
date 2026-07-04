@@ -228,14 +228,35 @@ body {
 
 /* ---- control rail ---- */
 
+/* the grip: drag to give the rail more bench, Ableton-style */
+#rail-grip {
+  flex: 0 0 6px;
+  cursor: ew-resize;
+  background: linear-gradient(to right, transparent 2px, var(--rule) 2px, var(--rule) 3px, transparent 3px);
+  touch-action: none;
+}
+#rail-grip:hover, #rail-grip.dragging {
+  background: linear-gradient(to right, transparent 2px, var(--amber) 2px, var(--amber) 3px, transparent 3px);
+}
+
 #control-rail {
   flex: 0 0 248px;
-  border-left: 1px solid var(--rule);
+  border-left: none;
   background: var(--void-warm);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--rule) transparent;
 }
+
+/* foldable sections: the label is the fold, like a device header */
+.ctl-section-label { cursor: pointer; user-select: none; }
+.ctl-section-label .fold-mark {
+  color: var(--ash);
+  font-size: 8px;
+  margin-right: 6px;
+}
+.ctl-section.collapsed > :not(.ctl-section-label) { display: none; }
+.ctl-section.collapsed .ctl-section-label { opacity: 0.75; }
 
 #controls { padding: 16px; display: flex; flex-direction: column; gap: 24px; }
 

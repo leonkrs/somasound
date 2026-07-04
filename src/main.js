@@ -143,6 +143,32 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 
+// ---------- the rail grip: drag to give the bench more room ----------
+{
+  const grip = document.getElementById('rail-grip');
+  const rail = document.getElementById('control-rail');
+  const saved = Number(localStorage.getItem('somatone.railWidth'));
+  if (saved >= 220 && saved <= 640) rail.style.flexBasis = `${saved}px`;
+  let dragging = false;
+  grip.addEventListener('pointerdown', e => {
+    dragging = true;
+    grip.classList.add('dragging');
+    try { grip.setPointerCapture(e.pointerId); } catch { /* capture is a nicety */ }
+  });
+  grip.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const w = Math.min(640, Math.max(220, window.innerWidth - e.clientX));
+    rail.style.flexBasis = `${w}px`;
+    resize(); // the aperture inherits whatever the bench releases
+  });
+  grip.addEventListener('pointerup', e => {
+    dragging = false;
+    grip.classList.remove('dragging');
+    localStorage.setItem('somatone.railWidth', String(Math.round(rail.getBoundingClientRect().width)));
+    try { grip.releasePointerCapture(e.pointerId); } catch { /* same */ }
+  });
+}
+
 // ---------- lens rail ----------
 const lensList = document.getElementById('lens-list');
 const lensBtns = LENSES.map((l, i) => {
@@ -301,7 +327,7 @@ function captureRecipe() {
 function applyRecipe(r) {
   r.voices.slice(0, audio.voices.length).forEach((v, i) => audio.setVoice(i, {
     on: !!v.on,
-    freq: Math.min(880, Math.max(30, Number(v.freq) || 136.10)),
+    freq: Math.min(2000, Math.max(30, Number(v.freq) || 136.10)),
     wave: ['sine', 'triangle', 'sawtooth', 'square', 'harmonic', 'glass', 'vox', 'sculpt']
       .includes(v.wave) ? v.wave : 'sine',
     level: Math.min(1, Math.max(0, Number(v.level) || 0)),
@@ -586,6 +612,25 @@ function drawScope() {
 
 // modules booted — dismiss the not-served warning
 document.getElementById('boot-warning')?.remove();
+
+// ---------- the bench remembers ----------
+// the full recipe autosaves; a reload restores the setup at standby
+// (ENGAGE is always a fresh gesture — the browser demands it anyway)
+const SESSION_KEY = 'somatone.session';
+try {
+  const saved = JSON.parse(localStorage.getItem(SESSION_KEY));
+  if (saved && Array.isArray(saved.voices)) applyRecipe(saved);
+} catch { /* an unreadable memory is no memory */ }
+setInterval(() => {
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify(captureRecipe())); }
+  catch { /* storage full or denied — the session simply isn't kept */ }
+}, 10000);
+window.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(captureRecipe())); }
+    catch { /* same */ }
+  }
+});
 
 // MIDI: notes excite the field where a hand would
 const roMidi = document.getElementById('ro-midi');

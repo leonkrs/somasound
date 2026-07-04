@@ -14,6 +14,22 @@ export const PLANETARY = [
   { id: 'SATURNUS',   label: 'SATURNUS',     freq: 147.85 },
 ];
 
+// The solfeggio ladder — the lingua franca of the sound-healing world.
+// TRADITION tier: these are traditional reference tones, generated live
+// by the engine like every other series; the numbers carry no verified
+// bodily claim and the instrument never pretends otherwise.
+export const SOLFEGGIO = [
+  { id: 'S174', label: '174',      freq: 174.00 },
+  { id: 'S285', label: '285',      freq: 285.00 },
+  { id: 'S396', label: 'UT · 396', freq: 396.00 },
+  { id: 'S417', label: 'RE · 417', freq: 417.00 },
+  { id: 'S528', label: 'MI · 528', freq: 528.00 },
+  { id: 'S639', label: 'FA · 639', freq: 639.00 },
+  { id: 'S741', label: 'SOL · 741', freq: 741.00 },
+  { id: 'S852', label: 'LA · 852', freq: 852.00 },
+  { id: 'S963', label: '963',      freq: 963.00 },
+];
+
 export const MERIDIAN = [
   { id: 'LU', label: 'LU · PULMO',       freq: 110.00 },
   { id: 'LI', label: 'LI · INT·CRASSUM', freq: 117.33 },
