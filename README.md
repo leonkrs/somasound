@@ -21,9 +21,14 @@ Then open http://localhost:8080
 ## Operate
 
 - **ENGAGE / SPACE** — engage the tone (audio requires this gesture)
-- **1–8** — rotate the observation lens
+- **1–9** — rotate the observation lens
 - **↑ / ↓** — nudge the carrier frequency
 - **click inside the aperture** — inject a local disturbance (a measurement poke)
+- **EXPERIENCES** (top of rail) — one-tap binaural presets (Δ/θ/Schumann/α/β/γ):
+  pick one and the instrument configures itself and plays. Headphones required.
+- **Provenance tags** — every frequency source carries its epistemic tier
+  (PHYSICS / PROVENANCE / ENTRAINMENT / TRADITION / MEASUREMENT / ORIENTATION);
+  hover for the caveat. Frequency honesty is the moat.
 - Right rail — harmonic suites: a library of ~100 loopable chord
   progressions across eleven families (NOCT / PRÉL / BERC / VALSE /
   MAZUR / BALL / MARCH / ÉTUD / ORGAN / PÉDAL / CHROM), browsed by

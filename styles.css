@@ -247,6 +247,51 @@ body {
   color: var(--ash);
   padding-bottom: 6px;
   border-bottom: 1px solid var(--rule-soft);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* provenance chip: the epistemic weight, engraved small */
+.tier-tag {
+  font-size: 8px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: var(--ash);
+  border: 1px solid var(--rule-soft);
+  padding: 2px 5px;
+  white-space: nowrap;
+  cursor: help;
+  flex: 0 0 auto;
+}
+.tier-tag:hover { color: var(--ivory-dim); border-color: var(--rule); }
+
+/* experiences: the one-tap binaural door */
+.experience-grid { grid-template-columns: repeat(3, 1fr); }
+.experience-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+  font-family: var(--mono);
+  background: var(--plate);
+  border: 1px solid var(--rule);
+  color: var(--ivory-dim);
+  padding: 8px;
+  cursor: pointer;
+}
+.experience-btn:hover { color: var(--ivory); border-color: var(--amber); }
+.experience-btn .xp-name {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+}
+.experience-btn .xp-band {
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  color: var(--ash);
+  font-variant-numeric: tabular-nums;
 }
 
 /* voice block */

@@ -364,6 +364,14 @@ aperture continuously — nothing snaps — and moves through its suites as
 MOVEMENTS. The instrument never claims the séance does anything but
 sound and show; whatever it does beyond that belongs to the operator.
 
+**Experiences (rev. M).** The one-tap door, above the séance in the rail.
+Someone arrives, selects a binaural preset, and the instrument configures
+itself around an interaural beat, a musical bed and a room, then plays —
+one gesture. The bands are named plainly by their beat (Δ 2, θ 6, Schumann
+7.83, α 10, β 20, γ 40), carry the ENTRAINMENT tier, and require
+headphones — the beat lives between the ears. Each is a deterministic
+configuration, so a plate reproduces it exactly.
+
 ## 08 · SOUND — THE SIGNAL PATH
 
 The audio engine is honest synthesis, described honestly:
@@ -460,6 +468,31 @@ Copy is written by the laboratory, in the voice of its notebooks.
 - Tone: half scientific, half poetic, entirely deadpan. One line of
   poetry is permitted per surface, engraved small, as a specimen label —
   e.g. `every line is a force · every color is matter`.
+
+---
+
+## 09b · PROVENANCE (rev. M) — binding
+
+Frequency honesty is the moat. Every surface that implies an effect must
+declare its epistemic weight, on a gradient from deterministic physics to
+unverified tradition — a small engraved tag whose word is the caveat, with
+the full one-line caveat in its tooltip. The gradient (`src/provenance.js`):
+
+- **PHYSICS** — modal geometry, deterministic, no bodily claim (Cymatics,
+  L·04). The rock.
+- **PROVENANCE** — an attributed origin, not an efficacy claim (Planetary /
+  Cousto series).
+- **ENTRAINMENT** — real but modest; the parametrisation is the effect, not
+  the frequency; stereo transducers required (Interaural Beat, Experiences).
+- **TRADITION** — a traditional tuning ladder, unverified; the
+  organ↔frequency mapping is folklore, not calibration (Meridian series —
+  kept and labeled, never dressed as science).
+- **MEASUREMENT** — a camera measurement, never a diagnosis (the Reading).
+- **ORIENTATION** — an orientation of the field, not a clinical protocol
+  (Séance protocols).
+
+The tag never softens into marketing and never hardens folklore into a
+citation it hasn't earned. A feature with no honest tier is not shipped.
 
 ---
 

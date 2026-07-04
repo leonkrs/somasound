@@ -7,6 +7,8 @@ import { SUITES, SUITE_CLOCKS, FAMILIES } from '../engine/suites.js';
 import { ARP_DIRS, ARP_RATES } from '../engine/arrange.js';
 import { CHAMBERS } from '../engine/chamber.js';
 import { PROTOCOLS } from '../engine/seance.js';
+import { EXPERIENCES } from '../experiences.js';
+import { PROVENANCE } from '../provenance.js';
 
 const WAVES = [
   { id: 'sine', label: 'SIN' },
@@ -29,13 +31,30 @@ const BEAT_BANDS = [
   { label: 'γ 40.00',  beat: 40 },
 ];
 
-export function buildControls(root, audio, breathClock, suiteEngine, arranger, seanceCtl, onCarrierChange) {
+export function buildControls(root, audio, breathClock, suiteEngine, arranger, seanceCtl, startExperience, onCarrierChange) {
   root.innerHTML = '';
+
+  // ---------- EXPERIENCES ----------
+  // the one-tap door: pick a binaural preset and the instrument
+  // configures itself and plays. ENTRAINMENT-tier — headphones required.
+  const expSec = section(root, 'EXPERIENCES', 'entrainment');
+  const expGrid = el('div', 'beat-grid experience-grid');
+  EXPERIENCES.forEach(exp => {
+    const b = el('button', 'experience-btn');
+    b.innerHTML = `<span class="xp-name">${exp.name}</span><span class="xp-band">${exp.band}</span>`;
+    b.title = exp.note;
+    b.addEventListener('click', () => startExperience(exp));
+    expGrid.appendChild(b);
+  });
+  expSec.appendChild(expGrid);
+  const expNote = el('div', 'annotation');
+  expNote.textContent = 'headphones required · the beat lives between the ears';
+  expSec.appendChild(expNote);
 
   // ---------- SÉANCE ----------
   // a scored program: protocol × duration × reading → one deterministic
   // piece. The reading is the seed; the seed is you, now.
-  const seSec = section(root, 'SÉANCE');
+  const seSec = section(root, 'SÉANCE', 'orientation');
   const protoRow = el('div', 'ratio-row');
   const protoBtns = PROTOCOLS.map(p => {
     const b = el('button', 'ratio-btn');
@@ -305,7 +324,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   // ---------- INTERAURAL BEAT ----------
   // carrier right ear = carrier + beat; the beating exists between the
   // ears, not in the air — stereo transducers required
-  const beatSec = section(root, 'INTERAURAL BEAT');
+  const beatSec = section(root, 'INTERAURAL BEAT', 'entrainment');
   const beatRow = el('div', 'beat-grid');
   const beatBtns = BEAT_BANDS.map(b => {
     const btn = el('button', 'ratio-btn');
@@ -397,12 +416,12 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   breath.appendChild(meter);
 
   // ---------- CALIBRATION REFERENCES ----------
-  const plan = section(root, 'PLANETARY SERIES');
+  const plan = section(root, 'PLANETARY SERIES', 'provenance');
   const planList = el('div', 'preset-list');
   plan.appendChild(planList);
   const planBtns = PLANETARY.map(p => presetButton(planList, p));
 
-  const meri = section(root, 'MERIDIAN SERIES');
+  const meri = section(root, 'MERIDIAN SERIES', 'tradition');
   const meriList = el('div', 'preset-list');
   meri.appendChild(meriList);
   const meriBtns = MERIDIAN.map(p => presetButton(meriList, p));
@@ -550,13 +569,25 @@ function buildVoice(parent, audio, i, onCarrierChange) {
   return refresh;
 }
 
-function section(root, label) {
+function section(root, label, provKey) {
   const s = el('div', 'ctl-section');
   const l = el('div', 'ctl-section-label');
-  l.textContent = label;
+  const name = el('span');
+  name.textContent = label;
+  l.appendChild(name);
+  if (provKey) l.appendChild(tierChip(provKey));
   s.appendChild(l);
   root.appendChild(s);
   return s;
+}
+
+// a provenance chip: the word is the caveat, the tooltip is the full one
+function tierChip(key) {
+  const p = PROVENANCE[key];
+  const chip = el('span', 'tier-tag');
+  chip.textContent = p ? p.tag : key;
+  if (p) chip.title = p.caveat;
+  return chip;
 }
 
 function stepBtn(txt, fn) {

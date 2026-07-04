@@ -12,6 +12,7 @@ export default {
   id: 'L·04',
   name: 'CYMATICS',
   measure: 'observing the geometry of the standing field',
+  provenance: 'physics',
   _px: new Float32Array(N),
   _py: new Float32Array(N),
 

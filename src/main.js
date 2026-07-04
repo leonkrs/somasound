@@ -11,6 +11,8 @@ import { renderMix, renderStems, loopDuration } from './engine/render.js';
 import { initMidi } from './engine/midi.js';
 import { Reading } from './engine/scan.js';
 import { composeSeance, SeanceEngine, UNREAD } from './engine/seance.js';
+import { EXPERIENCES } from './experiences.js';
+import { PROVENANCE } from './provenance.js';
 import { encodeWav } from './util/wav.js';
 import { makeZip } from './util/zip.js';
 import { decodeToken, filePlate, downloadPlate } from './engine/record.js';
@@ -164,7 +166,9 @@ function setLens(i) {
   lensBtns.forEach((b, bi) => b.classList.toggle('active', bi === active));
   document.getElementById('lens-caption-id').textContent = LENSES[i].id;
   document.getElementById('lens-caption-name').textContent = LENSES[i].name;
-  document.getElementById('lens-caption-measure').textContent = LENSES[i].measure;
+  // a lens may declare its epistemic tier — appended to the measure line
+  const prov = LENSES[i].provenance ? ` · ${PROVENANCE[LENSES[i].provenance].tag}` : '';
+  document.getElementById('lens-caption-measure').textContent = LENSES[i].measure + prov;
 }
 
 // ---------- transport ----------
@@ -182,6 +186,25 @@ function toggleEngage() {
   }
 }
 engageBtn.addEventListener('click', toggleEngage);
+
+// ---------- the one-tap door ----------
+// an experience configures the whole instrument around a binaural beat
+// and plays. Reuses existing setters only; deterministic, plate-able.
+function startExperience(exp) {
+  if (seance.active) seance.end();
+  audio.setVoice(0, { on: true, freq: exp.carrier });
+  audio.setBeat(exp.beat);
+  suite.setPitch(exp.pitch || 0);
+  suite.setClock('breath');
+  suite.select(exp.suiteId);
+  audio.setChamberIR(exp.chamber);
+  audio.engage();
+  engageBtn.dataset.state = 'engaged';
+  engageLabel.textContent = 'STANDBY';
+  setLens(Number.isInteger(exp.lens) ? exp.lens : 0);
+  rebuildControls();
+  updateCarrierReadout();
+}
 
 // ---------- direct excitation & the console's hand ----------
 // lenses that shape (the console) consume the pointer; the rest of the
@@ -233,7 +256,7 @@ function updateCarrierReadout() {
 let ui;
 function rebuildControls() {
   ui = buildControls(document.getElementById('controls'),
-                     audio, breath, suite, arranger, seanceCtl, updateCarrierReadout);
+                     audio, breath, suite, arranger, seanceCtl, startExperience, updateCarrierReadout);
 }
 rebuildControls();
 updateCarrierReadout();
