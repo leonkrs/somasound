@@ -55,7 +55,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   // a scored program: protocol × duration × reading → one deterministic
   // piece. The reading is the seed; the seed is you, now.
   const seSec = section(root, 'SÉANCE', 'orientation');
-  const protoRow = el('div', 'ratio-row');
+  const protoRow = el('div', 'beat-grid');
   const protoBtns = PROTOCOLS.map(p => {
     const b = el('button', 'ratio-btn');
     b.textContent = p.name;
@@ -66,7 +66,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   });
   seSec.appendChild(protoRow);
   const durRow = el('div', 'ratio-row');
-  const durBtns = [10, 20, 30].map(m => {
+  const durBtns = [10, 20, 30, 45].map(m => {
     const b = el('button', 'ratio-btn');
     b.textContent = `${m} MIN`;
     b.addEventListener('click', () => { seanceCtl.state.minutes = m; syncSeance(); });

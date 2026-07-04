@@ -1,77 +1,119 @@
-// Séances — scored programs for the instrument, 10 to 30 minutes.
+// Séances — scored programs for the instrument, 10 to 45 minutes.
 // A séance is composed deterministically from three things: a PROTOCOL
 // (an orientation of the field, not a promise), a DURATION, and a
 // READING (the camera's measurement of the operator and the room).
 // Same three inputs → the same séance, forever: the plate reproduces
 // it. A different person, a different evening → a different piece.
-// The seed is you, now.
 //
-// The composer speaks in named mappings, not mystery: a measured
-// respiration sets the opening breath ratio; motility sets how dense
-// the arrangement begins; warmth leans the pitch; lux scales the
-// aperture; the hour lowers the carrier at night. What cannot be
-// explained is not used.
+// A séance EVOLVES on its own: the conductor arcs the interaural beat,
+// the aperture, the chamber, the tempo and the breath continuously —
+// nothing snaps — and moves through its suites as MOVEMENTS. The
+// operator engages once and touches nothing.
+//
+// Honesty (Manifesto §09b): protocols are ORIENTATION-tier. Where a
+// protocol uses an entrainment technique — a beat descending toward
+// delta, a sustained 40 Hz — the note names the technique and its
+// lineage, and says "promising, not proven". Never an outcome.
+//
+// Bands (EEG convention): δ 0.5–4 · θ 4–8 · α 8–12 · β 12–30 · γ 30–100.
 
 import { SUITES } from './suites.js';
 
+// arcs are station lists {frac 0..1, v}; breath is its own multi-key list
 export const PROTOCOLS = [
   {
-    id: 'descente',
-    name: 'DESCENTE',
-    note: 'the long exhale — the field settles',
+    id: 'descente', name: 'DESCENTE',
+    note: 'the long exhale — the beat drifts α→θ, the field settles',
     families: ['noct', 'berc', 'pedal', 'march'],
-    bpm: 72,
-    chamberIR: 'deep', chamberLevel: 0.42,
-    // breath stations as fractions of the séance: ratio drifts down
+    chamberIR: 'deep',
     breath: [
       { frac: 0.0, inhale: 4, hold: 0, exhale: 4 },
       { frac: 0.4, inhale: 4, hold: 0, exhale: 6 },
       { frac: 1.0, inhale: 4, hold: 2, exhale: 8 },
     ],
     complexityArc: [3, 1],
-    cutoffArc: [2600, 900],
+    cutoff: [{ frac: 0, v: 2600 }, { frac: 1, v: 900 }],
+    beat: [{ frac: 0, v: 8 }, { frac: 1, v: 5 }],
+    chamber: [{ frac: 0, v: 0.35 }, { frac: 1, v: 0.52 }],
+    bpm: [{ frac: 0, v: 76 }, { frac: 1, v: 60 }],
   },
   {
-    id: 'immobile',
-    name: 'IMMOBILE',
-    note: 'stillness study — almost nothing moves',
+    id: 'immobile', name: 'IMMOBILE',
+    note: 'stillness study — a steady θ field, almost nothing moves',
     families: ['organ', 'pedal', 'chrom'],
-    bpm: 60,
-    chamberIR: 'grain', chamberLevel: 0.45,
+    chamberIR: 'grain',
     breath: [
       { frac: 0.0, inhale: 5, hold: 2, exhale: 7 },
       { frac: 1.0, inhale: 6, hold: 3, exhale: 9 },
     ],
     complexityArc: [2, 1],
-    cutoffArc: [1400, 1000],
+    cutoff: [{ frac: 0, v: 1400 }, { frac: 1, v: 1000 }],
+    beat: [{ frac: 0, v: 6 }, { frac: 1, v: 6 }],
+    chamber: [{ frac: 0, v: 0.45 }, { frac: 1, v: 0.5 }],
+    bpm: [{ frac: 0, v: 60 }, { frac: 1, v: 54 }],
   },
   {
-    id: 'aube',
-    name: 'AUBE',
-    note: 'activation, gently — the field brightens',
+    id: 'aube', name: 'AUBE',
+    note: 'activation, gently — the beat climbs θ→β, the field brightens',
     families: ['prel', 'valse', 'etud'],
-    bpm: 92,
-    chamberIR: 'glass', chamberLevel: 0.30,
+    chamberIR: 'glass',
     breath: [
       { frac: 0.0, inhale: 5, hold: 0, exhale: 5 },
       { frac: 1.0, inhale: 4, hold: 0, exhale: 4 },
     ],
     complexityArc: [2, 4],
-    cutoffArc: [1200, 4200],
+    cutoff: [{ frac: 0, v: 1200 }, { frac: 1, v: 4200 }],
+    beat: [{ frac: 0, v: 6 }, { frac: 0.6, v: 10 }, { frac: 1, v: 14 }],
+    chamber: [{ frac: 0, v: 0.32 }, { frac: 1, v: 0.24 }],
+    bpm: [{ frac: 0, v: 84 }, { frac: 1, v: 96 }],
   },
   {
-    id: 'continuum',
-    name: 'CONTINUUM',
-    note: 'held attention — a level line',
+    id: 'continuum', name: 'CONTINUUM',
+    note: 'held attention — a level α line',
     families: ['etud', 'ball', 'mazur'],
-    bpm: 84,
-    chamberIR: 'synth', chamberLevel: 0.30,
+    chamberIR: 'synth',
     breath: [
       { frac: 0.0, inhale: 4, hold: 4, exhale: 4 },
       { frac: 1.0, inhale: 4, hold: 4, exhale: 4 },
     ],
     complexityArc: [3, 3],
-    cutoffArc: [2000, 2400],
+    cutoff: [{ frac: 0, v: 2000 }, { frac: 1, v: 2400 }],
+    beat: [{ frac: 0, v: 10 }, { frac: 1, v: 10 }],
+    chamber: [{ frac: 0, v: 0.30 }, { frac: 1, v: 0.30 }],
+    bpm: [{ frac: 0, v: 84 }, { frac: 1, v: 84 }],
+  },
+  {
+    id: 'sommeil', name: 'SOMMEIL',
+    note: 'a descent toward delta — the sleep-onset entrainment technique (α→θ→δ); promising, not proven',
+    families: ['berc', 'pedal', 'noct', 'organ'],
+    chamberIR: 'deep',
+    breath: [
+      { frac: 0.0, inhale: 4, hold: 0, exhale: 6 },
+      { frac: 0.35, inhale: 4, hold: 2, exhale: 8 },
+      { frac: 0.7, inhale: 5, hold: 2, exhale: 10 },
+      { frac: 1.0, inhale: 5, hold: 3, exhale: 12 },
+    ],
+    complexityArc: [2, 1],
+    cutoff: [{ frac: 0, v: 2200 }, { frac: 0.5, v: 1200 }, { frac: 1, v: 560 }],
+    // the documented sleep line: wakeful alpha guided down toward delta
+    beat: [{ frac: 0, v: 10 }, { frac: 0.3, v: 6 }, { frac: 0.65, v: 3 }, { frac: 1, v: 2 }],
+    chamber: [{ frac: 0, v: 0.38 }, { frac: 1, v: 0.58 }],
+    bpm: [{ frac: 0, v: 66 }, { frac: 1, v: 48 }],
+  },
+  {
+    id: 'genus', name: 'GENUS',
+    note: '40 Hz — the most-studied sensory line (GENUS lineage); a binaural analog, promising, not proven',
+    families: ['etud', 'ball', 'mazur'],
+    chamberIR: 'glass',
+    breath: [
+      { frac: 0.0, inhale: 4, hold: 1, exhale: 5 },
+      { frac: 1.0, inhale: 4, hold: 1, exhale: 5 },
+    ],
+    complexityArc: [3, 4],
+    cutoff: [{ frac: 0, v: 2400 }, { frac: 1, v: 3200 }],
+    beat: [{ frac: 0, v: 40 }, { frac: 1, v: 40 }], // sustained, that is the point
+    chamber: [{ frac: 0, v: 0.26 }, { frac: 1, v: 0.30 }],
+    bpm: [{ frac: 0, v: 80 }, { frac: 1, v: 80 }],
   },
 ];
 
@@ -102,13 +144,18 @@ function mulberry(seed) {
   };
 }
 
+// a scalar arc {frac,v}[] → absolute-time stations {at,v}[], optionally scaled
+function absStations(arc, total, scale = 1) {
+  return arc.map(st => ({ at: st.frac * total, v: st.v * scale }));
+}
+
 export function composeSeance(protocolId, minutes, vector = UNREAD) {
   const p = PROTOCOLS.find(x => x.id === protocolId) || PROTOCOLS[0];
   const total = minutes * 60;
   const rng = mulberry(hashVector(vector) ^ (minutes * 2654435761));
 
-  // ---- segments: one suite per movement, drawn from the protocol pool ----
-  const segCount = Math.max(3, Math.min(7, Math.round(minutes / 4)));
+  // ---- movements: one suite per movement, drawn from the protocol pool ----
+  const segCount = Math.max(3, Math.min(8, Math.round(minutes / 4)));
   const pool = SUITES.filter(s => p.families.includes(s.family));
   const segments = [];
   let lastId = null;
@@ -127,8 +174,7 @@ export function composeSeance(protocolId, minutes, vector = UNREAD) {
     });
   }
 
-  // ---- breath stations: absolute seconds; a confident respiration
-  // measurement sets the opening tempo of the lungs ----
+  // ---- breath stations: a confident respiration sets the opening lungs ----
   const breath = p.breath.map(st => ({ at: st.frac * total, ...st }));
   if (vector.respiration && vector.respConfidence >= 0.35) {
     const cycle = Math.max(6, Math.min(14, 60 / vector.respiration));
@@ -138,31 +184,28 @@ export function composeSeance(protocolId, minutes, vector = UNREAD) {
     breath[0] = { ...first, inhale: first.inhale * k, hold: first.hold * k, exhale: first.exhale * k };
   }
 
-  // ---- global colors from the reading ----
+  // ---- the reading colors the whole session ----
   const pitch = Math.max(-4, Math.min(4,
     Math.round(vector.warmth * 2) + (vector.hour >= 21 || vector.hour < 6 ? -2 : 0)));
   const luxScale = 0.75 + 0.5 * vector.lux; // a dark room keeps a dark aperture
-  const cutoff = [
-    { at: 0, v: Math.round(p.cutoffArc[0] * luxScale) },
-    { at: total, v: Math.round(p.cutoffArc[1] * luxScale) },
-  ];
 
   return {
     protocol: p.id,
     name: p.name,
     minutes,
     vector,
-    bpm: p.bpm,
     chamberIR: p.chamberIR,
-    chamberLevel: p.chamberLevel,
     pitch,
     segments,
     breath,
-    cutoff,
+    cutoff: absStations(p.cutoff, total, luxScale),
+    beat: absStations(p.beat, total),
+    chamber: absStations(p.chamber, total),
+    bpm: absStations(p.bpm, total),
   };
 }
 
-// the conductor: applies the plan to the engines as time passes
+// the conductor: arcs the plan across the engines as time passes
 export class SeanceEngine {
   constructor({ audio, suite, arranger, breath }) {
     this.audio = audio;
@@ -172,7 +215,7 @@ export class SeanceEngine {
     this.plan = null;
     this.elapsed = 0;
     this._segIndex = -1;
-    this._throttle = 0;
+    this._throttle = 1; // apply the arcs immediately on the first tick
   }
 
   get active() { return !!this.plan; }
@@ -181,12 +224,16 @@ export class SeanceEngine {
     this.plan = plan;
     this.elapsed = 0;
     this._segIndex = -1;
+    this._throttle = 1;
     this.audio.engage();
     this.suite.setClock('breath');
-    this.suite.setBpm(plan.bpm);
     this.suite.setPitch(plan.pitch);
     this.audio.setChamberIR(plan.chamberIR);
-    this.audio.setChamber(plan.chamberLevel);
+    // land the opening values so the session starts where it means to
+    this.audio.setBeat(plan.beat[0].v);
+    this.audio.setChamber(plan.chamber[0].v);
+    this.audio.setCutoff(plan.cutoff[0].v);
+    this.suite.setBpm(plan.bpm[0].v);
   }
 
   end() {
@@ -201,7 +248,7 @@ export class SeanceEngine {
     const total = this.plan.minutes * 60;
     if (this.elapsed >= total) { this.end(); return; }
 
-    // movements
+    // movements — the suite and its density step forward
     let seg = 0;
     for (let i = 0; i < this.plan.segments.length; i++)
       if (this.elapsed >= this.plan.segments[i].at) seg = i;
@@ -209,18 +256,22 @@ export class SeanceEngine {
       this._segIndex = seg;
       const s = this.plan.segments[seg];
       this.suite.select(s.suiteId);
-      this.suite.setPitch(this.plan.pitch); // select() keeps pitch, but be explicit
+      this.suite.setPitch(this.plan.pitch);
       this.arranger.setComplexity(s.complexity);
     }
 
-    // continuous arcs, once a second — ratios morph, nothing snaps
+    // continuous arcs, once a second — the beat descends, the room
+    // grows, the tempo slows, the aperture closes: all on their own
     this._throttle += dt;
     if (this._throttle >= 1) {
       this._throttle = 0;
-      const b = lerpStations(this.plan.breath, this.elapsed);
+      const t = this.elapsed;
+      const b = lerpStations(this.plan.breath, t);
       this.breath.setRatio(b.inhale, b.hold, b.exhale);
-      const c = lerpStations(this.plan.cutoff, this.elapsed);
-      this.audio.setCutoff(Math.round(c.v));
+      this.audio.setCutoff(Math.round(lerpStations(this.plan.cutoff, t).v));
+      this.audio.setBeat(round2(lerpStations(this.plan.beat, t).v));
+      this.audio.setChamber(round2(lerpStations(this.plan.chamber, t).v));
+      this.suite.setBpm(Math.round(lerpStations(this.plan.bpm, t).v));
     }
   }
 
@@ -228,10 +279,13 @@ export class SeanceEngine {
     if (!this.plan) return null;
     const total = this.plan.minutes * 60;
     const mm = t => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    const beat = this.audio.beat.toFixed(1);
     return `${this.plan.name} · ${mm(this.elapsed)} / ${mm(total)} · ` +
-           `MOVEMENT ${this._segIndex + 1}/${this.plan.segments.length}`;
+           `MVT ${this._segIndex + 1}/${this.plan.segments.length} · BEAT ${beat} Hz`;
   }
 }
+
+function round2(x) { return Math.round(x * 100) / 100; }
 
 function lerpStations(stations, t) {
   if (t <= stations[0].at) return stations[0];

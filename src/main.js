@@ -380,9 +380,9 @@ function applyRecipe(r) {
     suite.select(null);
   }
   if (r.seance) {
-    if (['descente', 'immobile', 'aube', 'continuum'].includes(r.seance.protocol))
+    if (['descente', 'immobile', 'aube', 'continuum', 'sommeil', 'genus'].includes(r.seance.protocol))
       seanceCtl.state.protocolId = r.seance.protocol;
-    if ([10, 20, 30].includes(r.seance.minutes)) seanceCtl.state.minutes = r.seance.minutes;
+    if ([10, 20, 30, 45].includes(r.seance.minutes)) seanceCtl.state.minutes = r.seance.minutes;
     if (r.seance.vector && Number.isFinite(Number(r.seance.vector.motility)))
       seanceCtl.state.vector = r.seance.vector;
   }
