@@ -28,8 +28,10 @@ import magnetic from './lenses/magnetic.js';
 import breathlens from './lenses/breathlens.js';
 import specimen from './lenses/specimen.js';
 import consolelens from './lenses/console.js';
+import cyclelens from './lenses/cyclelens.js';
+import { CycleEngine } from './engine/cycle.js';
 
-const LENSES = [field, topology, orbital, cymatics, neural, magnetic, breathlens, specimen, consolelens];
+const LENSES = [field, topology, orbital, cymatics, neural, magnetic, breathlens, specimen, consolelens, cyclelens];
 
 // ---------- state ----------
 const audio = new AudioEngine();
@@ -37,6 +39,7 @@ const breath = new BreathClock();
 const suite = new SuiteEngine(audio);
 const arranger = new Arranger(audio, suite);
 const seance = new SeanceEngine({ audio, suite, arranger, breath });
+const cycle = new CycleEngine(audio, suite);
 const pokes = []; // { x, y, age } in aperture pixels
 
 // the séance desk: protocol, duration, and the reading that seeds it
@@ -278,7 +281,7 @@ function forwardPointer(type, e) {
   const r = aperture.getBoundingClientRect();
   const x = e.clientX - r.left, y = e.clientY - r.top;
   const lens = LENSES[active];
-  if (lens.onPointer && lens.onPointer(type, x, y)) return true;
+  if (lens.onPointer && lens.onPointer(type, x, y, r.width, r.height)) return true;
   if (type === 'down') pokes.push({ x, y, age: 0 });
   return false;
 }
@@ -297,6 +300,7 @@ window.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
   const n = parseInt(e.key, 10);
   if (n >= 1 && n <= LENSES.length) setLens(n - 1);
+  else if (e.key === '0' && LENSES.length >= 10) setLens(9);
   else if (e.code === 'Space') { e.preventDefault(); toggleEngage(); }
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     const d = e.key === 'ArrowUp' ? 0.5 : -0.5;
@@ -346,6 +350,7 @@ function captureRecipe() {
     echoTime: audio.echoTime,
     shimmer: audio.shimmer,
     masterTune: audio.masterTune,
+    cycle: cycle.serialize(),
     sculpt: [...audio.sculpt],
     arp: { ...arranger.arp },
     suite: suite.suite ? { id: suite.suite.id, clock: suite.clockMode } : null,
@@ -396,6 +401,7 @@ function applyRecipe(r) {
     audio.setEcho(Math.min(0.6, Math.max(0, Number(r.echo))));
   if (typeof r.chamberIR === 'string') audio.setChamberIR(r.chamberIR);
   if (Array.isArray(r.sculpt)) audio.setSculpt(r.sculpt.map(Number));
+  if (r.cycle) cycle.load(r.cycle);
   if (Number.isFinite(Number(r.echoTime)))
     audio.setEchoTime(Math.min(2, Math.max(0.05, Number(r.echoTime))));
   if (r.arp) arranger.setArp({
@@ -564,6 +570,7 @@ saveStemsBtn.addEventListener('click', () => withRenderLock(saveStemsBtn, async 
 
 // ---------- init lenses ----------
 consolelens.bind(audio, () => ui.refreshVoices()); // the bench needs hands on the engine
+cyclelens.bind(cycle);                             // the loop needs its engine
 for (const l of LENSES) l.init();
 
 // ---------- the loop ----------
@@ -581,6 +588,7 @@ function loop(now) {
   suite.update(dt, breath);
   arranger.update(dt);
   seance.update(dt);
+  cycle.update(dt);
 
   for (let i = pokes.length - 1; i >= 0; i--) {
     pokes[i].age += dt;
@@ -697,7 +705,7 @@ initMidi(audio, {
 
 // operator console access — the laboratory notebook's back door
 window.SOMA = {
-  audio, breath, suite, arranger, seance, seanceCtl, composeSeance, setLens,
+  audio, breath, suite, arranger, seance, seanceCtl, composeSeance, cycle, setLens,
   captureRecipe, applyRecipe, filePlate, renderMix, renderStems, loopDuration,
 };
 

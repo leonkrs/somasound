@@ -43,6 +43,8 @@ export class AudioEngine {
     this.sculpt = [...DEFAULT_SCULPT]; // the operator-drawn spectrum
     this.shimmer = 0;      // the AIGU register: high airy tones, 0..1
     this.masterTune = 0;   // global pitch, semitones (shifts the bank)
+    this.perf = { cutoffMul: 1 }; // performance modulation (the CYCLE's hand)
+    this._lastPerfDrive = null;
     this.suiteActive = false;
     this.suiteFreqs = [];   // live chord, for the lenses
     this.suiteWave = 'harmonic';
@@ -640,9 +642,55 @@ export class AudioEngine {
   }
 
   _applyFilter() {
-    // the aperture follows breath: inhale opens, exhale settles
-    const f = this.cutoff * (0.55 + 0.75 * this._breathValue);
-    this.nodes.filter.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.25);
+    // the aperture follows breath: inhale opens, exhale settles —
+    // and the CYCLE may press it shut for a step
+    const f = this.cutoff * (0.55 + 0.75 * this._breathValue) * this.perf.cutoffMul;
+    this.nodes.filter.frequency.setTargetAtTime(Math.max(80, f), this.ctx.currentTime,
+      this.perf.cutoffMul < 1 ? 0.06 : 0.25);
+  }
+
+  // ---- performance modulation: the CYCLE's hand on the instrument ----
+  // Everything is RELATIVE to the operator's base settings and fully
+  // released when the loop stops. null → release to base.
+  applyPerf(p, stepDur = 0.25) {
+    if (!this.nodes) return;
+    const t = this.ctx.currentTime;
+    if (!p) {
+      this.perf = { cutoffMul: 1 };
+      this._applyFilter();
+      this.nodes.sum.gain.cancelScheduledValues(t);
+      this.nodes.sum.gain.setTargetAtTime(1, t, 0.05);
+      this.nodes.echoGain.gain.setTargetAtTime(this.echo, t, 0.1);
+      this.nodes.chamberGain.gain.setTargetAtTime(this.chamber, t, 0.1);
+      this.nodes.shimmerGain.gain.setTargetAtTime(this.shimmer * 0.085, t, 0.2);
+      if (this._lastPerfDrive !== null) {
+        this.nodes.shaper.curve = softClipCurve(this.drive);
+        this._lastPerfDrive = null;
+      }
+      return;
+    }
+    // stutter: a dip at the step's head that recovers before its end
+    const g = this.nodes.sum.gain;
+    g.cancelScheduledValues(t);
+    if (p.gateDip > 0.01) {
+      g.setValueAtTime(Math.max(0.06, 1 - p.gateDip * 0.94), t);
+      g.setTargetAtTime(1, t + stepDur * 0.35, 0.04);
+    } else {
+      g.setTargetAtTime(1, t, 0.04);
+    }
+    this.perf.cutoffMul = p.cutoffMul;
+    this._applyFilter();
+    this.nodes.echoGain.gain.setTargetAtTime(
+      Math.min(0.6, this.echo + p.echoAdd), t, 0.06);
+    this.nodes.chamberGain.gain.setTargetAtTime(
+      Math.min(1, this.chamber + p.chamberAdd), t, 0.08);
+    this.nodes.shimmerGain.gain.setTargetAtTime(
+      Math.min(1, this.shimmer + p.shimmerAdd) * 0.085, t, 0.1);
+    const d = Math.min(2.5, this.drive + p.driveDelta);
+    if (this._lastPerfDrive === null || Math.abs(d - this._lastPerfDrive) > 0.02) {
+      this.nodes.shaper.curve = softClipCurve(d);
+      this._lastPerfDrive = d;
+    }
   }
 
   // breath coupling: gain swell ±2 dB, air on the inhale, aperture opens
