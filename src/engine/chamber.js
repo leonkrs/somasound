@@ -60,8 +60,12 @@ export async function getImpulse(ctx, id) {
   }
   // decodeAudioData consumes its buffer in some engines — hand it a copy
   const decoded = await ctx.decodeAudioData(raw.slice(0));
+  return shapeImpulse(ctx, decoded);
+}
 
-  // truncate + shape: an IR must arrive at once and die politely
+// truncate + shape any decoded audio into a usable IR: it must arrive
+// at once, die politely, and never be as loud as a mastered pad
+export function shapeImpulse(ctx, decoded) {
   const rate = decoded.sampleRate;
   const len = Math.min(decoded.length, Math.floor(IR_SECONDS * rate));
   const chans = Math.min(2, decoded.numberOfChannels);
@@ -78,7 +82,6 @@ export async function getImpulse(ctx, id) {
       peak = Math.max(peak, Math.abs(dst[i]));
     }
   }
-  // pads are mastered loud; an impulse should not be
   const norm = 0.5 / peak;
   for (let ch = 0; ch < 2; ch++) {
     const dst = out.getChannelData(ch);

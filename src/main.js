@@ -295,6 +295,19 @@ aperture.addEventListener('pointermove', e => {
 });
 aperture.addEventListener('pointerup', e => forwardPointer('up', e));
 
+// drop a recording anywhere on the aperture: it becomes a BED
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', async e => {
+  e.preventDefault();
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!f || !f.type.startsWith('audio')) return;
+  try {
+    await audio.loadBed(await f.arrayBuffer(), f.name);
+    if (!audio.engaged) toggleEngage();
+    rebuildControls();
+  } catch { /* an unreadable recording simply doesn't land */ }
+});
+
 // ---------- keyboard: operators use keys ----------
 window.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
@@ -350,6 +363,8 @@ function captureRecipe() {
     echoTime: audio.echoTime,
     shimmer: audio.shimmer,
     masterTune: audio.masterTune,
+    bedLevel: audio.bedLevel,
+    inputLevel: audio.inputLevel,
     cycle: cycle.serialize(),
     sculpt: [...audio.sculpt],
     arp: { ...arranger.arp },
@@ -402,6 +417,10 @@ function applyRecipe(r) {
   if (typeof r.chamberIR === 'string') audio.setChamberIR(r.chamberIR);
   if (Array.isArray(r.sculpt)) audio.setSculpt(r.sculpt.map(Number));
   if (r.cycle) cycle.load(r.cycle);
+  if (Number.isFinite(Number(r.bedLevel)))
+    audio.setBedLevel(Math.min(1, Math.max(0, Number(r.bedLevel))));
+  if (Number.isFinite(Number(r.inputLevel)))
+    audio.setInputLevel(Math.min(1.5, Math.max(0, Number(r.inputLevel))));
   if (Number.isFinite(Number(r.echoTime)))
     audio.setEchoTime(Math.min(2, Math.max(0.05, Number(r.echoTime))));
   if (r.arp) arranger.setArp({

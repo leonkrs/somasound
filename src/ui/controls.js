@@ -406,6 +406,78 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
     return b;
   });
   timbre.appendChild(echoRow);
+
+  // ---------- SOURCES — the studio door ----------
+  // the engine as processor: a live line-in and loaded recordings run
+  // through the whole chain (aperture, drive, breath, chamber, echo,
+  // the CYCLE), and a recording can become the SCP wave or the room
+  const src = section(root, 'SOURCES');
+  const pickFile = (accept, cb) => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = accept;
+    inp.addEventListener('change', async () => {
+      const f = inp.files && inp.files[0];
+      if (f) cb(await f.arrayBuffer(), f.name);
+    });
+    inp.click();
+  };
+  const srcStatus = el('div', 'annotation');
+  const setStatus = t => { srcStatus.textContent = t; };
+
+  const lineRow = el('div', 'plate-actions');
+  const lineBtn = el('button', 'plate-btn');
+  const syncLine = () => {
+    lineBtn.textContent = audio.inputOpen ? 'CLOSE LINE IN' : 'OPEN LINE IN';
+    lineBtn.classList.toggle('confirm', audio.inputOpen);
+  };
+  lineBtn.title = 'the live input, processed through the whole chain — headphones, or feedback';
+  lineBtn.addEventListener('click', async () => {
+    try {
+      if (audio.inputOpen) { audio.closeInput(); setStatus('line closed'); }
+      else { await audio.openInput(); setStatus('LINE OPEN — raw signal, no browser processing'); }
+    } catch { setStatus('INPUT REFUSED — no device or permission'); }
+    syncLine();
+  });
+  const bedBtn = el('button', 'plate-btn');
+  bedBtn.textContent = 'LOAD BED';
+  bedBtn.title = 'a recording loops through the chain as a layer';
+  bedBtn.addEventListener('click', () => pickFile('audio/*', async (ab, name) => {
+    try { await audio.loadBed(ab, name); setStatus(`BED · ${name}`); }
+    catch { setStatus('unreadable recording'); }
+  }));
+  lineRow.append(lineBtn, bedBtn);
+  src.appendChild(lineRow);
+  sliderRow(src, 'INPUT', 0, 150, Math.round(audio.inputLevel * 100),
+            v => audio.setInputLevel(v / 100), v => (v / 100).toFixed(2));
+  sliderRow(src, 'BED', 0, 100, Math.round(audio.bedLevel * 100),
+            v => audio.setBedLevel(v / 100), v => (v / 100).toFixed(2));
+
+  const extractRow = el('div', 'plate-actions');
+  const waveBtn2 = el('button', 'plate-btn');
+  waveBtn2.textContent = 'AS WAVE';
+  waveBtn2.title = 'extract the recording’s harmonic fingerprint into the SCP wave — the timbre, live at any pitch';
+  waveBtn2.addEventListener('click', () => pickFile('audio/*', async (ab, name) => {
+    try {
+      const res = await audio.waveFromRecording(ab);
+      setStatus(res ? `SCP ← ${name} · fundamental ${res.freq} Hz` : 'no stable pitch found — hold one note when recording');
+    } catch { setStatus('unreadable recording'); }
+  }));
+  const roomBtn = el('button', 'plate-btn');
+  roomBtn.textContent = 'AS ROOM';
+  roomBtn.title = 'the recording becomes the chamber’s impulse — the instrument rings inside it';
+  roomBtn.addEventListener('click', () => pickFile('audio/*', async (ab, name) => {
+    try { await audio.chamberFromRecording(ab); setStatus(`ROOM ← ${name}`); }
+    catch { setStatus('unreadable recording'); }
+  }));
+  extractRow.append(waveBtn2, roomBtn);
+  src.appendChild(extractRow);
+  src.appendChild(srcStatus);
+  const srcNote = el('div', 'annotation');
+  srcNote.textContent = 'beds & line-in are live material — they ride the TAPE, not the plate';
+  src.appendChild(srcNote);
+  syncLine();
+  setStatus(audio.bedActive ? `BED · ${audio.bedName}` : '—');
   const filterNote = el('div', 'annotation');
   filterNote.textContent = 'the aperture follows breath — inhale opens it';
   timbre.appendChild(filterNote);

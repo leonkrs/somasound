@@ -11,7 +11,8 @@
 // suites — slow chord fields that glide, never strike.
 // The analyser measures AFTER the master ramp — silence is dark.
 
-import { buildImpulse, getImpulse } from './chamber.js';
+import { buildImpulse, getImpulse, shapeImpulse } from './chamber.js';
+import { extractPartials } from './sample.js';
 
 // a gentle default for the operator's own spectrum — near-harmonic
 const DEFAULT_SCULPT = [1, 0.5, 0.33, 0.25, 0.2, 0.16, 0.13, 0.11, 0.09, 0.07, 0.05, 0.04, 0, 0, 0, 0];
@@ -45,6 +46,14 @@ export class AudioEngine {
     this.masterTune = 0;   // global pitch, semitones (shifts the bank)
     this.perf = { cutoffMul: 1 }; // performance modulation (the CYCLE's hand)
     this._lastPerfDrive = null;
+    // the studio door
+    this.bedLevel = 0.5;     // a loaded recording, looping through the chain
+    this.bedActive = false;
+    this.bedName = null;
+    this.inputLevel = 0.7;   // the live line-in, processed through the chain
+    this.inputOpen = false;
+    this._bedSrc = null;
+    this._inputStream = null;
     this.suiteActive = false;
     this.suiteFreqs = [];   // live chord, for the lenses
     this.suiteWave = 'harmonic';
@@ -83,6 +92,16 @@ export class AudioEngine {
     suiteGain.connect(sum);
     bassGain.connect(sum);
     figureGain.connect(sum);
+
+    // the studio door: a bed player and a live input, both entering the
+    // chain BEFORE the filter — the instrument processes them like its
+    // own voices (aperture, drive, breath, chamber, echo, the CYCLE)
+    const bedGain = ctx.createGain();
+    bedGain.gain.value = 0;
+    bedGain.connect(sum);
+    const inputGain = ctx.createGain();
+    inputGain.gain.value = 0;
+    inputGain.connect(sum);
 
     // the bass stem: one deep voice that follows the chord root
     const bassOsc = ctx.createOscillator();
@@ -228,7 +247,7 @@ export class AudioEngine {
       bankGain, suiteGain, bassGain, figureGain, bassOsc, sum, filter,
       shaper, breathGain, analyser, master, limiter, voiceNodes,
       suiteNodes, noiseGain, convolver, chamberGain, tapeDest,
-      echoDelay, echoGain, shimmerGain, ceremonyGain,
+      echoDelay, echoGain, shimmerGain, ceremonyGain, bedGain, inputGain,
     };
     this._timeData = new Float32Array(analyser.fftSize);
     this._freqData = new Uint8Array(analyser.frequencyBinCount);
@@ -597,6 +616,96 @@ export class AudioEngine {
     if (this.suiteWave === 'sculpt')
       for (const n of this.nodes.suiteNodes)
         [...n.main, ...n.unison].forEach(o => this._applyWave(o, 'sculpt'));
+  }
+
+  // ---- the studio door ----
+
+  // a recording loops as a BED through the whole chain
+  async loadBed(arrayBuffer, name = 'bed') {
+    if (!this.nodes) this._build();
+    const buf = await this.ctx.decodeAudioData(arrayBuffer.slice(0));
+    if (this._bedSrc) { try { this._bedSrc.stop(); } catch { /* already gone */ } }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.connect(this.nodes.bedGain);
+    src.start();
+    this._bedSrc = src;
+    this.bedActive = true;
+    this.bedName = name;
+    this.nodes.bedGain.gain.setTargetAtTime(this.bedLevel * 0.8, this.ctx.currentTime, 0.4);
+    return buf;
+  }
+
+  stopBed() {
+    this.bedActive = false;
+    this.bedName = null;
+    if (!this.nodes) return;
+    this.nodes.bedGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3);
+    const src = this._bedSrc;
+    this._bedSrc = null;
+    if (src) setTimeout(() => { try { src.stop(); } catch { /* fine */ } }, 1200);
+  }
+
+  setBedLevel(v) {
+    this.bedLevel = Math.min(1, Math.max(0, v));
+    if (this.nodes && this.bedActive)
+      this.nodes.bedGain.gain.setTargetAtTime(this.bedLevel * 0.8, this.ctx.currentTime, 0.15);
+  }
+
+  // the live LINE IN — the studio enters the instrument. All browser
+  // "helpfulness" (echo cancel, noise suppression, AGC) is refused:
+  // this is a music signal, not a phone call. Headphones, or feedback.
+  async openInput() {
+    if (!this.nodes) this._build();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: 2,
+      },
+    });
+    this._inputStream = stream;
+    this._inputSrc = this.ctx.createMediaStreamSource(stream);
+    this._inputSrc.connect(this.nodes.inputGain);
+    this.inputOpen = true;
+    this.nodes.inputGain.gain.setTargetAtTime(this.inputLevel, this.ctx.currentTime, 0.3);
+  }
+
+  closeInput() {
+    this.inputOpen = false;
+    if (this.nodes)
+      this.nodes.inputGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
+    if (this._inputSrc) { try { this._inputSrc.disconnect(); } catch { /* fine */ } }
+    if (this._inputStream) this._inputStream.getTracks().forEach(t => t.stop());
+    this._inputSrc = null;
+    this._inputStream = null;
+  }
+
+  setInputLevel(v) {
+    this.inputLevel = Math.min(1.5, Math.max(0, v));
+    if (this.nodes && this.inputOpen)
+      this.nodes.inputGain.gain.setTargetAtTime(this.inputLevel, this.ctx.currentTime, 0.1);
+  }
+
+  // a recording's harmonic fingerprint becomes the SCP wave — the
+  // synth's timbre, live at any pitch; the sample itself never plays
+  async waveFromRecording(arrayBuffer) {
+    if (!this.nodes) this._build();
+    const buf = await this.ctx.decodeAudioData(arrayBuffer.slice(0));
+    const res = extractPartials(buf, 16);
+    if (!res) return null;
+    this.setSculpt(res.partials);
+    return res; // { partials, freq } — the caller may tune to freq
+  }
+
+  // a recording becomes the room itself
+  async chamberFromRecording(arrayBuffer) {
+    if (!this.nodes) this._build();
+    const buf = await this.ctx.decodeAudioData(arrayBuffer.slice(0));
+    this.nodes.convolver.buffer = shapeImpulse(this.ctx, buf);
+    this.chamberIR = 'custom';
   }
 
   // ---- MIDI: the field played by hand ----
