@@ -225,7 +225,9 @@ export class SeanceEngine {
     this.elapsed = 0;
     this._segIndex = -1;
     this._throttle = 1;
-    this.audio.engage();
+    // solemn onset — a rising open chord of bells, a slow swell
+    this.audio.engage(2.6);
+    [261.63, 329.63, 392.00, 523.25].forEach((f, i) => this.audio.bell(f, i * 0.62, 0.1));
     this.suite.setClock('breath');
     this.suite.setPitch(plan.pitch);
     this.audio.setChamberIR(plan.chamberIR);
@@ -239,6 +241,9 @@ export class SeanceEngine {
   end() {
     if (!this.plan) return;
     this.plan = null;
+    // solemn close — a low tone and a slow fade to standby
+    this.audio.bell(196.00, 0, 0.12);
+    this.audio.standby(2.4);
     this.suite.select(null); // the field settles back to the bank
   }
 

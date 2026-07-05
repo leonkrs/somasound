@@ -37,7 +37,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   // ---------- EXPERIENCES ----------
   // the one-tap door: pick a binaural preset and the instrument
   // configures itself and plays. ENTRAINMENT-tier — headphones required.
-  const expSec = section(root, 'EXPERIENCES', 'entrainment');
+  const expSec = section(root, 'EXPERIENCES');
   const expGrid = el('div', 'beat-grid experience-grid');
   EXPERIENCES.forEach(exp => {
     const b = el('button', 'experience-btn');
@@ -360,6 +360,23 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
             v => audio.setResonance(v / 10), v => (v / 10).toFixed(1));
   sliderRow(timbre, 'CHAMBER', 0, 100, Math.round(audio.chamber * 100),
             v => audio.setChamber(v / 100), v => (v / 100).toFixed(2));
+  // the AIGU shimmer — a high, airy register; gentle by design
+  sliderRow(timbre, 'SHIMMER', 0, 100, Math.round(audio.shimmer * 100),
+            v => audio.setShimmer(v / 100), v => (v / 100).toFixed(2));
+  // global pitch — transposes the whole bank
+  const tuneRow = el('div', 'freq-row');
+  const tuneLabel = el('span', 'slider-label');
+  tuneLabel.textContent = 'PITCH';
+  const tuneVal = el('span', 'freq-value pitch-value');
+  const syncTune = () => {
+    const s = audio.masterTune;
+    tuneVal.textContent = `${s > 0 ? '+' : ''}${s} ST`;
+  };
+  const tuneMinus = stepBtn('−', () => { audio.setMasterTune(audio.masterTune - 1); syncTune(); voiceEls.forEach(r => r()); onCarrierChange(); });
+  const tunePlus = stepBtn('+', () => { audio.setMasterTune(audio.masterTune + 1); syncTune(); voiceEls.forEach(r => r()); onCarrierChange(); });
+  tuneRow.append(tuneLabel, tuneMinus, tuneVal, tunePlus);
+  timbre.appendChild(tuneRow);
+  syncTune();
   // which room: the synthesized impulse, or a Sound-IP voice as space
   const roomRow = el('div', 'beat-grid');
   const roomBtns = CHAMBERS.map(c => {

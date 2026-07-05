@@ -41,6 +41,8 @@ export class AudioEngine {
     this.echoTime = 0.375; // seconds
     this.chamberIR = 'synth'; // which room: synth or a Sound-IP voice
     this.sculpt = [...DEFAULT_SCULPT]; // the operator-drawn spectrum
+    this.shimmer = 0;      // the AIGU register: high airy tones, 0..1
+    this.masterTune = 0;   // global pitch, semitones (shifts the bank)
     this.suiteActive = false;
     this.suiteFreqs = [];   // live chord, for the lenses
     this.suiteWave = 'harmonic';
@@ -183,18 +185,55 @@ export class AudioEngine {
     noiseGain.connect(sum);
     noiseSrc.start();
 
+    // ---- the shimmer: the AIGU high register (the Swizard territory) ----
+    // routed to breathGain (post-lowpass, so the aperture can't swallow
+    // it; still breathes and takes the chamber). A high-shelf tames the
+    // very top and the gain is capped low — high tones are the fatiguing
+    // ones, and a session runs long.
+    const shimmerGain = ctx.createGain();
+    shimmerGain.gain.value = 0;
+    const shimmerShelf = ctx.createBiquadFilter();
+    shimmerShelf.type = 'highshelf';
+    shimmerShelf.frequency.value = 8500;
+    shimmerShelf.gain.value = -7;
+    shimmerGain.connect(shimmerShelf);
+    shimmerShelf.connect(breathGain);
+    const SHIMMER_FREQS = [5236, 6980, 8290, 9520];
+    SHIMMER_FREQS.forEach((f, i) => {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f;
+      const pan = new StereoPannerNode(ctx, { pan: (i / (SHIMMER_FREQS.length - 1)) * 2 - 1 });
+      const g = ctx.createGain();
+      g.gain.value = 0.24;
+      const lfo = ctx.createOscillator();       // slow tremolo — the shimmer
+      lfo.type = 'sine';
+      lfo.frequency.value = 0.07 + i * 0.043;
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.value = 0.18;
+      lfo.connect(lfoGain); lfoGain.connect(g.gain);
+      o.connect(g); g.connect(pan); pan.connect(shimmerGain);
+      o.start(); lfo.start();
+    });
+
+    // ---- the ceremony bus: count-in bells + closing tone, post-master ----
+    const ceremonyGain = ctx.createGain();
+    ceremonyGain.gain.value = 1;
+    ceremonyGain.connect(limiter);
+
     this.ctx = ctx;
     this.nodes = {
       bankGain, suiteGain, bassGain, figureGain, bassOsc, sum, filter,
       shaper, breathGain, analyser, master, limiter, voiceNodes,
       suiteNodes, noiseGain, convolver, chamberGain, tapeDest,
-      echoDelay, echoGain,
+      echoDelay, echoGain, shimmerGain, ceremonyGain,
     };
     this._timeData = new Float32Array(analyser.fftSize);
     this._freqData = new Uint8Array(analyser.frequencyBinCount);
 
     // state chosen before first engage is honored now
     if (this.chamberIR !== 'synth') this.setChamberIR(this.chamberIR);
+    if (this.shimmer) this.setShimmer(this.shimmer);
     if (this.suiteActive) this._rampSuite(true);
     if (this._pendingChord) {
       this.setSuiteChord(this._pendingChord, 0.4);
@@ -268,21 +307,44 @@ export class AudioEngine {
     else osc.type = 'sine';
   }
 
-  engage() {
+  // ramp may be lengthened for a solemn, ceremonial onset
+  engage(ramp = RAMP) {
     if (!this.nodes) this._build();
     if (this.ctx.state === 'suspended') this.ctx.resume();
     this.engaged = true;
     const g = this.nodes.master.gain;
     g.cancelScheduledValues(this.ctx.currentTime);
-    g.setTargetAtTime(0.8, this.ctx.currentTime, RAMP);
+    g.setTargetAtTime(0.8, this.ctx.currentTime, ramp);
   }
 
-  standby() {
+  standby(ramp = RAMP) {
     this.engaged = false;
     if (!this.nodes) return;
     const g = this.nodes.master.gain;
     g.cancelScheduledValues(this.ctx.currentTime);
-    g.setTargetAtTime(0, this.ctx.currentTime, RAMP);
+    g.setTargetAtTime(0, this.ctx.currentTime, ramp);
+  }
+
+  // a soft two-partial bell on the ceremony bus — audible regardless of
+  // the master ramp, so it can mark the opening and closing of a session
+  bell(freq, delay = 0, level = 0.11) {
+    if (!this.nodes) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + delay;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(level, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+    g.connect(this.nodes.ceremonyGain);
+    for (const [mult, lvl] of [[1, 1], [2.01, 0.3], [3.0, 0.12]]) {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = freq * mult;
+      const pg = ctx.createGain();
+      pg.gain.value = lvl;
+      o.connect(pg); pg.connect(g);
+      o.start(t); o.stop(t + 1.8);
+    }
   }
 
   setVoice(i, patch) {
@@ -489,6 +551,23 @@ export class AudioEngine {
     this.echoTime = seconds;
     if (!this.nodes) return;
     this.nodes.echoDelay.delayTime.setTargetAtTime(seconds, this.ctx.currentTime, 0.1);
+  }
+
+  // the AIGU shimmer level — high tones fatigue, so the real gain is
+  // capped low and eased in slowly
+  setShimmer(v) {
+    this.shimmer = Math.min(1, Math.max(0, v));
+    if (!this.nodes) return;
+    this.nodes.shimmerGain.gain.setTargetAtTime(this.shimmer * 0.085, this.ctx.currentTime, 0.5);
+  }
+
+  // global pitch — transposes the whole bank by semitones
+  setMasterTune(st) {
+    const s = Math.max(-24, Math.min(24, Math.round(st)));
+    const ratio = Math.pow(2, (s - this.masterTune) / 12);
+    this.masterTune = s;
+    this.voices.forEach((v, i) =>
+      this.setVoice(i, { freq: Math.min(12000, Math.max(20, Math.round(v.freq * ratio * 100) / 100)) }));
   }
 
   // swap the room — the IR loads and lands without interrupting signal

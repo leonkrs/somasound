@@ -75,10 +75,14 @@ const seanceCtl = {
     }
   },
   toggle() {
-    if (seance.active) seance.end();
-    else seance.begin(composeSeance(
-      seanceCtl.state.protocolId, seanceCtl.state.minutes,
-      seanceCtl.state.vector || UNREAD));
+    if (seance.active) {
+      seance.end();
+    } else {
+      seance.begin(composeSeance(
+        seanceCtl.state.protocolId, seanceCtl.state.minutes,
+        seanceCtl.state.vector || UNREAD));
+      markSessionStart();
+    }
     engageBtn.dataset.state = audio.engaged ? 'engaged' : 'standby';
     engageLabel.textContent = audio.engaged ? 'STANDBY' : 'ENGAGE';
   },
@@ -202,13 +206,16 @@ const engageBtn = document.getElementById('engage');
 const engageLabel = document.getElementById('engage-label');
 function toggleEngage() {
   if (audio.engaged) {
+    if (seance.active) seance.end();
     audio.standby();
     engageBtn.dataset.state = 'standby';
     engageLabel.textContent = 'ENGAGE';
+    sessionStart = null;
   } else {
     audio.engage();
     engageBtn.dataset.state = 'engaged';
     engageLabel.textContent = 'STANDBY';
+    markSessionStart();
   }
 }
 engageBtn.addEventListener('click', toggleEngage);
@@ -220,16 +227,48 @@ function startExperience(exp) {
   if (seance.active) seance.end();
   audio.setVoice(0, { on: true, freq: exp.carrier });
   audio.setBeat(exp.beat);
+  audio.setShimmer(exp.shimmer || 0);
   suite.setPitch(exp.pitch || 0);
   suite.setClock('breath');
   suite.select(exp.suiteId);
   audio.setChamberIR(exp.chamber);
-  audio.engage();
-  engageBtn.dataset.state = 'engaged';
-  engageLabel.textContent = 'STANDBY';
+  ceremonialStart();
   setLens(Number.isInteger(exp.lens) ? exp.lens : 0);
   rebuildControls();
   updateCarrierReadout();
+}
+
+// the solemn onset: a rising open chord of bells, a slow swell of the
+// field. Marks the threshold — a session begins, it does not just switch on.
+function ceremonialStart() {
+  audio.engage(2.6);
+  [261.63, 329.63, 392.00, 523.25].forEach((f, i) => audio.bell(f, i * 0.62, 0.1));
+  engageBtn.dataset.state = 'engaged';
+  engageLabel.textContent = 'STANDBY';
+  markSessionStart();
+}
+
+// the solemn close: a low tone, a slow fade — the field is let go
+function ceremonialStop() {
+  audio.bell(196.00, 0, 0.12);
+  audio.standby(2.4);
+  engageBtn.dataset.state = 'standby';
+  engageLabel.textContent = 'ENGAGE';
+  sessionStart = null;
+}
+
+// the session clock — mm:ss since the current session opened
+let sessionStart = null;
+const roSession = document.getElementById('ro-session');
+function markSessionStart() { sessionStart = performance.now(); }
+function tickSessionClock() {
+  if (!audio.engaged || sessionStart == null) {
+    if (roSession.textContent !== '—') roSession.textContent = '—';
+    return;
+  }
+  const s = (performance.now() - sessionStart) / 1000;
+  roSession.textContent =
+    `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 }
 
 // ---------- direct excitation & the console's hand ----------
@@ -305,6 +344,8 @@ function captureRecipe() {
     chamberIR: audio.chamberIR,
     echo: audio.echo,
     echoTime: audio.echoTime,
+    shimmer: audio.shimmer,
+    masterTune: audio.masterTune,
     sculpt: [...audio.sculpt],
     arp: { ...arranger.arp },
     suite: suite.suite ? { id: suite.suite.id, clock: suite.clockMode } : null,
@@ -345,6 +386,12 @@ function applyRecipe(r) {
     audio.setResonance(Math.min(10, Math.max(0.5, Number(r.resonance))));
   if (Number.isFinite(Number(r.chamber)))
     audio.setChamber(Math.min(1, Math.max(0, Number(r.chamber))));
+  if (Number.isFinite(Number(r.shimmer)))
+    audio.setShimmer(Math.min(1, Math.max(0, Number(r.shimmer))));
+  // the voices already carry their tuned frequencies — restore the tune
+  // value for display without re-transposing them
+  if (Number.isFinite(Number(r.masterTune)))
+    audio.masterTune = Math.min(24, Math.max(-24, Math.round(Number(r.masterTune))));
   if (Number.isFinite(Number(r.echo)))
     audio.setEcho(Math.min(0.6, Math.max(0, Number(r.echo))));
   if (typeof r.chamberIR === 'string') audio.setChamberIR(r.chamberIR);
@@ -575,6 +622,7 @@ function loop(now) {
     const { ratio, coherence } = audio.coherence();
     roRatio.textContent = ratio ?? '—';
     roCoh.textContent = coherence === null ? '—' : coherence.toFixed(2);
+    tickSessionClock();
     ui.tick();
   }
 
