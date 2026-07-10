@@ -181,7 +181,8 @@ window.addEventListener('resize', resize);
 const lensList = document.getElementById('lens-list');
 const lensBtns = LENSES.map((l, i) => {
   const b = document.createElement('button');
-  b.className = 'lens-item' + (i === 0 ? ' active' : '');
+  b.className = 'lens-item' + (i === 0 ? ' active' : '')
+    + (l.id === 'L·09' ? ' lens-console' : ''); // the console stays live under the lock
   b.innerHTML = `<span class="li-id">${l.id}</span><span class="li-name">${l.name}</span>`;
   b.addEventListener('click', () => setLens(i));
   lensList.appendChild(b);
@@ -308,12 +309,14 @@ function setMode(next, name) {
 }
 
 // configure the engine for a session and engage — always called inside a
-// user gesture (first ENGAGE), so the audio context resumes with it
+// user gesture (first ENGAGE), so the audio context resumes with it.
+// The session keeps its own face (its lens); the console stays reachable
+// through the lock for shaping.
 function launchSession(session) {
   setMode('session', session.name);
   if (session.kind === 'experience') {
     const exp = EXPERIENCES.find(e => e.id === session.ref);
-    if (exp) startExperience(exp); // configures + engages
+    if (exp) startExperience(exp); // configures + engages + sets its lens
   } else if (session.kind === 'seance') {
     if (seance.active) seance.end();
     seanceCtl.state.protocolId = session.ref;
@@ -322,22 +325,46 @@ function launchSession(session) {
     seance.begin(composeSeance(session.ref, session.minutes || 20,
       seanceCtl.state.vector || UNREAD));
     markSessionStart();
+  } else if (session.kind === 'compose' && session.config) {
+    // a composed field: drone + suite + stacked ambient layers
+    const c = session.config;
+    if (seance.active) seance.end();
+    audio.setVoice(0, { on: true, freq: c.carrier || 136.10 });
+    audio.setBeatMode(c.beatMode || 'binaural');
+    audio.setBeat(c.beat || 0);
+    audio.setShimmer(0);
+    suite.setPitch(c.pitch || 0);
+    suite.setClock('breath');
+    suite.select(c.suiteId || '');
+    audio.setChamberIR(c.chamber || 'synth');
+    audio.ambienceClear();
+    for (const a of (c.ambience || []))
+      audio.ambienceAdd(a.id, `assets/bank/${a.file}`, a.level);
+    ceremonialStart();
+    if (c.shimmer) audio.bloomShimmer(c.shimmer, 14, 14);
+    if (Number.isInteger(c.lens)) setLens(c.lens);
   } else if (session.kind === 'recipe' && session.recipe) {
     applyRecipe(session.recipe);
     ceremonialStart();
   }
-  setLens(CONSOLE_LENS); // lock the view to the shaping bench, last word
   rebuildControls();
   engageBtn.dataset.state = 'engaged';
   engageLabel.textContent = 'STANDBY';
 }
 
-// arm a session from a library link: locked and named, waiting for ENGAGE
+// arm a session from a library link: locked and named, waiting for ENGAGE.
+// The instrument arrives out of the void — the name first, then the rack.
 function armSession(session) {
   pendingSession = session;
   setMode('session', session.name);
-  setLens(CONSOLE_LENS);
   roSession.textContent = session.name;
+  const veil = document.createElement('div');
+  veil.id = 'arrival';
+  veil.innerHTML = `<div class="th-name">${session.name}</div>
+    <div class="th-line">ENGAGE when ready</div>`;
+  document.body.appendChild(veil);
+  requestAnimationFrame(() => veil.classList.add('off'));
+  setTimeout(() => veil.remove(), 4200);
 }
 
 function exitSession() {
@@ -418,9 +445,13 @@ window.addEventListener('drop', async e => {
 // ---------- keyboard: operators use keys ----------
 window.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
-  // SPACE (engage) always works; a locked session blocks lens + carrier keys
+  // SPACE (engage) always works; a locked session blocks lens + carrier
+  // keys — except the console, the one door left open
   if (e.code === 'Space') { e.preventDefault(); toggleEngage(); return; }
-  if (mode === 'session') return;
+  if (mode === 'session') {
+    if (parseInt(e.key, 10) === CONSOLE_LENS + 1) setLens(CONSOLE_LENS);
+    return;
+  }
   const n = parseInt(e.key, 10);
   if (n >= 1 && n <= LENSES.length) setLens(n - 1);
   else if (e.key === '0' && LENSES.length >= 10) setLens(9);
@@ -462,6 +493,8 @@ function captureRecipe() {
     voices: audio.voices.map(v => ({ on: v.on, freq: v.freq, wave: v.wave, level: v.level, pan: v.pan })),
     suiteSpread: audio.suiteSpread,
     beat: audio.beat,
+    beatMode: audio.beatMode,
+    ambience: audio.ambienceList(),
     detune: audio.detune,
     drive: audio.drive,
     cutoff: audio.cutoff,
@@ -521,6 +554,14 @@ function applyRecipe(r) {
   // value for display without re-transposing them
   if (Number.isFinite(Number(r.masterTune)))
     audio.masterTune = Math.min(24, Math.max(-24, Number(r.masterTune)));
+  if (['binaural', 'monaural', 'isochronic'].includes(r.beatMode))
+    audio.setBeatMode(r.beatMode);
+  audio.ambienceClear();
+  if (Array.isArray(r.ambience))
+    for (const a of r.ambience.slice(0, 8))
+      if (a && typeof a.url === 'string' && a.url.startsWith('assets/bank/'))
+        audio.ambienceAdd(String(a.id), a.url,
+          Math.min(1, Math.max(0, Number(a.level) || 0.5)));
   if (Number.isFinite(Number(r.echo)))
     audio.setEcho(Math.min(0.6, Math.max(0, Number(r.echo))));
   if (typeof r.chamberIR === 'string') audio.setChamberIR(r.chamberIR);

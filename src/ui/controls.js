@@ -21,6 +21,8 @@ const WAVES = [
   { id: 'sculpt', label: 'SCP' },
 ];
 
+let BANK = null; // the field-library manifest, fetched once
+
 const BEAT_BANDS = [
   { label: 'OFF',      beat: 0 },
   { label: 'Δ 2.00',   beat: 2 },
@@ -338,10 +340,11 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   const bank = section(root, 'OSCILLATOR BANK');
   const voiceEls = audio.voices.map((v, i) => buildVoice(bank, audio, i, onCarrierChange));
 
-  // ---------- INTERAURAL BEAT ----------
-  // carrier right ear = carrier + beat; the beating exists between the
-  // ears, not in the air — stereo transducers required
-  const beatSec = section(root, 'INTERAURAL BEAT', 'entrainment');
+  // ---------- THE BEAT ----------
+  // three ways the beat reaches the body: BIN (one tone per ear, made in
+  // the head — headphones), MONO (both tones in the air), ISO (one tone
+  // gated at the beat rate — the strongest evoked response of the three)
+  const beatSec = section(root, 'BEAT', 'entrainment');
   const beatRow = el('div', 'beat-grid');
   const beatBtns = BEAT_BANDS.map(b => {
     const btn = el('button', 'ratio-btn');
@@ -354,12 +357,36 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
     return btn;
   });
   beatSec.appendChild(beatRow);
+  const modeRow = el('div', 'ratio-row');
+  const BEAT_MODES = [
+    ['binaural', 'BIN', 'one tone per ear — the beat made in the head; headphones required'],
+    ['monaural', 'MONO', 'both tones in the air — the beat is physical; speakers suffice'],
+    ['isochronic', 'ISO', 'one tone switched at the beat rate — strongest evoked response; no headphones needed'],
+  ];
+  const modeBtns = BEAT_MODES.map(([id, label, tip]) => {
+    const btn = el('button', 'ratio-btn');
+    btn.textContent = label;
+    btn.title = tip;
+    btn.addEventListener('click', () => {
+      audio.setBeatMode(id);
+      syncBeat();
+    });
+    modeRow.appendChild(btn);
+    return btn;
+  });
+  beatSec.appendChild(modeRow);
   const beatNote = el('div', 'annotation');
-  beatNote.textContent = 'carrier R = carrier + beat · stereo transducers required';
   beatSec.appendChild(beatNote);
   function syncBeat() {
     beatBtns.forEach((btn, bi) =>
       btn.classList.toggle('active', Math.abs(BEAT_BANDS[bi].beat - audio.beat) < 0.005));
+    modeBtns.forEach((btn, mi) =>
+      btn.classList.toggle('active', BEAT_MODES[mi][0] === audio.beatMode));
+    beatNote.textContent = audio.beatMode === 'binaural'
+      ? 'carrier R = carrier + beat · headphones required'
+      : audio.beatMode === 'monaural'
+        ? 'both tones, both ears — the beat lives in the air'
+        : 'the carrier gated at the beat rate — audible on any speaker';
   }
   syncBeat();
 
@@ -608,6 +635,56 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   src.appendChild(srcNote);
   syncLine();
   if (!audio.inputOpen) setStatus(audio.bedActive ? `BED · ${audio.bedName}` : '—');
+
+  // ---------- THE FIELD LIBRARY — stacked ambient layers ----------
+  // real recorded ground (Yellowstone, the ocean, Mars) and generated
+  // noise, layered under the drone. Layers stack; each has its own hand.
+  const fieldSec = section(root, 'FIELD LIBRARY');
+  const fieldWrap = el('div', 'field-wrap');
+  fieldSec.appendChild(fieldWrap);
+  const renderField = () => {
+    if (!BANK) { fieldWrap.textContent = ''; return; }
+    fieldWrap.innerHTML = '';
+    const groups = [...new Set(BANK.layers.map(l => l.group))];
+    for (const g of groups) {
+      const gl = el('div', 'field-group-label');
+      gl.textContent = g;
+      fieldWrap.appendChild(gl);
+      const row = el('div', 'beat-grid field-grid');
+      for (const layer of BANK.layers.filter(l => l.group === g)) {
+        const btn = el('button', 'ratio-btn field-btn');
+        btn.textContent = layer.label;
+        btn.title = `${layer.note} · ${layer.origin}`;
+        const active = audio._amb.has(layer.id);
+        btn.classList.toggle('active', active);
+        btn.addEventListener('click', () => {
+          if (audio._amb.has(layer.id)) audio.ambienceRemove(layer.id);
+          else audio.ambienceAdd(layer.id, `assets/bank/${layer.file}`, 0.5);
+          renderField();
+        });
+        row.appendChild(btn);
+      }
+      fieldWrap.appendChild(row);
+    }
+    // one fader per active layer
+    const activeLayers = audio.ambienceList();
+    if (activeLayers.length) {
+      const faders = el('div', 'field-faders');
+      for (const a of activeLayers) {
+        const meta = BANK.layers.find(l => l.id === a.id);
+        sliderRow(faders, meta ? meta.label : a.id, 0, 100, Math.round(a.level * 100),
+                  v => audio.ambienceSetLevel(a.id, v / 100), v => (v / 100).toFixed(2));
+      }
+      fieldWrap.appendChild(faders);
+    }
+    const fn = el('div', 'annotation');
+    fn.textContent = 'layers stack · every entry names its origin · they ride the TAPE, not the plate loop';
+    fieldWrap.appendChild(fn);
+  };
+  if (BANK) renderField();
+  else fetch('assets/bank/manifest.json').then(r => r.json())
+    .then(m => { BANK = m; renderField(); })
+    .catch(() => { fieldWrap.textContent = ''; });
   const filterNote = el('div', 'annotation');
   filterNote.textContent = 'the aperture follows breath — inhale opens it';
   timbre.appendChild(filterNote);

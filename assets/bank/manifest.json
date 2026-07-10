@@ -1,0 +1,32 @@
+{
+  "note": "the field library — rights-clean material, every entry carries its origin. NPS Yellowstone = public domain; NASA = media-usage guidelines; generated = CC0.",
+  "layers": [
+    { "id": "pink-soft",    "file": "pink_noise_soft.ogg",    "label": "PINK",       "group": "NOISE", "origin": "generated · CC0",            "note": "equal energy per octave — the gentlest mask" },
+    { "id": "brown-smooth", "file": "brown_noise_smoothed.ogg","label": "BROWN",     "group": "NOISE", "origin": "generated · CC0",            "note": "deep weighting — furthest from speech" },
+    { "id": "white-flat",   "file": "white_noise_flat.ogg",   "label": "WHITE",      "group": "NOISE", "origin": "generated · CC0",            "note": "flat spectrum — the reference mask" },
+    { "id": "blue-bright",  "file": "blue_noise_bright.ogg",  "label": "BLUE",       "group": "NOISE", "origin": "generated · CC0",            "note": "rising spectrum — air without content" },
+    { "id": "violet-air",   "file": "violet_noise_air.ogg",   "label": "VIOLET",     "group": "NOISE", "origin": "generated · CC0",            "note": "steepest rise — a whisper of pure treble" },
+    { "id": "pulse-14",     "file": "pink_noise_14hz_pulse.ogg","label": "PULSE 14", "group": "NOISE", "origin": "generated · CC0",            "note": "pink field gated at 14 Hz — a beta pulse in the air" },
+    { "id": "pulse-40",     "file": "brown_noise_40hz_pulse.ogg","label": "PULSE 40","group": "NOISE", "origin": "generated · CC0",            "note": "brown field gated at 40 Hz — the gamma line, audible" },
+    { "id": "breath-swell", "file": "brown_noise_6bpm_breath_clock_swell.ogg","label": "SWELL 6","group": "NOISE","origin": "generated · CC0", "note": "a brown field swelling six times a minute — the breath clock in noise" },
+
+    { "id": "dawn-chorus",  "file": "dawn_chorus.ogg",        "label": "DAWN CHORUS","group": "TERRAIN", "origin": "Yellowstone NPS · public domain", "note": "first light, many voices" },
+    { "id": "loon",         "file": "loon.ogg",               "label": "LOON",       "group": "TERRAIN", "origin": "Yellowstone NPS · public domain", "note": "a loon across still water" },
+    { "id": "lake-lapping", "file": "lake_lapping.ogg",       "label": "LAKE",       "group": "TERRAIN", "origin": "Yellowstone NPS · public domain", "note": "water at the island's edge" },
+    { "id": "water-trickle","file": "water_trickle.ogg",      "label": "TRICKLE",    "group": "TERRAIN", "origin": "Yellowstone NPS · public domain", "note": "thin water over geyser stone" },
+    { "id": "wind-trees",   "file": "wind_trees.ogg",         "label": "WIND",       "group": "TERRAIN", "origin": "Yellowstone NPS · public domain", "note": "strong wind through lodgepole pines" },
+    { "id": "thunder-rain", "file": "thunder_rain.ogg",       "label": "ORAGE",      "group": "TERRAIN", "origin": "Yellowstone NPS · public domain", "note": "rain, thunder, one robin" },
+    { "id": "singing-ice",  "file": "singing_ice.ogg",        "label": "SINGING ICE","group": "TERRAIN", "origin": "Yellowstone NPS · public domain", "note": "the frozen lake speaks — descending glissandi" },
+
+    { "id": "blue-whale",   "file": "blue_whale.ogg",         "label": "BLUE WHALE", "group": "OCEAN", "origin": "field recording · CC0",       "note": "the largest voice on earth, at true speed" },
+    { "id": "whales-dolphins","file": "whales_dolphins.ogg",  "label": "POD",        "group": "OCEAN", "origin": "field recording · CC0",       "note": "whales and dolphins together, Nueva Esparta" },
+    { "id": "dolphin",      "file": "dolphin.ogg",            "label": "DOLPHIN",    "group": "OCEAN", "origin": "field recording · CC0",       "note": "click-trains underwater, Caribbean" },
+
+    { "id": "mars-wind",    "file": "mars_wind.ogg",          "label": "MARS WIND",  "group": "ELSEWHERE", "origin": "NASA InSight · sol 4",     "note": "the first wind recorded on another planet" },
+    { "id": "marsquake",    "file": "marsquake.ogg",          "label": "MARSQUAKE",  "group": "ELSEWHERE", "origin": "NASA InSight · sol 235",   "note": "the ground of Mars, moving" },
+    { "id": "ganymede",     "file": "ganymede.ogg",           "label": "GANYMEDE",   "group": "ELSEWHERE", "origin": "NASA Juno · flyby",        "note": "a moon's magnetosphere, shifted into hearing" },
+    { "id": "insight-dinks","file": "insight_dinks.ogg",      "label": "DINKS",      "group": "ELSEWHERE", "origin": "NASA InSight · seismometer","note": "the lander's instruments ticking in the cold" },
+    { "id": "jwst-carina",  "file": "jwst_carina.ogg",        "label": "CARINA",     "group": "ELSEWHERE", "origin": "NASA JWST · sonification", "note": "the Cosmic Cliffs, data made audible" },
+    { "id": "jwst-ring",    "file": "jwst_ring.ogg",          "label": "S. RING",    "group": "ELSEWHERE", "origin": "NASA JWST · sonification", "note": "a dying star's shell, read as sound" }
+  ]
+}

@@ -748,14 +748,22 @@ input[type="range"]::-moz-range-thumb {
 }
 .mode-btn:hover { color: var(--ivory); border-color: var(--amber); }
 
-/* the lock: the rig freezes except the aperture (the console lives there) */
-.session-locked #control-rail,
-.session-locked #lens-rail {
+/* the lock: the rig freezes except the console — the one door left open */
+.session-locked #control-rail {
   pointer-events: none;
   opacity: 0.34;
   filter: grayscale(0.4);
   transition: opacity 0.5s ease;
 }
+.session-locked #lens-rail { pointer-events: none; }
+.session-locked #lens-rail .lens-item:not(.lens-console),
+.session-locked #lens-rail .rail-label,
+.session-locked #lens-rail .rail-foot {
+  opacity: 0.34;
+  filter: grayscale(0.4);
+  transition: opacity 0.5s ease;
+}
+.session-locked #lens-rail .lens-console { pointer-events: auto; }
 .session-locked #save-session { display: none; }
 
 #session-badge {
@@ -807,65 +815,163 @@ input[type="range"]::-moz-range-thumb {
 }
 #session-name:focus { border-color: var(--ash); }
 
-/* ---- the LIBRARY page ---- */
-.library-body { overflow-y: auto; }
+/* ---- the LIBRARY — an antechamber, not a menu ---- */
+.library-body { overflow-y: auto; background: var(--void); }
 #library-page {
-  max-width: 1100px;
+  max-width: 1160px;
   margin: 0 auto;
-  padding: 32px 24px 80px;
+  padding: 72px 32px 140px;
+  animation: lib-arrive 1.4s ease both;
 }
-.lib-intro { margin-bottom: 24px; }
+@keyframes lib-arrive { from { opacity: 0; } to { opacity: 1; } }
+.lib-intro {
+  text-align: center;
+  margin-bottom: 64px;
+}
+.lib-title {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.55em;
+  color: var(--ivory);
+  padding-left: 0.55em; /* optical centering under the wide tracking */
+}
+.lib-intro-line {
+  margin-top: 14px;
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  color: var(--ash);
+}
 .lib-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
   align-items: start;
 }
-.lib-group-label {
+.lib-group {
   grid-column: 1 / -1;
-  margin: 16px 0 2px;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin: 44px 0 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule-soft);
+}
+.lib-group:first-child { margin-top: 0; }
+.lib-group-name {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.35em;
+  color: var(--ivory-dim);
+}
+.lib-group-sub {
+  font-size: 9px;
+  letter-spacing: 0.08em;
   color: var(--ash);
 }
 .lib-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px;
-  background: var(--plate);
-  border: 1px solid var(--rule);
-  cursor: pointer;
-  transition: border-color 0.2s ease;
-}
-.lib-card:hover, .lib-card:focus { border-color: var(--amber); outline: none; }
-.lib-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.lib-name { font-size: 12px; font-weight: 500; letter-spacing: 0.16em; color: var(--ivory); }
-.lib-meta { font-size: 9px; letter-spacing: 0.06em; color: var(--ash); font-variant-numeric: tabular-nums; }
-.lib-tier {
-  align-self: flex-start;
-  font-size: 8px;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--ivory-dim);
+  gap: 12px;
+  padding: 22px 20px 18px;
+  background: var(--void-warm);
   border: 1px solid var(--rule-soft);
-  padding: 2px 6px;
+  border-left: 1px solid var(--rule);
+  cursor: pointer;
+  transition: border-color 0.35s ease, background 0.35s ease;
 }
-.lib-tier.tier-entrainment { color: var(--dust-blue); border-color: var(--dust-blue); }
-.lib-tier.tier-orientation { color: var(--sage); border-color: var(--sage); }
-.lib-tier.tier-operator { color: var(--ash); }
-.lib-note { font-size: 9px; line-height: 1.7; letter-spacing: 0.04em; color: var(--ivory-dim); min-height: 26px; }
-.lib-card-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
-.lib-template { font-size: 8px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ash); }
+.lib-card:hover, .lib-card:focus {
+  outline: none;
+  background: var(--plate);
+  border-color: var(--rule);
+  border-left-color: var(--amber);
+}
+.lib-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.lib-name {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  color: var(--ivory);
+}
+.lib-meta { font-size: 9px; letter-spacing: 0.06em; color: var(--ash); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lib-note {
+  font-size: 10px;
+  line-height: 1.8;
+  letter-spacing: 0.04em;
+  color: var(--ivory-dim);
+  min-height: 36px;
+}
+.lib-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule-soft);
+}
+.lib-tier {
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  color: var(--ash);
+}
+.lib-hint { grid-column: 1 / -1; text-align: center; margin-top: 24px; }
 .lib-del {
   font-family: var(--mono);
   font-size: 8px;
   letter-spacing: 0.16em;
   color: var(--ash);
   background: none;
-  border: 1px solid var(--rule-soft);
-  padding: 3px 6px;
+  border: none;
+  padding: 2px 0;
   cursor: pointer;
 }
-.lib-del:hover { color: var(--iron); border-color: var(--iron); }
+.lib-del:hover { color: var(--iron); }
+
+/* the threshold: choosing a plate closes the room around its name */
+#threshold, #arrival {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--void);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  pointer-events: none;
+}
+#threshold { opacity: 0; transition: opacity 1.1s ease; }
+#threshold.on { opacity: 1; }
+#arrival { opacity: 1; transition: opacity 2.6s ease 0.9s; }
+#arrival.off { opacity: 0; }
+.th-name {
+  font-size: 18px;
+  font-weight: 300;
+  letter-spacing: 0.6em;
+  padding-left: 0.6em;
+  color: var(--ivory);
+}
+.th-line {
+  font-size: 9px;
+  letter-spacing: 0.25em;
+  color: var(--ash);
+}
+
+/* ---- the FIELD LIBRARY rack ---- */
+.field-wrap { display: flex; flex-direction: column; gap: 8px; }
+.field-group-label {
+  font-size: 8px;
+  letter-spacing: 0.25em;
+  color: var(--ash);
+  margin-top: 4px;
+}
+.field-btn { font-size: 8px; }
+.field-faders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule-soft);
+}
 
 /* narrow screens: rails shrink, motto goes */
 @media (max-width: 1100px) {

@@ -32,7 +32,9 @@ export class AudioEngine {
       { id: 'C', on: false, freq: 272.20, wave: 'sine', level: 0.14, pan: 0 },
     ];
     this.suiteSpread = 0.5; // how wide the chord pool sits in the field
-    this.beat = 0;        // interaural beat, Hz — carrier R ear = freq + beat
+    this.beat = 0;        // beat rate, Hz — its meaning depends on beatMode
+    this.beatMode = 'binaural'; // binaural | monaural | isochronic
+    this._amb = new Map(); // the field library: id → { src, gain, level, url }
     this.detune = 8;      // unison spread, cents
     this.drive = 1.15;    // soft-clip drive
     this.cutoff = 2600;   // lowpass aperture, Hz (breath opens it)
@@ -102,6 +104,10 @@ export class AudioEngine {
     const inputGain = ctx.createGain();
     inputGain.gain.value = 0;
     inputGain.connect(sum);
+    // the field library: stacked ambient layers, each with its own hand
+    const ambGain = ctx.createGain();
+    ambGain.gain.value = 1;
+    ambGain.connect(sum);
 
     // the bass stem: one deep voice that follows the chord root
     const bassOsc = ctx.createOscillator();
@@ -248,6 +254,7 @@ export class AudioEngine {
       shaper, breathGain, analyser, master, limiter, voiceNodes,
       suiteNodes, noiseGain, convolver, chamberGain, tapeDest,
       echoDelay, echoGain, shimmerGain, ceremonyGain, bedGain, inputGain,
+      ambGain,
     };
     this._timeData = new Float32Array(analyser.fftSize);
     this._freqData = new Uint8Array(analyser.frequencyBinCount);
@@ -255,6 +262,7 @@ export class AudioEngine {
     // state chosen before first engage is honored now
     if (this.chamberIR !== 'synth') this.setChamberIR(this.chamberIR);
     if (this.shimmer) this.setShimmer(this.shimmer);
+    if (this.beatMode !== 'binaural') this.setBeatMode(this.beatMode);
     if (this.suiteActive) this._rampSuite(true);
     if (this._pendingChord) {
       this.setSuiteChord(this._pendingChord, 0.4);
@@ -292,6 +300,29 @@ export class AudioEngine {
       oL.connect(gL); gL.connect(pL); pL.connect(gain);
       oR.connect(gR); gR.connect(pR); pR.connect(gain);
       node.main = [oL, oR];
+      node.beatEars = { pL, pR, gL, gR };
+      // the isochronic gate: the whole carrier voice switched on and off
+      // at the beat rate — the pulse is in the air, not between the ears.
+      // A rounded square (LFO through a lowpass) so the gate never clicks.
+      const gate = ctx.createGain();
+      gate.gain.value = 1;
+      const gateLFO = ctx.createOscillator();
+      gateLFO.type = 'square';
+      gateLFO.frequency.value = Math.max(0.5, this.beat || 10);
+      const gateSmooth = ctx.createBiquadFilter();
+      gateSmooth.type = 'lowpass';
+      gateSmooth.frequency.value = 120;
+      const gateDepth = ctx.createGain();
+      gateDepth.gain.value = 0; // silent until the mode asks for it
+      gateLFO.connect(gateSmooth);
+      gateSmooth.connect(gateDepth);
+      gateDepth.connect(gate.gain);
+      gateLFO.start();
+      node.gate = { gate, lfo: gateLFO, depth: gateDepth };
+      // the gate sits between the voice sum and the operator pan
+      gain.disconnect(userPan);
+      gain.connect(gate);
+      gate.connect(userPan);
     } else {
       const o = mk(freq);
       const pan = new StereoPannerNode(ctx, { pan: 0 });
@@ -524,8 +555,44 @@ export class AudioEngine {
   setBeat(b) {
     this.beat = b;
     if (!this.nodes) return;
-    this.nodes.voiceNodes[0].main[1].frequency
-      .setTargetAtTime(this.voices[0].freq + b, this.ctx.currentTime, 0.15);
+    const carrier = this.nodes.voiceNodes[0];
+    // binaural/monaural: the second oscillator carries the offset.
+    // isochronic: both oscillators sit on the carrier; the gate carries the beat.
+    const offset = this.beatMode === 'isochronic' ? 0 : b;
+    carrier.main[1].frequency
+      .setTargetAtTime(this.voices[0].freq + offset, this.ctx.currentTime, 0.15);
+    if (carrier.gate) carrier.gate.lfo.frequency
+      .setTargetAtTime(Math.max(0.5, b || 10), this.ctx.currentTime, 0.1);
+  }
+
+  // how the beat reaches the body. BINAURAL: one tone per ear, the beat
+  // made inside the head — headphones required. MONAURAL: both tones in
+  // the air, beating physically — speakers suffice. ISOCHRONIC: one tone
+  // switched on/off at the beat rate — the strongest evoked response of
+  // the three (Huang & Charyton 2008), no headphones needed.
+  setBeatMode(mode) {
+    if (!['binaural', 'monaural', 'isochronic'].includes(mode)) return;
+    this.beatMode = mode;
+    if (!this.nodes) return;
+    const t = this.ctx.currentTime;
+    const { beatEars, gate } = this.nodes.voiceNodes[0];
+    if (!beatEars || !gate) return;
+    const split = mode === 'binaural';
+    beatEars.pL.pan.setTargetAtTime(split ? -1 : 0, t, 0.1);
+    beatEars.pR.pan.setTargetAtTime(split ? 1 : 0, t, 0.1);
+    if (mode === 'isochronic') {
+      // one voice, gated: silence the pair, drive the gate around 0.5
+      beatEars.gL.gain.setTargetAtTime(1, t, 0.1);
+      beatEars.gR.gain.setTargetAtTime(0, t, 0.1);
+      gate.gate.gain.setTargetAtTime(0.5, t, 0.1);
+      gate.depth.gain.setTargetAtTime(0.5, t, 0.1);
+    } else {
+      beatEars.gL.gain.setTargetAtTime(0.5, t, 0.1);
+      beatEars.gR.gain.setTargetAtTime(0.5, t, 0.1);
+      gate.gate.gain.setTargetAtTime(1, t, 0.1);
+      gate.depth.gain.setTargetAtTime(0, t, 0.1);
+    }
+    this.setBeat(this.beat); // re-aim the second oscillator for the mode
   }
 
   setDetune(cents) {
@@ -634,6 +701,55 @@ export class AudioEngine {
   }
 
   // ---- the studio door ----
+
+  // ---- the field library: stacked ambient layers ----
+  // Unlike the single BED, layers STACK — birds over water over wind over
+  // the drone, each with its own hand, all through the whole chain.
+  async ambienceAdd(id, url, level = 0.5) {
+    if (!this.nodes) this._build();
+    if (this._amb.has(id)) { this.ambienceSetLevel(id, level); return; }
+    const entry = { src: null, gain: null, level, url, loading: true };
+    this._amb.set(id, entry); // claim the slot before the fetch settles
+    const res = await fetch(url);
+    const buf = await this.ctx.decodeAudioData(await res.arrayBuffer());
+    if (!this._amb.has(id)) return; // removed while loading
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    src.connect(gain);
+    gain.connect(this.nodes.ambGain);
+    src.start();
+    entry.src = src;
+    entry.gain = gain;
+    entry.loading = false;
+    gain.gain.setTargetAtTime(entry.level * 0.7, this.ctx.currentTime, 1.2);
+  }
+
+  ambienceRemove(id) {
+    const e = this._amb.get(id);
+    this._amb.delete(id);
+    if (!e || !e.gain) return;
+    e.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.5);
+    const src = e.src;
+    setTimeout(() => { try { src.stop(); } catch { /* gone */ } }, 2500);
+  }
+
+  ambienceSetLevel(id, v) {
+    const e = this._amb.get(id);
+    if (!e) return;
+    e.level = Math.min(1, Math.max(0, v));
+    if (e.gain)
+      e.gain.gain.setTargetAtTime(e.level * 0.7, this.ctx.currentTime, 0.2);
+  }
+
+  ambienceClear() { for (const id of [...this._amb.keys()]) this.ambienceRemove(id); }
+
+  ambienceList() {
+    return [...this._amb.entries()].map(([id, e]) =>
+      ({ id, url: e.url, level: e.level }));
+  }
 
   // an AudioBuffer loops as a BED through the whole chain
   bedFromBuffer(buf, name = 'capture') {
