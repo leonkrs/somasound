@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOMA.TONE · LIBRARY</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@200;300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="library-body">
+
+<header id="masthead">
+  <div class="wordmark">SOMA<span class="dot">·</span>TONE</div>
+  <div class="mast-readouts">
+    <div class="readout"><span class="ro-label">SURFACE</span><span class="ro-value">LIBRARY</span></div>
+    <div class="readout"><span class="ro-label">SESSIONS</span><span class="ro-value" id="ro-count">—</span></div>
+  </div>
+  <div class="doc-ref"><a href="index.html" class="mode-btn">← INSTRUMENT</a></div>
+</header>
+
+<main id="library-page">
+  <div class="lib-intro">
+    <div class="ctl-section-label">THE REPERTOIRE</div>
+    <p class="annotation">a session reproduces a state exactly · open one and the instrument
+    locks to it — only the console stays live · every session declares its tier</p>
+  </div>
+  <div id="lib-grid" class="lib-grid"></div>
+  <div id="lib-empty-saved" class="annotation" hidden>no saved sessions yet — build a state in the instrument and use SAVE SESSION</div>
+</main>
+
+<script type="module" src="src/library-page.js"></script>
+</body>
+</html>

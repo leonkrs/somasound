@@ -11,6 +11,10 @@
 </head>
 <body>
 
+<!-- the locked-session badge: shown only while the instrument is bound to
+     a session (SESSION mode); the rig is frozen except the console -->
+<div id="session-badge" hidden><span class="sb-dot"></span><span id="session-badge-name">SESSION</span> · LOCKED · console live</div>
+
 <!-- shown only when the module scripts fail to boot (e.g. opened via
      file:// — browsers block ES modules there). main.js removes it. -->
 <div id="boot-warning" style="position:fixed;inset:0;z-index:99;background:#141218;color:#e6e1d3;font-family:'IBM Plex Mono',monospace;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;">
@@ -86,6 +90,11 @@
     <button id="save-stems" class="plate-btn" title="Render each stem to its own WAV, zipped with the signed plate">STEMS</button>
     <button id="tape" class="plate-btn" title="Record the live performance — the unrepeatable take">TAPE</button>
   </div>
+  <div class="mode-controls">
+    <a href="library.html" class="plate-btn" id="library-link" title="Open the repertoire — sessions as their own page">LIBRARY</a>
+    <button id="save-session" class="plate-btn" title="Save the current state to the library as a session">SAVE SESSION</button>
+    <button id="exit-session" class="plate-btn" hidden title="Leave the locked session — return to the free instrument">EXIT SESSION</button>
+  </div>
   <div class="motto">every line is a force · every color is matter</div>
 </footer>
 
@@ -112,6 +121,19 @@
       <button id="plate-cancel" class="plate-btn">DISMISS</button>
     </div>
     <div id="plate-status" class="annotation"></div>
+  </div>
+</div>
+
+<div id="session-drawer" hidden>
+  <div class="plate-panel">
+    <div class="ctl-section-label">SAVE SESSION</div>
+    <p class="annotation">name this state — it joins the library on this machine, as an operator session</p>
+    <input id="session-name" type="text" spellcheck="false" autocomplete="off" placeholder="NAME">
+    <div class="plate-actions">
+      <button id="session-save-ok" class="plate-btn">SAVE</button>
+      <button id="session-save-cancel" class="plate-btn">DISMISS</button>
+    </div>
+    <div id="session-save-status" class="annotation"></div>
   </div>
 </div>
 

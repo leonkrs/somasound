@@ -16,6 +16,7 @@ import { PROVENANCE } from './provenance.js';
 import { encodeWav } from './util/wav.js';
 import { makeZip } from './util/zip.js';
 import { decodeToken, filePlate, downloadPlate } from './engine/record.js';
+import { getSession, saveSession } from './library.js';
 import { buildControls } from './ui/controls.js';
 import { PIG, wash } from './lenses/common.js';
 
@@ -207,7 +208,16 @@ function setLens(i) {
 // ---------- transport ----------
 const engageBtn = document.getElementById('engage');
 const engageLabel = document.getElementById('engage-label');
+let pendingSession = null; // a session armed by a library link, run on first ENGAGE
 function toggleEngage() {
+  // arriving from the library: the first ENGAGE is the gesture that both
+  // resumes audio and launches the session, all at once
+  if (pendingSession && !audio.engaged) {
+    const s = pendingSession;
+    pendingSession = null;
+    launchSession(s);
+    return;
+  }
   if (audio.engaged) {
     if (seance.active) seance.end();
     audio.standby();
@@ -269,13 +279,107 @@ const roSession = document.getElementById('ro-session');
 function markSessionStart() { sessionStart = performance.now(); }
 function tickSessionClock() {
   if (!audio.engaged || sessionStart == null) {
-    if (roSession.textContent !== '—') roSession.textContent = '—';
+    // an armed-but-not-engaged session keeps its name showing; otherwise dash
+    if (mode !== 'session' && roSession.textContent !== '—') roSession.textContent = '—';
     return;
   }
   const s = (performance.now() - sessionStart) / 1000;
   roSession.textContent =
     `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 }
+
+// ---------- MODES: instrument (free) vs session (locked) ----------
+// A session binds the instrument to one saved state. In SESSION mode the
+// rig freezes — the controls rail and the lens rail grey out — except the
+// CONSOLE (L·09): the operator can shape within the piece, never rewire it.
+const CONSOLE_LENS = 8;
+const sessionBadge = document.getElementById('session-badge');
+const sessionBadgeName = document.getElementById('session-badge-name');
+const exitSessionBtn = document.getElementById('exit-session');
+let mode = 'instrument';
+
+function setMode(next, name) {
+  mode = next;
+  const locked = next === 'session';
+  document.body.classList.toggle('session-locked', locked);
+  sessionBadge.hidden = !locked;
+  exitSessionBtn.hidden = !locked;
+  if (locked && name) sessionBadgeName.textContent = name;
+}
+
+// configure the engine for a session and engage — always called inside a
+// user gesture (first ENGAGE), so the audio context resumes with it
+function launchSession(session) {
+  setMode('session', session.name);
+  if (session.kind === 'experience') {
+    const exp = EXPERIENCES.find(e => e.id === session.ref);
+    if (exp) startExperience(exp); // configures + engages
+  } else if (session.kind === 'seance') {
+    if (seance.active) seance.end();
+    seanceCtl.state.protocolId = session.ref;
+    seanceCtl.state.minutes = session.minutes || 20;
+    audio.engage(2.6);
+    seance.begin(composeSeance(session.ref, session.minutes || 20,
+      seanceCtl.state.vector || UNREAD));
+    markSessionStart();
+  } else if (session.kind === 'recipe' && session.recipe) {
+    applyRecipe(session.recipe);
+    ceremonialStart();
+  }
+  setLens(CONSOLE_LENS); // lock the view to the shaping bench, last word
+  rebuildControls();
+  engageBtn.dataset.state = 'engaged';
+  engageLabel.textContent = 'STANDBY';
+}
+
+// arm a session from a library link: locked and named, waiting for ENGAGE
+function armSession(session) {
+  pendingSession = session;
+  setMode('session', session.name);
+  setLens(CONSOLE_LENS);
+  roSession.textContent = session.name;
+}
+
+function exitSession() {
+  pendingSession = null;
+  if (seance.active) seance.end();
+  audio.standby();
+  setMode('instrument');
+  engageBtn.dataset.state = 'standby';
+  engageLabel.textContent = 'ENGAGE';
+  sessionStart = null;
+}
+exitSessionBtn.addEventListener('click', exitSession);
+
+// SAVE SESSION — the current state becomes an operator session in the library
+const sessionDrawer = document.getElementById('session-drawer');
+const sessionNameInput = document.getElementById('session-name');
+const sessionSaveStatus = document.getElementById('session-save-status');
+document.getElementById('save-session').addEventListener('click', () => {
+  sessionSaveStatus.textContent = '';
+  sessionNameInput.value = '';
+  sessionDrawer.hidden = false;
+  sessionNameInput.focus();
+});
+document.getElementById('session-save-cancel').addEventListener('click', () => {
+  sessionDrawer.hidden = true;
+});
+function doSaveSession() {
+  const name = sessionNameInput.value.trim();
+  if (!name) { sessionSaveStatus.textContent = 'a session needs a name'; return; }
+  saveSession({
+    id: `usr-${Date.now()}`, kind: 'recipe', name,
+    tier: 'operator', template: 'operator state', meta: '',
+    note: '', recipe: captureRecipe(), created: new Date().toISOString(),
+  });
+  sessionDrawer.hidden = true;
+  sessionSaveStatus.textContent = '';
+}
+document.getElementById('session-save-ok').addEventListener('click', doSaveSession);
+sessionNameInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') doSaveSession();
+  e.stopPropagation();
+});
 
 // ---------- direct excitation & the console's hand ----------
 // lenses that shape (the console) consume the pointer; the rest of the
@@ -314,10 +418,12 @@ window.addEventListener('drop', async e => {
 // ---------- keyboard: operators use keys ----------
 window.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
+  // SPACE (engage) always works; a locked session blocks lens + carrier keys
+  if (e.code === 'Space') { e.preventDefault(); toggleEngage(); return; }
+  if (mode === 'session') return;
   const n = parseInt(e.key, 10);
   if (n >= 1 && n <= LENSES.length) setLens(n - 1);
   else if (e.key === '0' && LENSES.length >= 10) setLens(9);
-  else if (e.code === 'Space') { e.preventDefault(); toggleEngage(); }
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     const d = e.key === 'ArrowUp' ? 0.5 : -0.5;
     audio.setVoice(0, { freq: Math.round((audio.voices[0].freq + d) * 100) / 100 });
@@ -690,6 +796,16 @@ try {
   const saved = JSON.parse(localStorage.getItem(SESSION_KEY));
   if (saved && Array.isArray(saved.voices)) applyRecipe(saved);
 } catch { /* an unreadable memory is no memory */ }
+
+// arriving from the library (index.html?session=<id>): arm it — the
+// instrument opens locked and named, and the first ENGAGE launches it
+try {
+  const wantedSession = new URLSearchParams(location.search).get('session');
+  if (wantedSession) {
+    const s = getSession(wantedSession);
+    if (s) armSession(s);
+  }
+} catch { /* a bad link just opens the free instrument */ }
 setInterval(() => {
   try { localStorage.setItem(SESSION_KEY, JSON.stringify(captureRecipe())); }
   catch { /* storage full or denied — the session simply isn't kept */ }

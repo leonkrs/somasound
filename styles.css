@@ -733,6 +733,140 @@ input[type="range"]::-moz-range-thumb {
   border-color: var(--iron);
 }
 
+/* ---- MODES · LOCK · SESSION ---- */
+.mode-controls { display: flex; gap: 6px; align-items: center; }
+.mode-btn {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  color: var(--ivory-dim);
+  text-decoration: none;
+  border: 1px solid var(--rule);
+  padding: 5px 8px;
+  background: var(--plate);
+  cursor: pointer;
+}
+.mode-btn:hover { color: var(--ivory); border-color: var(--amber); }
+
+/* the lock: the rig freezes except the aperture (the console lives there) */
+.session-locked #control-rail,
+.session-locked #lens-rail {
+  pointer-events: none;
+  opacity: 0.34;
+  filter: grayscale(0.4);
+  transition: opacity 0.5s ease;
+}
+.session-locked #save-session { display: none; }
+
+#session-badge {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  color: var(--amber);
+  background: var(--void-warm);
+  border: 1px solid var(--rule);
+  border-top-color: var(--amber);
+  padding: 6px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#session-badge[hidden] { display: none; }
+#session-badge .sb-dot {
+  width: 6px; height: 6px;
+  background: var(--amber);
+  border-radius: 50%;
+  animation: sb-pulse 3.2s ease-in-out infinite;
+}
+@keyframes sb-pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+
+#session-drawer {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 18, 24, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+#session-drawer[hidden] { display: none; }
+#session-name {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  background: var(--void);
+  border: 1px solid var(--rule);
+  color: var(--ivory);
+  padding: 8px;
+  outline: none;
+}
+#session-name:focus { border-color: var(--ash); }
+
+/* ---- the LIBRARY page ---- */
+.library-body { overflow-y: auto; }
+#library-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 32px 24px 80px;
+}
+.lib-intro { margin-bottom: 24px; }
+.lib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.lib-group-label {
+  grid-column: 1 / -1;
+  margin: 16px 0 2px;
+  color: var(--ash);
+}
+.lib-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  background: var(--plate);
+  border: 1px solid var(--rule);
+  cursor: pointer;
+  transition: border-color 0.2s ease;
+}
+.lib-card:hover, .lib-card:focus { border-color: var(--amber); outline: none; }
+.lib-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.lib-name { font-size: 12px; font-weight: 500; letter-spacing: 0.16em; color: var(--ivory); }
+.lib-meta { font-size: 9px; letter-spacing: 0.06em; color: var(--ash); font-variant-numeric: tabular-nums; }
+.lib-tier {
+  align-self: flex-start;
+  font-size: 8px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ivory-dim);
+  border: 1px solid var(--rule-soft);
+  padding: 2px 6px;
+}
+.lib-tier.tier-entrainment { color: var(--dust-blue); border-color: var(--dust-blue); }
+.lib-tier.tier-orientation { color: var(--sage); border-color: var(--sage); }
+.lib-tier.tier-operator { color: var(--ash); }
+.lib-note { font-size: 9px; line-height: 1.7; letter-spacing: 0.04em; color: var(--ivory-dim); min-height: 26px; }
+.lib-card-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
+.lib-template { font-size: 8px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ash); }
+.lib-del {
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  color: var(--ash);
+  background: none;
+  border: 1px solid var(--rule-soft);
+  padding: 3px 6px;
+  cursor: pointer;
+}
+.lib-del:hover { color: var(--iron); border-color: var(--iron); }
+
 /* narrow screens: rails shrink, motto goes */
 @media (max-width: 1100px) {
   .motto, .doc-ref { display: none; }
