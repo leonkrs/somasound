@@ -235,22 +235,20 @@ function startExperience(exp) {
   suite.setClock('breath');
   suite.select(exp.suiteId);
   audio.setChamberIR(exp.chamber);
-  ceremonialStart(exp.carrier);
-  audio.bloomShimmer(exp.shimmer || 0); // the shimmer eases in only after the field is cold
+  ceremonialStart();
+  // shimmer starts at zero, always. The airy top only creeps in far later,
+  // once the cold field is long established — never at the beginning.
+  audio.bloomShimmer(exp.shimmer || 0, 14, 14);
   setLens(Number.isInteger(exp.lens) ? exp.lens : 0);
   rebuildControls();
   updateCarrierReadout();
 }
 
-// the solemn onset: an open chord tuned to the field — root, fifth, octave
-// struck almost together, a threshold swell rather than an arpeggio jingle.
-// Marks the threshold — a session begins, it does not just switch on.
-function ceremonialStart(carrier = 136.10) {
+// the onset: no announcement. The field simply comes on — the tone swells
+// up under its own envelope, nothing struck, nothing declared. Just the
+// change.
+function ceremonialStart() {
   audio.engage(2.6);
-  // no third (never "major"), no separation (never an arpeggio): an open
-  // voicing on the carrier, the strikes tight enough to read as one chord
-  [[carrier, 0, 0.10], [carrier * 1.5, 0.06, 0.07], [carrier * 2, 0.12, 0.05]]
-    .forEach(([f, d, l]) => audio.bell(f, d, l));
   engageBtn.dataset.state = 'engaged';
   engageLabel.textContent = 'STANDBY';
   markSessionStart();
