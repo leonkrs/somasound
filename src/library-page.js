@@ -56,6 +56,7 @@ function groupLabel(text, sub) {
 
 const GROUPS = [
   ['FIELDS', 'recorded ground · another planet, the ocean, the woods, pure noise'],
+  ['MASKS', 'broadband masks and the felt low end — brown, pink, white, sub'],
   ['BEATS', 'the beat bands — one tap, the instrument configures itself'],
   ['PROGRAMMES', 'scored séances — protocol × duration × reading'],
 ];

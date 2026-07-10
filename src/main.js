@@ -352,6 +352,8 @@ function launchSession(session) {
     const c = session.config;
     if (seance.active) seance.end();
     resetBench(c.carrier || 136.10);
+    // a pure-field session (noise mask) runs drone-off — only the layers sound
+    if (c.drone === false) [0, 1, 2].forEach(i => audio.setVoice(i, { on: false }));
     audio.setBeatMode(c.beatMode || 'binaural');
     audio.setBeat(c.beat || 0);
     audio.setShimmer(0);

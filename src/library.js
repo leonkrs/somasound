@@ -86,6 +86,38 @@ export const COMPOSED_SESSIONS = [
       suiteId: 'etud-5', chamber: 'grain', lens: 3,
       ambience: [{ id: 'pulse-40', file: 'brown_noise_40hz_pulse.ogg', level: 0.35 }] },
   },
+
+  // pure masks + the felt low end — the broadband grounds and the sub.
+  // Masks run drone-off (nothing but the field); the sub keeps a low tone.
+  {
+    id: 'cf-brown', kind: 'compose', name: 'BROWN', meta: 'broadband mask',
+    tier: 'generated · CC0', group: 'MASKS',
+    note: 'the deep mask — energy weighted to the low end, furthest from speech; nothing but the field',
+    config: { drone: false, chamber: 'synth', lens: 6,
+      ambience: [{ id: 'brown-smooth', file: 'brown_noise_smoothed.ogg', level: 0.85 }] },
+  },
+  {
+    id: 'cf-pink', kind: 'compose', name: 'PINK', meta: 'broadband mask',
+    tier: 'generated · CC0', group: 'MASKS',
+    note: 'equal energy per octave — the gentlest broadband mask, the one most reached for to sleep',
+    config: { drone: false, chamber: 'synth', lens: 6,
+      ambience: [{ id: 'pink-soft', file: 'pink_noise_soft.ogg', level: 0.85 }] },
+  },
+  {
+    id: 'cf-white', kind: 'compose', name: 'WHITE', meta: 'broadband mask',
+    tier: 'generated · CC0', group: 'MASKS',
+    note: 'the flat reference — every frequency at equal weight, a wall of air that covers the room',
+    config: { drone: false, chamber: 'synth', lens: 3,
+      ambience: [{ id: 'white-flat', file: 'white_noise_flat.ogg', level: 0.72 }] },
+  },
+  {
+    id: 'cf-sub', kind: 'compose', name: 'SUB · 34 Hz', meta: 'felt, not heard',
+    tier: 'vibroacoustic · needs a subwoofer or body transducer',
+    group: 'MASKS',
+    note: 'a low tone in the vibroacoustic band under a brown field. On earbuds it is nearly silent — it wants a sub or a body transducer to become real. Kept honest: it sounds; what it does past that is the body’s.',
+    config: { carrier: 34, chamber: 'deep', lens: 1,
+      ambience: [{ id: 'brown-smooth', file: 'brown_noise_smoothed.ogg', level: 0.4 }] },
+  },
 ];
 
 export const BUILTIN_SESSIONS = [

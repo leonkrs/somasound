@@ -225,9 +225,8 @@ export class SeanceEngine {
     this.elapsed = 0;
     this._segIndex = -1;
     this._throttle = 1;
-    // solemn onset — a rising open chord of bells, a slow swell
+    // no announcement — the field just comes on under its own envelope
     this.audio.engage(2.6);
-    [261.63, 329.63, 392.00, 523.25].forEach((f, i) => this.audio.bell(f, i * 0.62, 0.1));
     this.suite.setClock('breath');
     this.suite.setPitch(plan.pitch);
     this.audio.setChamberIR(plan.chamberIR);
