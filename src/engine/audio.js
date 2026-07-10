@@ -596,9 +596,10 @@ export class AudioEngine {
     g.setTargetAtTime(this.shimmer * 0.085, t + delay, ramp / 3);
   }
 
-  // global pitch — transposes the whole bank by semitones
+  // global pitch — transposes the whole bank. Fractional semitones allowed,
+  // so cents are real: the transpose reads to 1/100 of a semitone.
   setMasterTune(st) {
-    const s = Math.max(-24, Math.min(24, Math.round(st)));
+    const s = Math.max(-24, Math.min(24, st));
     const ratio = Math.pow(2, (s - this.masterTune) / 12);
     this.masterTune = s;
     this.voices.forEach((v, i) =>
@@ -756,6 +757,49 @@ export class AudioEngine {
     try { proc.disconnect(); mute.disconnect(); } catch { /* fine */ }
     this._lastCapture = buf;
     return buf;
+  }
+
+  // ---- the live tape: record the take itself, straight to PCM ----
+  // taps the limiter output (what actually leaves the instrument) and
+  // accumulates raw samples, so the take exports as WAV like the mix and
+  // stems — one honest format, no lossy webm.
+  startTape() {
+    if (!this.nodes) this._build();
+    if (this._tape) return false;
+    const ctx = this.ctx, chans = 2;
+    const proc = ctx.createScriptProcessor(4096, chans, chans);
+    const mute = ctx.createGain(); mute.gain.value = 0; // a silent sink, only to pull the node
+    const grabbed = [[], []];
+    proc.onaudioprocess = e => {
+      for (let c = 0; c < chans; c++)
+        grabbed[c].push(e.inputBuffer.getChannelData(c).slice());
+    };
+    this.nodes.limiter.connect(proc);
+    proc.connect(mute); mute.connect(ctx.destination);
+    this._tape = { proc, mute, grabbed, chans, sr: ctx.sampleRate };
+    return true;
+  }
+
+  get taping() { return !!this._tape; }
+
+  // stop and assemble the take into one AudioBuffer (null if nothing caught)
+  stopTape() {
+    const t = this._tape;
+    this._tape = null;
+    if (!t) return null;
+    t.proc.onaudioprocess = null;
+    try { this.nodes.limiter.disconnect(t.proc); } catch { /* fine */ }
+    try { t.proc.disconnect(); t.mute.disconnect(); } catch { /* fine */ }
+    let n = 0;
+    for (const blk of t.grabbed[0]) n += blk.length;
+    if (!n) return null;
+    const out = this.ctx.createBuffer(t.chans, n, t.sr);
+    for (let c = 0; c < t.chans; c++) {
+      const d = out.getChannelData(c);
+      let off = 0;
+      for (const blk of t.grabbed[c]) { d.set(blk, off); off += blk.length; }
+    }
+    return out;
   }
 
   setInputLevel(v) {

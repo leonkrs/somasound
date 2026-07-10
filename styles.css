@@ -340,6 +340,35 @@ body {
   color: var(--ash);
 }
 
+/* TRANSPOSE — the master pitch readouts */
+.xpose-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  margin: 8px 0 6px;
+  background: var(--rule-soft);
+  border: 1px solid var(--rule-soft);
+}
+.xpose-kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--void-warm);
+}
+.xpose-kv .xpose-k {
+  font-size: 8px;
+  letter-spacing: 0.18em;
+  color: var(--ash);
+}
+.xpose-kv .xpose-v {
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--ivory-dim);
+  font-variant-numeric: tabular-nums;
+}
+
 /* the input meter */
 .in-meter {
   position: relative;

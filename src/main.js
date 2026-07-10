@@ -414,7 +414,7 @@ function applyRecipe(r) {
   // the voices already carry their tuned frequencies — restore the tune
   // value for display without re-transposing them
   if (Number.isFinite(Number(r.masterTune)))
-    audio.masterTune = Math.min(24, Math.max(-24, Math.round(Number(r.masterTune))));
+    audio.masterTune = Math.min(24, Math.max(-24, Number(r.masterTune)));
   if (Number.isFinite(Number(r.echo)))
     audio.setEcho(Math.min(0.6, Math.max(0, Number(r.echo))));
   if (typeof r.chamberIR === 'string') audio.setChamberIR(r.chamberIR);
@@ -551,28 +551,19 @@ saveMixBtn.addEventListener('click', () => withRenderLock(saveMixBtn, async () =
   downloadBytes(encodeWav(buffer), `somatone-mix-${stamp()}.wav`, 'audio/wav');
 }));
 
-// TAPE: the live take — pokes, drifts, and all; unrepeatable by design
+// TAPE: the live take — pokes, drifts, and all; unrepeatable by design.
+// Recorded straight to PCM and exported as WAV, like the mix and stems.
 const tapeBtn = document.getElementById('tape');
-let recorder = null;
 tapeBtn.addEventListener('click', () => {
-  if (recorder) {
-    recorder.stop();
+  if (audio.taping) {
+    const buf = audio.stopTape();
+    tapeBtn.textContent = 'TAPE';
+    tapeBtn.classList.remove('taping');
+    if (buf) downloadBytes(encodeWav(buf), `somatone-take-${stamp()}.wav`, 'audio/wav');
     return;
   }
   if (!audio.nodes) audio.engage(); // the tape needs a signal path
-  const chunks = [];
-  recorder = new MediaRecorder(audio.nodes.tapeDest.stream,
-    { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 256000 });
-  recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-  recorder.onstop = () => {
-    const blob = new Blob(chunks, { type: 'audio/webm' });
-    blob.arrayBuffer().then(buf =>
-      downloadBytes(new Uint8Array(buf), `somatone-take-${stamp()}.webm`, 'audio/webm'));
-    recorder = null;
-    tapeBtn.textContent = 'TAPE';
-    tapeBtn.classList.remove('taping');
-  };
-  recorder.start();
+  audio.startTape();
   tapeBtn.textContent = 'TAPING';
   tapeBtn.classList.add('taping');
 });
