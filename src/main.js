@@ -239,7 +239,7 @@ engageBtn.addEventListener('click', toggleEngage);
 // and plays. Reuses existing setters only; deterministic, plate-able.
 function startExperience(exp) {
   if (seance.active) seance.end();
-  audio.setVoice(0, { on: true, freq: exp.carrier });
+  resetBench(exp.carrier);             // a preset sounds the same wherever the bench was left
   audio.setBeat(exp.beat);
   audio.setShimmer(0);                 // cold ground — no airy top at the threshold
   suite.setPitch(exp.pitch || 0);
@@ -308,6 +308,28 @@ function setMode(next, name) {
   if (locked && name) sessionBadgeName.textContent = name;
 }
 
+// a session must sound identical every time, on every machine — whatever
+// the bench was doing before (waves, extra voices, figuration, the painted
+// cycle, a transposed master) is not part of the piece. Voices retune to
+// the session's carrier: B a fifth above, C the octave, both sine.
+function resetBench(carrier = 136.10) {
+  const r2 = f => Math.round(f * 100) / 100;
+  audio.setMasterTune(0); // clear any transpose FIRST — it rescales voice freqs
+  // all sine — the "aigu square voice" under PEDAL was a bright wave left
+  // on a bank voice; a fifth and octave in sine only warm the drone
+  audio.setVoice(0, { on: true, freq: r2(carrier), wave: 'sine', level: 0.5, pan: 0 });
+  audio.setVoice(1, { on: true, freq: r2(carrier * 1.5), wave: 'sine', level: 0.20, pan: 0 });
+  audio.setVoice(2, { on: false, freq: r2(carrier * 2), wave: 'sine', level: 0.14, pan: 0 });
+  audio.setDetune(8);
+  audio.setDrive(1.15);
+  audio.setCutoff(2600);
+  audio.setSuiteWave('harmonic');
+  for (const [k, v] of Object.entries({ pedal: 1, field: 1, bass: 0.85, figure: 0.8, air: 1 }))
+    audio.setStemVolume(k, v);
+  arranger.setComplexity(2); // pad + bass — no figuration unless the piece asks
+  cycle.setOn(false);
+}
+
 // configure the engine for a session and engage — always called inside a
 // user gesture (first ENGAGE), so the audio context resumes with it.
 // The session keeps its own face (its lens); the console stays reachable
@@ -329,7 +351,7 @@ function launchSession(session) {
     // a composed field: drone + suite + stacked ambient layers
     const c = session.config;
     if (seance.active) seance.end();
-    audio.setVoice(0, { on: true, freq: c.carrier || 136.10 });
+    resetBench(c.carrier || 136.10);
     audio.setBeatMode(c.beatMode || 'binaural');
     audio.setBeat(c.beat || 0);
     audio.setShimmer(0);
