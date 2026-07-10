@@ -1,137 +1,201 @@
-// The repertoire — the instrument's own page of sessions.
+// The Protocol Library.
 //
-// A SESSION is a saved instrument state plus a little metadata: a name, a
-// template it came from, its evidence tier, a note. It plays two ways —
-// but always the same way to the operator: the session reproduces the
-// state, SESSION mode locks the rig to it, and only the console stays live.
+// One repertoire held three distrustful audiences — a neuroscientist lost
+// confidence at "Manifestation", a wellness listener felt shut out by
+// "Signal 40", the artist cared for neither. The fix is not a coat of
+// paint: it is to stop mixing epistemologies and let each protocol say
+// exactly what it is. Everything here is a PROTOCOL — a reproducible
+// configuration with a spec and a version — sorted into five categories
+// by what kind of thing it is, never by what it promises.
 //
-// Built-in sessions are generated from the instrument's own deterministic
-// configs (experiences, séance protocols) so the repertoire never drifts
-// from the engine. The operator's own saves are full recipes, kept in
-// localStorage, on the same machine — a filed record, never a share.
+// Positioning (from the dossier): this is sound-healing under WELLNESS —
+// support for relaxation, attention, and rest. It is not medical, makes no
+// claim to cure, and is not entertainment. Modest words, engineered form.
+//
+// launch keys: kind 'experience' | 'seance' | 'compose' | 'recipe' with
+// ref/config — untouched by the renaming; category/code/rev/spec are the
+// protocol's face, derived or authored, display only.
 
 import { EXPERIENCES } from './experiences.js';
 import { PROTOCOLS } from './engine/seance.js';
 
 export const LIB_KEY = 'somatone.library.v1';
+export const LIBRARY_REVISION = '3.1';
 
-// kind 'experience' → runs the one-tap config; 'seance' → composes a
-// scored program; 'compose' → drone + suite + stacked field layers;
-// 'recipe' → reproduces a full saved state.
+// the five categories, in order, each with its one-line register
+export const CATEGORIES = [
+  ['NATURAL FIELDS', 'recordings · facts only — where and what, no adjectives'],
+  ['SIGNALS', 'engineered tones and broadband masks · a parameter, not a promise'],
+  ['RESEARCH', 'protocols with a literature · tap SOURCES for the papers'],
+  ['EXPEDITIONS', 'data made audible · the far places, where beauty is allowed'],
+  ['COMPOSITIONS', 'scored programmes · protocol × duration × reading'],
+];
 
-// composed fields — real recorded ground under the instrument's voice.
-// Lenses: 0 field · 1 topology · 2 orbital · 3 cymatics · 4 neural ·
-// 5 magnetic · 6 breath · 7 specimen
-export const COMPOSED_SESSIONS = [
-  {
-    id: 'cf-mars', kind: 'compose', name: 'MARS · SOL 235', meta: 'InSight',
-    tier: 'field recording · another planet', group: 'FIELDS',
-    note: 'the wind of sol 4 and the quake of sol 235 — the ground of Mars under a low drone',
+const ENV = { synth: 'SYNTHETIC', deep: 'DEEP CHAMBER', glass: 'GLASS ROOM', grain: 'GRAIN', shimmer: 'SHIMMER' };
+const MODE = { binaural: 'BINAURAL', monaural: 'MONAURAL', isochronic: 'ISOCHRONIC · gated' };
+const clean = id => id.replace(/[-_]/g, ' ').toUpperCase();
+
+// derive a protocol spec sheet from a compose config
+function specFromCompose(c) {
+  const s = {};
+  s.CARRIER = c.drone === false ? '— (field only)' : `${c.carrier || 136.10} Hz`;
+  s.MODE = c.beat ? `${MODE[c.beatMode || 'binaural']} · ${c.beat} Hz` : 'CONTINUOUS';
+  s.ENVIRONMENT = ENV[c.chamber || 'synth'] || 'SYNTHETIC';
+  if (c.ambience && c.ambience.length)
+    s.FIELD = c.ambience.map(a => clean(a.id)).join(' · ');
+  if ((c.carrier || 136.10) <= 40 && c.drone !== false) s['LF TACTILE'] = 'ENABLED · wants a transducer';
+  return s;
+}
+function specFromExperience(e) {
+  if (!e) return {}; // a missing ref must never blank the whole library
+  return {
+    CARRIER: `${e.carrier} Hz`,
+    MODE: `BINAURAL · ${e.beat} Hz`,
+    BAND: e.band,
+    ENVIRONMENT: ENV[e.chamber] || 'SYNTHETIC',
+  };
+}
+function specFromProtocol() {
+  return { DURATION: '20:00', 'ACOUSTIC FIELD': 'ADAPTIVE', CARRIER: 'DRIFT (scored)', BREATH: 'GUIDED ARC' };
+}
+
+// ---- CATEGORY 01 · NATURAL FIELDS — recordings, facts only ----
+const NATURAL = [
+  { id: 'cf-mars', kind: 'compose', code: 'NF-01', name: 'MARS', meta: 'SOL-235',
+    rev: '1.2', tier: 'field recording · another planet',
+    note: 'atmospheric pressure oscillations and a marsquake — InSight Lander, NASA',
     config: { carrier: 68.05, chamber: 'deep', lens: 1,
       ambience: [{ id: 'mars-wind', file: 'mars_wind.ogg', level: 0.6 },
-                 { id: 'marsquake', file: 'marsquake.ogg', level: 0.5 }] },
-  },
-  {
-    id: 'cf-observatoire', kind: 'compose', name: 'OBSERVATOIRE', meta: 'Juno · JWST',
-    tier: 'data sonification', group: 'FIELDS',
-    note: 'Ganymede’s magnetosphere and the Cosmic Cliffs, shifted into hearing, over stone arches',
-    config: { carrier: 136.10, suiteId: 'organ-1', chamber: 'grain', lens: 2,
-      ambience: [{ id: 'ganymede', file: 'ganymede.ogg', level: 0.55 },
-                 { id: 'jwst-carina', file: 'jwst_carina.ogg', level: 0.4 }] },
-  },
-  {
-    id: 'cf-abysse', kind: 'compose', name: 'ABYSSE', meta: 'Atlantic',
-    tier: 'field recording · ocean', group: 'FIELDS',
-    note: 'a blue whale at true speed, a pod passing — the deepest room the bank holds',
+                 { id: 'marsquake', file: 'marsquake.ogg', level: 0.5 }] } },
+  { id: 'cf-abysse', kind: 'compose', code: 'NF-02', name: 'ABYSS', meta: 'Atlantic',
+    rev: '1.1', tier: 'field recording · hydrophone',
+    note: 'blue whale migration at true speed, a pod passing — the deepest room the bank holds',
     config: { carrier: 96.22, suiteId: 'berc-1', chamber: 'deep', lens: 6,
       ambience: [{ id: 'blue-whale', file: 'blue_whale.ogg', level: 0.6 },
-                 { id: 'whales-dolphins', file: 'whales_dolphins.ogg', level: 0.35 }] },
-  },
-  {
-    id: 'cf-aube', kind: 'compose', name: 'AUBE BORÉALE', meta: 'Yellowstone',
-    tier: 'field recording', group: 'FIELDS',
-    note: 'the dawn chorus over thin water — first light as a living network',
+                 { id: 'whales-dolphins', file: 'whales_dolphins.ogg', level: 0.35 }] } },
+  { id: 'cf-aube', kind: 'compose', code: 'NF-03', name: 'AURORA', meta: 'Yellowstone',
+    rev: '1.0', tier: 'biome recording',
+    note: 'dawn chorus over thin water — first light, a living network',
     config: { carrier: 141.27, suiteId: 'prel-3', chamber: 'glass', lens: 4,
       ambience: [{ id: 'dawn-chorus', file: 'dawn_chorus.ogg', level: 0.55 },
-                 { id: 'water-trickle', file: 'water_trickle.ogg', level: 0.4 }] },
-  },
-  {
-    id: 'cf-orage', kind: 'compose', name: 'ORAGE', meta: 'Yellowstone',
-    tier: 'field recording', group: 'FIELDS',
+                 { id: 'water-trickle', file: 'water_trickle.ogg', level: 0.4 }] } },
+  { id: 'cf-orage', kind: 'compose', code: 'NF-04', name: 'STORM', meta: 'Yellowstone',
+    rev: '1.0', tier: 'biome recording',
     note: 'rain, thunder, one robin — the storm as a magnetic field',
     config: { carrier: 110, suiteId: 'noct-2', chamber: 'deep', lens: 5,
       ambience: [{ id: 'thunder-rain', file: 'thunder_rain.ogg', level: 0.6 },
-                 { id: 'brown-smooth', file: 'brown_noise_smoothed.ogg', level: 0.3 }] },
-  },
-  {
-    id: 'cf-glace', kind: 'compose', name: 'GLACE QUI CHANTE', meta: 'lake ice',
-    tier: 'field recording', group: 'FIELDS',
-    note: 'the frozen lake speaks in descending glissandi — the specimen listens',
-    config: { carrier: 172.06, suiteId: 'organ-9', chamber: 'glass', lens: 7,
-      ambience: [{ id: 'singing-ice', file: 'singing_ice.ogg', level: 0.6 }] },
-  },
-  {
-    id: 'cf-masque', kind: 'compose', name: 'MASQUE', meta: 'pink · 6/min',
-    tier: 'generated noise', group: 'FIELDS',
+                 { id: 'brown-smooth', file: 'brown_noise_smoothed.ogg', level: 0.3 }] } },
+];
+
+// ---- CATEGORY 02 · SIGNALS — engineered tones + masks ----
+// experience-backed tones (launch via ref), renamed to their parameter
+const SIGNAL_TONES = [
+  ['deep-delta', 'SIG-01', 'DELTA', '2 Hz', 'entrainment · headphones', '1.2'],
+  ['theta', 'SIG-02', 'THETA', '6 Hz', 'entrainment · headphones', '1.2'],
+  ['flow', 'SIG-03', '8 HZ', 'α–θ border', 'entrainment · headphones', '1.0'],
+  ['alpha', 'SIG-04', 'ALPHA', '10 Hz', 'entrainment · headphones', '1.1'],
+  ['concentration', 'SIG-05', 'BETA', '14 Hz', 'entrainment · headphones', '1.0'],
+  ['focus-beta', 'SIG-06', 'BETA', '20 Hz', 'entrainment · headphones', '1.0'],
+  ['schumann', 'SIG-07', '7.83 HZ', 'Schumann', 'tradition · labeled, not calibrated', '1.0'],
+  ['manifestation', 'SIG-08', '528 HZ', 'MI', 'tradition · no known mechanism', '1.0'],
+  ['aigu', 'SIG-09', 'AIGU', 'high register', 'sensation · not a mechanism', '1.0'],
+].map(([ref, code, name, meta, tier, rev]) => {
+  const e = EXPERIENCES.find(x => x.id === ref);
+  return { id: `xp-${ref}`, kind: 'experience', ref, code, name, meta, rev, tier,
+    note: e ? e.note : '', spec: specFromExperience(e) };
+});
+const SIGNAL_MASKS = [
+  { id: 'cf-pink', kind: 'compose', code: 'SIG-10', name: 'NOISE', meta: 'Pink Spectrum',
+    rev: '1.0', tier: 'generated · ISO', drone: true,
+    note: 'equal energy per octave — the gentlest broadband mask, the one most reached for to sleep',
+    config: { drone: false, chamber: 'synth', lens: 6,
+      ambience: [{ id: 'pink-soft', file: 'pink_noise_soft.ogg', level: 0.85 }] } },
+  { id: 'cf-brown', kind: 'compose', code: 'SIG-11', name: 'NOISE', meta: 'Brown Spectrum',
+    rev: '1.0', tier: 'generated · ISO',
+    note: 'energy weighted to the low end, furthest from speech — the deep mask',
+    config: { drone: false, chamber: 'synth', lens: 6,
+      ambience: [{ id: 'brown-smooth', file: 'brown_noise_smoothed.ogg', level: 0.85 }] } },
+  { id: 'cf-white', kind: 'compose', code: 'SIG-12', name: 'NOISE', meta: 'White Spectrum',
+    rev: '1.0', tier: 'generated · ISO',
+    note: 'every frequency at equal weight — the flat reference, a wall of air',
+    config: { drone: false, chamber: 'synth', lens: 3,
+      ambience: [{ id: 'white-flat', file: 'white_noise_flat.ogg', level: 0.72 }] } },
+  { id: 'cf-masque', kind: 'compose', code: 'SIG-13', name: 'MASK', meta: 'pink · 6/min',
+    rev: '1.1', tier: 'generated · adaptive',
     note: 'a pink field breathing six times a minute — the room disappears into it',
     config: { carrier: 136.10, chamber: 'synth', lens: 6,
       ambience: [{ id: 'pink-soft', file: 'pink_noise_soft.ogg', level: 0.7 },
-                 { id: 'breath-swell', file: 'brown_noise_6bpm_breath_clock_swell.ogg', level: 0.4 }] },
-  },
-  {
-    id: 'cf-signal40', kind: 'compose', name: 'SIGNAL 40', meta: 'γ 40 Hz · iso',
-    tier: 'measured · no headphones needed', group: 'FIELDS',
-    note: 'the 40 Hz line carried three ways at once — gated carrier, pulsed noise, standing pattern',
-    config: { carrier: 183.58, beat: 40, beatMode: 'isochronic',
-      suiteId: 'etud-5', chamber: 'grain', lens: 3,
-      ambience: [{ id: 'pulse-40', file: 'brown_noise_40hz_pulse.ogg', level: 0.35 }] },
-  },
-
-  // pure masks + the felt low end — the broadband grounds and the sub.
-  // Masks run drone-off (nothing but the field); the sub keeps a low tone.
-  {
-    id: 'cf-brown', kind: 'compose', name: 'BROWN', meta: 'broadband mask',
-    tier: 'generated · CC0', group: 'MASKS',
-    note: 'the deep mask — energy weighted to the low end, furthest from speech; nothing but the field',
-    config: { drone: false, chamber: 'synth', lens: 6,
-      ambience: [{ id: 'brown-smooth', file: 'brown_noise_smoothed.ogg', level: 0.85 }] },
-  },
-  {
-    id: 'cf-pink', kind: 'compose', name: 'PINK', meta: 'broadband mask',
-    tier: 'generated · CC0', group: 'MASKS',
-    note: 'equal energy per octave — the gentlest broadband mask, the one most reached for to sleep',
-    config: { drone: false, chamber: 'synth', lens: 6,
-      ambience: [{ id: 'pink-soft', file: 'pink_noise_soft.ogg', level: 0.85 }] },
-  },
-  {
-    id: 'cf-white', kind: 'compose', name: 'WHITE', meta: 'broadband mask',
-    tier: 'generated · CC0', group: 'MASKS',
-    note: 'the flat reference — every frequency at equal weight, a wall of air that covers the room',
-    config: { drone: false, chamber: 'synth', lens: 3,
-      ambience: [{ id: 'white-flat', file: 'white_noise_flat.ogg', level: 0.72 }] },
-  },
-  {
-    id: 'cf-sub', kind: 'compose', name: 'SUB · 34 Hz', meta: 'felt, not heard',
-    tier: 'vibroacoustic · needs a subwoofer or body transducer',
-    group: 'MASKS',
-    note: 'a low tone in the vibroacoustic band under a brown field. On earbuds it is nearly silent — it wants a sub or a body transducer to become real. Kept honest: it sounds; what it does past that is the body’s.',
+                 { id: 'breath-swell', file: 'brown_noise_6bpm_breath_clock_swell.ogg', level: 0.4 }] } },
+  { id: 'cf-sub', kind: 'compose', code: 'SIG-14', name: 'SUB', meta: '34 Hz · felt',
+    rev: '1.0', tier: 'vibroacoustic · needs a subwoofer or body transducer',
+    note: 'a low tone in the vibroacoustic band under a brown field. On earbuds nearly silent — it wants a sub or a body transducer to become real. Adjunctive; keep the level moderate.',
     config: { carrier: 34, chamber: 'deep', lens: 1,
-      ambience: [{ id: 'brown-smooth', file: 'brown_noise_smoothed.ogg', level: 0.4 }] },
-  },
+      ambience: [{ id: 'brown-smooth', file: 'brown_noise_smoothed.ogg', level: 0.4 }] } },
 ];
 
+// ---- CATEGORY 03 · RESEARCH — protocols with a literature ----
+const RESEARCH = [
+  { id: 'cf-signal40', kind: 'compose', code: 'RES-01', name: 'GENUS', meta: '40 Hz · sensory',
+    rev: '2.3', tier: 'neurostimulation research · NOT a wellness or relaxation claim',
+    note: '40 Hz carried three ways at once — gated carrier, pulsed field, standing pattern; no headphones needed. This line targets Alzheimer’s mechanisms in trials (the GENUS lineage), not ordinary relaxation. A binaural/isochronic analog of that sensory stimulation: promising, unproven, and filed here as research, not as a benefit.',
+    sources: [
+      'Martorell et al. (2019), Cell — combined 40 Hz auditory + visual stimulation (Tsai/Boyden, MIT).',
+      'Iaccarino et al. (2016), Nature — 40 Hz gamma entrainment reduces amyloid (mouse, visual).',
+      'Chan et al. (2022), PLOS ONE — 40 Hz sensory stimulation, human feasibility/safety.',
+      'ASSR literature — the 40 Hz auditory steady-state response is a robust, measurable EEG phenomenon.',
+    ],
+    config: { carrier: 183.58, beat: 40, beatMode: 'isochronic',
+      suiteId: 'etud-5', chamber: 'grain', lens: 3,
+      ambience: [{ id: 'pulse-40', file: 'brown_noise_40hz_pulse.ogg', level: 0.35 }] } },
+  (() => { const e = EXPERIENCES.find(x => x.id === 'gamma-40');
+    return { id: 'xp-gamma-40', kind: 'experience', ref: 'gamma-40', code: 'RES-02',
+      name: 'GAMMA', meta: '40 Hz · binaural', rev: '1.2',
+      tier: 'neurostimulation research · NOT a wellness or relaxation claim',
+      note: e ? e.note : '', spec: specFromExperience(e),
+      sources: [
+        'Martorell et al. (2019), Cell — 40 Hz light + sound (Tsai/Boyden, MIT); Alzheimer’s mechanisms.',
+        'Garcia-Argibay et al. (2019), Psychological Research — meta-analysis of binaural-beat effects.',
+        'Huang & Charyton (2008), Altern Ther Health Med — review of brainwave entrainment.',
+      ] }; })(),
+];
+
+// ---- CATEGORY 04 · EXPEDITIONS — data made audible ----
+const EXPEDITIONS = [
+  { id: 'cf-observatoire', kind: 'compose', code: 'EXP-01', name: 'JUPITER', meta: 'Juno · JWST',
+    rev: '1.1', tier: 'data sonification',
+    note: 'Ganymede’s magnetosphere and the Carina cliffs, shifted into hearing, over stone arches',
+    config: { carrier: 136.10, suiteId: 'organ-1', chamber: 'grain', lens: 2,
+      ambience: [{ id: 'ganymede', file: 'ganymede.ogg', level: 0.55 },
+                 { id: 'jwst-carina', file: 'jwst_carina.ogg', level: 0.4 }] } },
+  { id: 'cf-glace', kind: 'compose', code: 'EXP-02', name: 'ICE', meta: 'lake ice',
+    rev: '1.0', tier: 'field recording',
+    note: 'a frozen lake speaks in descending glissandi — the specimen listens',
+    config: { carrier: 172.06, suiteId: 'organ-9', chamber: 'glass', lens: 7,
+      ambience: [{ id: 'singing-ice', file: 'singing_ice.ogg', level: 0.6 }] } },
+];
+
+// tag a fixed category + derived spec onto each list, in order
+function tag(list, category) {
+  return list.map(s => ({
+    ...s, category,
+    spec: s.spec || (s.config ? specFromCompose(s.config) : {}),
+  }));
+}
+
+// ---- CATEGORY 05 · COMPOSITIONS — the scored programmes ----
+const COMPOSITIONS = PROTOCOLS.map((p, i) => ({
+  id: `se-${p.id}`, kind: 'seance', ref: p.id, minutes: 20,
+  category: 'COMPOSITIONS', code: `CMP-${String(i + 1).padStart(2, '0')}`,
+  name: p.name, meta: '20:00', rev: '1.0', tier: 'scored programme · reproducible',
+  note: p.note || '', spec: specFromProtocol(),
+}));
+
 export const BUILTIN_SESSIONS = [
-  ...COMPOSED_SESSIONS,
-  ...EXPERIENCES.map(e => ({
-    id: `xp-${e.id}`, kind: 'experience', ref: e.id,
-    name: e.name, meta: e.band, tier: 'binaural · headphones',
-    group: 'BEATS', note: e.note,
-  })),
-  ...PROTOCOLS.map(p => ({
-    id: `se-${p.id}`, kind: 'seance', ref: p.id, minutes: 20,
-    name: p.name, meta: '20 MIN', tier: 'scored programme',
-    group: 'PROGRAMMES', note: p.note || '',
-  })),
+  ...tag(NATURAL, 'NATURAL FIELDS'),
+  ...tag([...SIGNAL_TONES, ...SIGNAL_MASKS], 'SIGNALS'),
+  ...tag(RESEARCH, 'RESEARCH'),
+  ...tag(EXPEDITIONS, 'EXPEDITIONS'),
+  ...COMPOSITIONS,
 ];
 
 export function savedSessions() {
@@ -140,20 +204,10 @@ export function savedSessions() {
     return Array.isArray(v) ? v : [];
   } catch { return []; }
 }
+export function allSessions() { return [...BUILTIN_SESSIONS, ...savedSessions()]; }
+export function getSession(id) { return allSessions().find(s => s.id === id) || null; }
+export function isBuiltin(id) { return BUILTIN_SESSIONS.some(s => s.id === id); }
 
-export function allSessions() {
-  return [...BUILTIN_SESSIONS, ...savedSessions()];
-}
-
-export function getSession(id) {
-  return allSessions().find(s => s.id === id) || null;
-}
-
-export function isBuiltin(id) {
-  return BUILTIN_SESSIONS.some(s => s.id === id);
-}
-
-// upsert an operator session (newest first); returns it
 export function saveSession(session) {
   const list = savedSessions();
   const i = list.findIndex(s => s.id === session.id);
@@ -161,7 +215,6 @@ export function saveSession(session) {
   localStorage.setItem(LIB_KEY, JSON.stringify(list));
   return session;
 }
-
 export function deleteSession(id) {
   localStorage.setItem(LIB_KEY,
     JSON.stringify(savedSessions().filter(s => s.id !== id)));

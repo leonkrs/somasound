@@ -826,7 +826,7 @@ input[type="range"]::-moz-range-thumb {
 @keyframes lib-arrive { from { opacity: 0; } to { opacity: 1; } }
 .lib-intro {
   text-align: center;
-  margin-bottom: 64px;
+  margin-bottom: 60px;
 }
 .lib-title {
   font-size: 13px;
@@ -841,79 +841,108 @@ input[type="range"]::-moz-range-thumb {
   letter-spacing: 0.18em;
   color: var(--ash);
 }
+.lib-positioning {
+  max-width: 560px;
+  margin: 12px auto 0;
+  font-size: 9px;
+  line-height: 1.9;
+  letter-spacing: 0.08em;
+  color: var(--ash);
+}
 .lib-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 16px;
   align-items: start;
 }
-.lib-group {
+
+/* category headers — the epistemology, engraved */
+.proto-cat {
   grid-column: 1 / -1;
   display: flex;
   align-items: baseline;
   gap: 16px;
-  margin: 44px 0 6px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--rule-soft);
+  flex-wrap: wrap;
+  margin: 48px 0 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
 }
-.lib-group:first-child { margin-top: 0; }
-.lib-group-name {
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.35em;
-  color: var(--ivory-dim);
-}
-.lib-group-sub {
-  font-size: 9px;
-  letter-spacing: 0.08em;
+.proto-cat:first-child { margin-top: 0; }
+.proto-cat-n {
+  font-size: 8px;
+  letter-spacing: 0.28em;
   color: var(--ash);
 }
-.lib-card {
+.proto-cat-name {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.4em;
+  color: var(--ivory);
+}
+.proto-cat-sub { font-size: 9px; letter-spacing: 0.06em; color: var(--ash); }
+
+/* the protocol card — a small spec sheet */
+.proto-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 22px 20px 18px;
+  gap: 10px;
+  padding: 18px 20px 16px;
   background: var(--void-warm);
   border: 1px solid var(--rule-soft);
   border-left: 1px solid var(--rule);
   cursor: pointer;
   transition: border-color 0.35s ease, background 0.35s ease;
 }
-.lib-card:hover, .lib-card:focus {
+.proto-card:hover, .proto-card:focus {
   outline: none;
   background: var(--plate);
   border-color: var(--rule);
   border-left-color: var(--amber);
 }
-.lib-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.lib-name {
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: 0.22em;
-  color: var(--ivory);
+.proto-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
 }
-.lib-meta { font-size: 9px; letter-spacing: 0.06em; color: var(--ash); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lib-note {
-  font-size: 10px;
+.proto-code { font-size: 9px; letter-spacing: 0.24em; color: var(--amber); font-variant-numeric: tabular-nums; }
+.proto-rev { font-size: 8px; letter-spacing: 0.1em; color: var(--ash); font-variant-numeric: tabular-nums; }
+.proto-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.proto-name { font-size: 15px; font-weight: 500; letter-spacing: 0.24em; color: var(--ivory); }
+.proto-meta { font-size: 9px; letter-spacing: 0.06em; color: var(--ash); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.proto-note {
+  font-size: 9px;
   line-height: 1.8;
   letter-spacing: 0.04em;
   color: var(--ivory-dim);
-  min-height: 36px;
 }
-.lib-card-foot {
+.proto-spec {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 2px;
+  background: var(--rule-soft);
+  border: 1px solid var(--rule-soft);
+}
+.ps-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 8px;
+  background: var(--void);
+}
+.ps-k { font-size: 8px; letter-spacing: 0.16em; color: var(--ash); }
+.ps-v { font-size: 9px; letter-spacing: 0.02em; color: var(--ivory-dim); font-variant-numeric: tabular-nums; text-align: right; }
+.proto-foot {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-top: 10px;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
   border-top: 1px solid var(--rule-soft);
 }
-.lib-tier {
-  font-size: 8px;
-  letter-spacing: 0.12em;
-  color: var(--ash);
-}
-.lib-hint { grid-column: 1 / -1; text-align: center; margin-top: 24px; }
-.lib-del {
+.proto-tier { font-size: 8px; letter-spacing: 0.08em; color: var(--ash); flex: 1; min-width: 60%; }
+.proto-src-btn, .lib-del {
   font-family: var(--mono);
   font-size: 8px;
   letter-spacing: 0.16em;
@@ -923,7 +952,17 @@ input[type="range"]::-moz-range-thumb {
   padding: 2px 0;
   cursor: pointer;
 }
+.proto-src-btn:hover { color: var(--amber); }
 .lib-del:hover { color: var(--iron); }
+.proto-src {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0 2px;
+  border-top: 1px solid var(--rule-soft);
+}
+.proto-src-line { font-size: 8px; line-height: 1.6; letter-spacing: 0.03em; color: var(--ivory-dim); }
+.lib-hint { grid-column: 1 / -1; text-align: center; margin-top: 24px; }
 
 /* the threshold: choosing a plate closes the room around its name */
 #threshold, #arrival {
@@ -942,6 +981,11 @@ input[type="range"]::-moz-range-thumb {
 #threshold.on { opacity: 1; }
 #arrival { opacity: 1; transition: opacity 2.6s ease 0.9s; }
 #arrival.off { opacity: 0; }
+.th-code {
+  font-size: 9px;
+  letter-spacing: 0.4em;
+  color: var(--amber);
+}
 .th-name {
   font-size: 18px;
   font-weight: 300;
