@@ -582,6 +582,20 @@ export class AudioEngine {
     this.nodes.shimmerGain.gain.setTargetAtTime(this.shimmer * 0.085, this.ctx.currentTime, 0.5);
   }
 
+  // cold first: the shimmer (the AIGU top) never arrives at the threshold.
+  // The field holds its dark low ground for `delay` seconds, and only then
+  // does the airy register ease up over `ramp`. Used by the one-tap
+  // experiences; the operator's own slider (setShimmer) stays immediate.
+  bloomShimmer(target, delay = 5, ramp = 8) {
+    this.shimmer = Math.min(1, Math.max(0, target));
+    if (!this.nodes) return;
+    const t = this.ctx.currentTime;
+    const g = this.nodes.shimmerGain.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(0, t);                                    // cold ground
+    g.setTargetAtTime(this.shimmer * 0.085, t + delay, ramp / 3);
+  }
+
   // global pitch — transposes the whole bank by semitones
   setMasterTune(st) {
     const s = Math.max(-24, Math.min(24, Math.round(st)));
@@ -620,10 +634,9 @@ export class AudioEngine {
 
   // ---- the studio door ----
 
-  // a recording loops as a BED through the whole chain
-  async loadBed(arrayBuffer, name = 'bed') {
+  // an AudioBuffer loops as a BED through the whole chain
+  bedFromBuffer(buf, name = 'capture') {
     if (!this.nodes) this._build();
-    const buf = await this.ctx.decodeAudioData(arrayBuffer.slice(0));
     if (this._bedSrc) { try { this._bedSrc.stop(); } catch { /* already gone */ } }
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
@@ -635,6 +648,13 @@ export class AudioEngine {
     this.bedName = name;
     this.nodes.bedGain.gain.setTargetAtTime(this.bedLevel * 0.8, this.ctx.currentTime, 0.4);
     return buf;
+  }
+
+  // a recording (file) loops as a BED
+  async loadBed(arrayBuffer, name = 'bed') {
+    if (!this.nodes) this._build();
+    const buf = await this.ctx.decodeAudioData(arrayBuffer.slice(0));
+    return this.bedFromBuffer(buf, name);
   }
 
   stopBed() {
@@ -669,6 +689,11 @@ export class AudioEngine {
     this._inputStream = stream;
     this._inputSrc = this.ctx.createMediaStreamSource(stream);
     this._inputSrc.connect(this.nodes.inputGain);
+    // a private analyser on the RAW input — the meter reads what arrives,
+    // independent of the INPUT fader
+    this._inputAnalyser = this.ctx.createAnalyser();
+    this._inputAnalyser.fftSize = 1024;
+    this._inputSrc.connect(this._inputAnalyser);
     this.inputOpen = true;
     this.nodes.inputGain.gain.setTargetAtTime(this.inputLevel, this.ctx.currentTime, 0.3);
   }
@@ -681,6 +706,56 @@ export class AudioEngine {
     if (this._inputStream) this._inputStream.getTracks().forEach(t => t.stop());
     this._inputSrc = null;
     this._inputStream = null;
+    this._inputAnalyser = null;
+  }
+
+  // the input meter — RMS of the raw incoming signal, 0..~1. Silent when
+  // the line is closed (the meter never lies about signal that isn't there)
+  inputMeter() {
+    const a = this._inputAnalyser;
+    if (!a) return 0;
+    const buf = this._inMeterBuf || (this._inMeterBuf = new Float32Array(a.fftSize));
+    a.getFloatTimeDomainData(buf);
+    let s = 0;
+    for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+    return Math.sqrt(s / buf.length);
+  }
+
+  // CAPTURE — record a few seconds of the raw input into a buffer the
+  // studio door can turn into a wave, a room, or a bed. No file, no round
+  // trip; lossless PCM, so AS WAVE reads a clean timbre. Opens the line
+  // if it isn't already.
+  async captureInput(seconds = 3) {
+    if (!this.inputOpen) await this.openInput();
+    const ctx = this.ctx, sr = ctx.sampleRate, chans = 2;
+    const need = Math.ceil(seconds * sr);
+    const proc = ctx.createScriptProcessor(4096, chans, chans);
+    const mute = ctx.createGain(); mute.gain.value = 0; // a sink, silent
+    const grabbed = [[], []];
+    let n = 0;
+    const buf = await new Promise(resolve => {
+      proc.onaudioprocess = e => {
+        for (let c = 0; c < chans; c++)
+          grabbed[c].push(e.inputBuffer.getChannelData(c).slice());
+        n += e.inputBuffer.length;
+        if (n >= need) {
+          proc.onaudioprocess = null;
+          const out = ctx.createBuffer(chans, n, sr);
+          for (let c = 0; c < chans; c++) {
+            const d = out.getChannelData(c);
+            let off = 0;
+            for (const blk of grabbed[c]) { d.set(blk, off); off += blk.length; }
+          }
+          resolve(out);
+        }
+      };
+      this._inputSrc.connect(proc);
+      proc.connect(mute); mute.connect(ctx.destination);
+    });
+    try { this._inputSrc.disconnect(proc); } catch { /* fine */ }
+    try { proc.disconnect(); mute.disconnect(); } catch { /* fine */ }
+    this._lastCapture = buf;
+    return buf;
   }
 
   setInputLevel(v) {
@@ -689,23 +764,35 @@ export class AudioEngine {
       this.nodes.inputGain.gain.setTargetAtTime(this.inputLevel, this.ctx.currentTime, 0.1);
   }
 
-  // a recording's harmonic fingerprint becomes the SCP wave — the
-  // synth's timbre, live at any pitch; the sample itself never plays
-  async waveFromRecording(arrayBuffer) {
+  // a buffer's harmonic fingerprint becomes the SCP wave — the synth's
+  // timbre, live at any pitch; the sample itself never plays
+  waveFromBuffer(buf) {
     if (!this.nodes) this._build();
-    const buf = await this.ctx.decodeAudioData(arrayBuffer.slice(0));
     const res = extractPartials(buf, 16);
     if (!res) return null;
     this.setSculpt(res.partials);
     return res; // { partials, freq } — the caller may tune to freq
   }
 
-  // a recording becomes the room itself
+  // a recording (file) → the SCP wave
+  async waveFromRecording(arrayBuffer) {
+    if (!this.nodes) this._build();
+    const buf = await this.ctx.decodeAudioData(arrayBuffer.slice(0));
+    return this.waveFromBuffer(buf);
+  }
+
+  // a buffer becomes the room itself
+  chamberFromBuffer(buf) {
+    if (!this.nodes) this._build();
+    this.nodes.convolver.buffer = shapeImpulse(this.ctx, buf);
+    this.chamberIR = 'custom';
+  }
+
+  // a recording (file) → the chamber impulse
   async chamberFromRecording(arrayBuffer) {
     if (!this.nodes) this._build();
     const buf = await this.ctx.decodeAudioData(arrayBuffer.slice(0));
-    this.nodes.convolver.buffer = shapeImpulse(this.ctx, buf);
-    this.chamberIR = 'custom';
+    this.chamberFromBuffer(buf);
   }
 
   // ---- MIDI: the field played by hand ----

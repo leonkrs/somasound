@@ -230,22 +230,27 @@ function startExperience(exp) {
   if (seance.active) seance.end();
   audio.setVoice(0, { on: true, freq: exp.carrier });
   audio.setBeat(exp.beat);
-  audio.setShimmer(exp.shimmer || 0);
+  audio.setShimmer(0);                 // cold ground — no airy top at the threshold
   suite.setPitch(exp.pitch || 0);
   suite.setClock('breath');
   suite.select(exp.suiteId);
   audio.setChamberIR(exp.chamber);
-  ceremonialStart();
+  ceremonialStart(exp.carrier);
+  audio.bloomShimmer(exp.shimmer || 0); // the shimmer eases in only after the field is cold
   setLens(Number.isInteger(exp.lens) ? exp.lens : 0);
   rebuildControls();
   updateCarrierReadout();
 }
 
-// the solemn onset: a rising open chord of bells, a slow swell of the
-// field. Marks the threshold — a session begins, it does not just switch on.
-function ceremonialStart() {
+// the solemn onset: an open chord tuned to the field — root, fifth, octave
+// struck almost together, a threshold swell rather than an arpeggio jingle.
+// Marks the threshold — a session begins, it does not just switch on.
+function ceremonialStart(carrier = 136.10) {
   audio.engage(2.6);
-  [261.63, 329.63, 392.00, 523.25].forEach((f, i) => audio.bell(f, i * 0.62, 0.1));
+  // no third (never "major"), no separation (never an arpeggio): an open
+  // voicing on the carrier, the strikes tight enough to read as one chord
+  [[carrier, 0, 0.10], [carrier * 1.5, 0.06, 0.07], [carrier * 2, 0.12, 0.05]]
+    .forEach(([f, d, l]) => audio.bell(f, d, l));
   engageBtn.dataset.state = 'engaged';
   engageLabel.textContent = 'STANDBY';
   markSessionStart();

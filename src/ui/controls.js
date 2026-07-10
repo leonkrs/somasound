@@ -32,6 +32,9 @@ const BEAT_BANDS = [
 ];
 
 export function buildControls(root, audio, breathClock, suiteEngine, arranger, seanceCtl, startExperience, onCarrierChange) {
+  // the panel rebuilds on every experience start — retire any meter loop
+  // from the previous build so intervals never stack up on detached nodes
+  if (audio._meterTimer) { clearInterval(audio._meterTimer); audio._meterTimer = null; }
   root.innerHTML = '';
 
   // ---------- EXPERIENCES ----------
@@ -39,14 +42,28 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   // configures itself and plays. ENTRAINMENT-tier — headphones required.
   const expSec = section(root, 'EXPERIENCES');
   const expGrid = el('div', 'beat-grid experience-grid');
+  // a preview bench under the grid: hover or focus a card and it reports
+  // what that experience is for, before the one tap commits
+  const expPrev = el('div', 'xp-preview');
+  expPrev.innerHTML =
+    '<span class="xp-prev-head">—</span><span class="xp-prev-note">hover an experience to read what it does</span>';
+  const prevHead = expPrev.querySelector('.xp-prev-head');
+  const prevNote = expPrev.querySelector('.xp-prev-note');
+  const showPrev = exp => {
+    prevHead.textContent = `${exp.name} · ${exp.band} · ${exp.carrier} Hz`;
+    prevNote.textContent = exp.note;
+  };
   EXPERIENCES.forEach(exp => {
     const b = el('button', 'experience-btn');
     b.innerHTML = `<span class="xp-name">${exp.name}</span><span class="xp-band">${exp.band}</span>`;
     b.title = exp.note;
-    b.addEventListener('click', () => startExperience(exp));
+    b.addEventListener('mouseenter', () => showPrev(exp));
+    b.addEventListener('focus', () => showPrev(exp));
+    b.addEventListener('click', () => { showPrev(exp); startExperience(exp); });
     expGrid.appendChild(b);
   });
   expSec.appendChild(expGrid);
+  expSec.appendChild(expPrev);
   const expNote = el('div', 'annotation');
   expNote.textContent = 'headphones required · the beat lives between the ears';
   expSec.appendChild(expNote);
@@ -425,11 +442,40 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   const srcStatus = el('div', 'annotation');
   const setStatus = t => { srcStatus.textContent = t; };
 
+  // the captured buffer (from CAPTURE). When present, AS WAVE / AS ROOM /
+  // AS BED act on it directly; when absent, they open a file. So the synth
+  // never has to leave the instrument to become part of it.
+  let srcBuf = null;
+
+  // ---- the input meter: what actually arrives, live ----
+  const meterWrap = el('div', 'in-meter');
+  const meterFill = el('div', 'in-meter-fill');
+  const meterDb = el('span', 'in-meter-db');
+  meterDb.textContent = '—';
+  meterWrap.appendChild(meterFill);
+  meterWrap.appendChild(meterDb);
+  const paintMeter = () => {
+    const rms = audio.inputMeter();
+    meterFill.style.width = `${Math.min(100, rms * 300).toFixed(0)}%`;
+    meterFill.style.background = rms > 0.5 ? 'var(--iron)' : 'var(--amber)';
+    meterDb.textContent = rms > 1e-4 ? `${Math.round(20 * Math.log10(rms))} dB` : '—';
+  };
+  const stopMeter = () => {
+    if (audio._meterTimer) { clearInterval(audio._meterTimer); audio._meterTimer = null; }
+    meterFill.style.width = '0'; meterDb.textContent = '—';
+  };
+  const startMeter = () => {
+    if (audio._meterTimer) clearInterval(audio._meterTimer);
+    audio._meterTimer = setInterval(paintMeter, 60);
+  };
+
   const lineRow = el('div', 'plate-actions');
   const lineBtn = el('button', 'plate-btn');
+  const capBtn = el('button', 'plate-btn confirm');
   const syncLine = () => {
     lineBtn.textContent = audio.inputOpen ? 'CLOSE LINE IN' : 'OPEN LINE IN';
     lineBtn.classList.toggle('confirm', audio.inputOpen);
+    if (audio.inputOpen) startMeter(); else stopMeter();
   };
   lineBtn.title = 'the live input, processed through the whole chain — headphones, or feedback';
   lineBtn.addEventListener('click', async () => {
@@ -439,45 +485,81 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
     } catch { setStatus('INPUT REFUSED — no device or permission'); }
     syncLine();
   });
-  const bedBtn = el('button', 'plate-btn');
-  bedBtn.textContent = 'LOAD BED';
-  bedBtn.title = 'a recording loops through the chain as a layer';
-  bedBtn.addEventListener('click', () => pickFile('audio/*', async (ab, name) => {
-    try { await audio.loadBed(ab, name); setStatus(`BED · ${name}`); }
-    catch { setStatus('unreadable recording'); }
-  }));
-  lineRow.append(lineBtn, bedBtn);
+
+  // CAPTURE — the visible recording button. Record a few seconds of the
+  // live input, then send it to WAVE / ROOM / BED with one tap.
+  capBtn.textContent = '● CAPTURE 3s';
+  capBtn.title = 'record 3s of the live input, then turn it into a wave, a room, or a bed — no file needed';
+  capBtn.addEventListener('click', async () => {
+    if (capBtn.disabled) return;
+    capBtn.disabled = true;
+    try {
+      setStatus('CAPTURING 3s — hold the sound…');
+      startMeter();
+      let left = 3; capBtn.textContent = `● ${left}…`;
+      const tick = setInterval(() => { if (--left > 0) capBtn.textContent = `● ${left}…`; }, 1000);
+      srcBuf = await audio.captureInput(3);
+      clearInterval(tick);
+      setStatus('CAPTURED · ready → AS WAVE · AS ROOM · AS BED');
+    } catch { setStatus('CAPTURE REFUSED — no device or permission'); }
+    capBtn.textContent = '● CAPTURE 3s';
+    capBtn.disabled = false;
+    syncLine();
+  });
+  lineRow.append(lineBtn, capBtn);
   src.appendChild(lineRow);
+  src.appendChild(meterWrap);
   sliderRow(src, 'INPUT', 0, 150, Math.round(audio.inputLevel * 100),
             v => audio.setInputLevel(v / 100), v => (v / 100).toFixed(2));
   sliderRow(src, 'BED', 0, 100, Math.round(audio.bedLevel * 100),
             v => audio.setBedLevel(v / 100), v => (v / 100).toFixed(2));
 
+  // WAVE / ROOM / BED — act on the capture if there is one, else a file.
+  const useSource = (onBuffer, onFile) => {
+    if (srcBuf) onBuffer(srcBuf);
+    else pickFile('audio/*', onFile);
+  };
   const extractRow = el('div', 'plate-actions');
   const waveBtn2 = el('button', 'plate-btn');
   waveBtn2.textContent = 'AS WAVE';
-  waveBtn2.title = 'extract the recording’s harmonic fingerprint into the SCP wave — the timbre, live at any pitch';
-  waveBtn2.addEventListener('click', () => pickFile('audio/*', async (ab, name) => {
-    try {
-      const res = await audio.waveFromRecording(ab);
-      setStatus(res ? `SCP ← ${name} · fundamental ${res.freq} Hz` : 'no stable pitch found — hold one note when recording');
-    } catch { setStatus('unreadable recording'); }
-  }));
+  waveBtn2.title = 'extract the harmonic fingerprint into the SCP wave — the timbre, live at any pitch. Capture ONE held, dry note.';
+  waveBtn2.addEventListener('click', () => useSource(
+    buf => {
+      const res = audio.waveFromBuffer(buf);
+      setStatus(res ? `SCP ← capture · fundamental ${res.freq} Hz` : 'no stable pitch — capture ONE held note, dry (no reverb)');
+    },
+    async (ab, name) => {
+      try {
+        const res = await audio.waveFromRecording(ab);
+        setStatus(res ? `SCP ← ${name} · fundamental ${res.freq} Hz` : 'no stable pitch found — hold one note when recording');
+      } catch { setStatus('unreadable recording'); }
+    }));
   const roomBtn = el('button', 'plate-btn');
   roomBtn.textContent = 'AS ROOM';
-  roomBtn.title = 'the recording becomes the chamber’s impulse — the instrument rings inside it';
-  roomBtn.addEventListener('click', () => pickFile('audio/*', async (ab, name) => {
-    try { await audio.chamberFromRecording(ab); setStatus(`ROOM ← ${name}`); }
-    catch { setStatus('unreadable recording'); }
-  }));
-  extractRow.append(waveBtn2, roomBtn);
+  roomBtn.title = 'the sound becomes the chamber’s impulse — the instrument rings inside it';
+  roomBtn.addEventListener('click', () => useSource(
+    buf => { audio.chamberFromBuffer(buf); setStatus('ROOM ← capture'); },
+    async (ab, name) => {
+      try { await audio.chamberFromRecording(ab); setStatus(`ROOM ← ${name}`); }
+      catch { setStatus('unreadable recording'); }
+    }));
+  const bedBtn = el('button', 'plate-btn');
+  bedBtn.textContent = 'AS BED';
+  bedBtn.title = 'the sound loops through the chain as a layer';
+  bedBtn.addEventListener('click', () => useSource(
+    buf => { audio.bedFromBuffer(buf, 'capture'); setStatus('BED ← capture'); },
+    async (ab, name) => {
+      try { await audio.loadBed(ab, name); setStatus(`BED · ${name}`); }
+      catch { setStatus('unreadable recording'); }
+    }));
+  extractRow.append(waveBtn2, roomBtn, bedBtn);
   src.appendChild(extractRow);
   src.appendChild(srcStatus);
   const srcNote = el('div', 'annotation');
-  srcNote.textContent = 'beds & line-in are live material — they ride the TAPE, not the plate';
+  srcNote.textContent = 'CAPTURE the live synth, then AS WAVE / ROOM / BED — or those buttons open a file. Beds & line-in ride the TAPE, not the plate.';
   src.appendChild(srcNote);
   syncLine();
-  setStatus(audio.bedActive ? `BED · ${audio.bedName}` : '—');
+  if (!audio.inputOpen) setStatus(audio.bedActive ? `BED · ${audio.bedName}` : '—');
   const filterNote = el('div', 'annotation');
   filterNote.textContent = 'the aperture follows breath — inhale opens it';
   timbre.appendChild(filterNote);
