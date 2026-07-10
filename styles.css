@@ -849,6 +849,17 @@ input[type="range"]::-moz-range-thumb {
   letter-spacing: 0.08em;
   color: var(--ash);
 }
+.lib-ledger-link {
+  display: inline-block;
+  margin-top: 16px;
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  color: var(--ivory-dim);
+  text-decoration: none;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 3px;
+}
+.lib-ledger-link:hover { color: var(--amber); border-color: var(--amber); }
 .lib-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
