@@ -31,6 +31,7 @@ import specimen from './lenses/specimen.js';
 import consolelens from './lenses/console.js';
 import cyclelens from './lenses/cyclelens.js';
 import { CycleEngine } from './engine/cycle.js';
+import { StateEngine } from './engine/state.js';
 
 const LENSES = [field, topology, orbital, cymatics, neural, magnetic, breathlens, specimen, consolelens, cyclelens];
 
@@ -41,6 +42,7 @@ const suite = new SuiteEngine(audio);
 const arranger = new Arranger(audio, suite);
 const seance = new SeanceEngine({ audio, suite, arranger, breath });
 const cycle = new CycleEngine(audio, suite);
+const stateEngine = new StateEngine(); // the closed loop — off until ADAPTIVE
 const pokes = []; // { x, y, age } in aperture pixels
 
 // the séance desk: protocol, duration, and the reading that seeds it
@@ -432,6 +434,97 @@ sessionNameInput.addEventListener('keydown', e => {
   e.stopPropagation();
 });
 
+// ---------- THE STATE ENGINE — the closed loop ----------
+// SENSORS → FEATURES → STATE → RESPONSE. The interface never says "webcam":
+// it says ADAPTIVE. Consent-based (the camera opens only on the gesture),
+// on-device, non-diagnostic — nothing is stored, nothing leaves the machine.
+// PASSIVE = deterministic (today). ADAPTIVE = the room steers to your state.
+// RESEARCH = it observes and shows its indices, but does not steer.
+const adaptiveBtn = document.getElementById('adaptive');
+const stateStrip = document.getElementById('state-strip');
+const roDepth = document.getElementById('ro-depth');
+const roDrift = document.getElementById('ro-drift');
+const roStateConf = document.getElementById('ro-state');
+let sensor = null;         // the live camera stream handle, when sensing
+let sensorStarting = false; // guards the getUserMedia await against a fast toggle
+
+async function startSensor() {
+  if (sensor || sensorStarting) return;
+  sensorStarting = true;
+  try {
+    const handle = await new Reading().stream({
+      onFeatures: f => stateEngine.pushSensor(f),
+      onStatus: t => { if (roStateConf) roStateConf.title = t; },
+      isCancelled: () => !stateEngine.on,
+    });
+    // if the loop was turned off during the camera prompt, stop immediately
+    if (stateEngine.on) sensor = handle; else handle.stop();
+  } catch {
+    // consent refused or no camera — fall back to audio-only sensing
+    stateEngine.sensorLost();
+    if (roStateConf) roStateConf.title = 'camera refused — sensing from the field only';
+  } finally {
+    sensorStarting = false;
+  }
+}
+function stopSensor() {
+  if (sensor) { sensor.stop(); sensor = null; }
+  stateEngine.sensorLost();
+}
+
+function syncAdaptive() {
+  const m = stateEngine.mode;
+  adaptiveBtn.textContent = `ADAPTIVE · ${m === 'passive' ? 'OFF' : m.toUpperCase()}`;
+  adaptiveBtn.classList.toggle('confirm', m === 'adaptive');
+  adaptiveBtn.classList.toggle('watching', m === 'research');
+  document.body.classList.toggle('state-on', stateEngine.on);
+  if (stateStrip) stateStrip.hidden = !stateEngine.on;
+  // only ADAPTIVE steers — passive AND research leave the field untouched,
+  // so releasing 'adaptive' must always restore the room to identity
+  if (stateEngine.mode !== 'adaptive') { audio.setAdaptiveGain(1); seance.setBias(null); }
+}
+
+adaptiveBtn.addEventListener('click', () => {
+  const m = stateEngine.cycleMode();
+  if (stateEngine.on) startSensor(); else stopSensor();
+  syncAdaptive();
+});
+
+let _breathNudge = 0; // throttle for the non-séance breath sync
+function driveStateEngine(dt) {
+  if (!stateEngine.on) return; // passive costs nothing
+  stateEngine.pushAudio({
+    amp: audio.amp,
+    coherence: audio.coherence().coherence,
+    engaged: audio.engaged,
+  });
+  const bias = stateEngine.update(dt);
+  if (stateEngine.adapting) {
+    audio.setAdaptiveGain(bias.gain);
+    if (seance.active) {
+      seance.setBias({ exhaleMul: bias.exhaleMul, cutoffMul: bias.cutoffMul });
+    } else if (bias.targetCycle) {
+      // no scored breath to bias — nudge the clock toward the measured breath
+      _breathNudge += dt;
+      if (_breathNudge >= 3) {
+        _breathNudge = 0;
+        const tgt = bias.targetCycle;
+        const li = breath.inhale + (tgt * 0.4 - breath.inhale) * 0.25;
+        const le = breath.exhale + (tgt * 0.6 - breath.exhale) * 0.25;
+        breath.setRatio(li, breath.hold, le);
+      }
+    }
+  }
+}
+
+function refreshStateReadout() {
+  if (!stateEngine.on || !stateStrip) return;
+  const r = stateEngine.readout();
+  roDepth.textContent = String(r.depth);
+  roDrift.textContent = String(r.drift);
+  roStateConf.textContent = `${r.confidence}%`;
+}
+
 // ---------- direct excitation & the console's hand ----------
 // lenses that shape (the console) consume the pointer; the rest of the
 // instrument treats a touch as a measurement poke
@@ -773,6 +866,7 @@ function loop(now) {
   arranger.update(dt);
   seance.update(dt);
   cycle.update(dt);
+  driveStateEngine(dt); // the closed loop: observe → estimate → adapt
 
   for (let i = pokes.length - 1; i >= 0; i--) {
     pokes[i].age += dt;
@@ -814,6 +908,7 @@ function loop(now) {
     const { ratio, coherence } = audio.coherence();
     roRatio.textContent = ratio ?? '—';
     roCoh.textContent = coherence === null ? '—' : coherence.toFixed(2);
+    refreshStateReadout();
     tickSessionClock();
     ui.tick();
   }

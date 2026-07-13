@@ -86,6 +86,75 @@ export class Reading {
     };
   }
 
+  // STREAM — the same organ, kept open. For the closed loop: hold the
+  // camera on and emit a rolling feature vector (~1/s) from a trailing
+  // window, until stopped. Same honest fields as take(); nothing stored,
+  // nothing leaves the machine. Returns a stop handle.
+  async stream({ window = 14, everyMs = 1000, onFeatures, onStatus, isCancelled = () => false } = {}) {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 320 }, facingMode: 'user' }, audio: false,
+    });
+    const video = document.createElement('video');
+    video.srcObject = stream;
+    video.muted = true;
+    await video.play();
+
+    const work = document.createElement('canvas');
+    work.width = SAMPLE_W; work.height = SAMPLE_H;
+    const wctx = work.getContext('2d', { willReadFrequently: true });
+
+    let stopped = false;
+    const motion = [];      // rolling { t, diff }
+    let prev = null;
+    const t0 = performance.now();
+    let lastEmit = 0;
+
+    const tick = async () => {
+      while (!stopped && !isCancelled()) {
+        const elapsed = (performance.now() - t0) / 1000;
+        wctx.drawImage(video, 0, 0, SAMPLE_W, SAMPLE_H);
+        const px = wctx.getImageData(0, 0, SAMPLE_W, SAMPLE_H).data;
+        const luma = new Float32Array(SAMPLE_W * SAMPLE_H);
+        let lum = 0, warm = 0;
+        for (let i = 0; i < luma.length; i++) {
+          const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+          luma[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+          lum += luma[i]; warm += r - b;
+        }
+        lum /= luma.length; warm /= luma.length;
+
+        if (prev) {
+          let diff = 0;
+          for (let i = 0; i < luma.length; i++) diff += Math.abs(luma[i] - prev[i]);
+          motion.push({ t: elapsed, diff: diff / luma.length });
+        }
+        prev = luma;
+        // trailing window only — the loop lives in the present
+        while (motion.length && motion[0].t < elapsed - window) motion.shift();
+
+        if (performance.now() - lastEmit >= everyMs && motion.length > 30) {
+          lastEmit = performance.now();
+          const rebased = motion.map(m => ({ t: m.t - motion[0].t, diff: m.diff }));
+          const resp = estimateRespiration(rebased);
+          const feat = {
+            motility: Math.min(1, (motion.reduce((a, m) => a + m.diff, 0) / motion.length) / 10),
+            lux: lum / 255,
+            warmth: Math.max(-1, Math.min(1, warm / 48)),
+            respiration: resp.perMin,
+            respConfidence: resp.confidence,
+          };
+          if (onFeatures) onFeatures(feat);
+          if (onStatus) onStatus(`STATE ENGINE · listening · MOT ${feat.motility.toFixed(2)}`
+            + (resp.perMin ? ` · ${resp.perMin}/min` : ' · resp unresolved'));
+        }
+        await new Promise(r => setTimeout(r, SAMPLE_MS));
+      }
+      stream.getTracks().forEach(tr => tr.stop());
+    };
+    tick();
+    return { stop() { stopped = true; } };
+  }
+
   // the observation drawn as an instrument would draw it: a dim
   // contour of the scene in dust-blue, the motion trace beneath
   _draw(canvas, work, motion, elapsed, seconds) {

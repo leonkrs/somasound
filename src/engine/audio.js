@@ -45,6 +45,7 @@ export class AudioEngine {
     this.chamberIR = 'synth'; // which room: synth or a Sound-IP voice
     this.sculpt = [...DEFAULT_SCULPT]; // the operator-drawn spectrum
     this.shimmer = 0;      // the AIGU register: high airy tones, 0..1
+    this.adaptiveGain = 1; // the STATE ENGINE's live trim on the whole room
     this.masterTune = 0;   // global pitch, semitones (shifts the bank)
     this.perf = { cutoffMul: 1 }; // performance modulation (the CYCLE's hand)
     this._lastPerfDrive = null;
@@ -167,8 +168,13 @@ export class AudioEngine {
     echoFb.connect(echoDelay);
     echoFilter.connect(echoGain);
     echoGain.connect(master);
+    // the adaptive trim: the STATE ENGINE softens the room here, AFTER the
+    // analyser — so the measurement reads the true field, never the trim
+    const adaptiveGain = ctx.createGain();
+    adaptiveGain.gain.value = 1;
     master.connect(analyser);
-    analyser.connect(limiter);
+    analyser.connect(adaptiveGain);
+    adaptiveGain.connect(limiter);
     limiter.connect(ctx.destination);
 
     // the tape head: whatever leaves the limiter can be recorded live
@@ -254,7 +260,7 @@ export class AudioEngine {
       shaper, breathGain, analyser, master, limiter, voiceNodes,
       suiteNodes, noiseGain, convolver, chamberGain, tapeDest,
       echoDelay, echoGain, shimmerGain, ceremonyGain, bedGain, inputGain,
-      ambGain,
+      ambGain, adaptiveGain,
     };
     this._timeData = new Float32Array(analyser.fftSize);
     this._freqData = new Uint8Array(analyser.frequencyBinCount);
@@ -262,6 +268,7 @@ export class AudioEngine {
     // state chosen before first engage is honored now
     if (this.chamberIR !== 'synth') this.setChamberIR(this.chamberIR);
     if (this.shimmer) this.setShimmer(this.shimmer);
+    if (this.adaptiveGain !== 1) this.setAdaptiveGain(this.adaptiveGain);
     if (this.beatMode !== 'binaural') this.setBeatMode(this.beatMode);
     if (this.suiteActive) this._rampSuite(true);
     if (this._pendingChord) {
@@ -647,6 +654,14 @@ export class AudioEngine {
     this.shimmer = Math.min(1, Math.max(0, v));
     if (!this.nodes) return;
     this.nodes.shimmerGain.gain.setTargetAtTime(this.shimmer * 0.085, this.ctx.currentTime, 0.5);
+  }
+
+  // the STATE ENGINE's trim on the whole room — smoothed, so a per-second
+  // bias never stair-steps. 1 = untouched; below 1 = softened.
+  setAdaptiveGain(g) {
+    this.adaptiveGain = Math.max(0.4, Math.min(1, g));
+    if (this.nodes)
+      this.nodes.adaptiveGain.gain.setTargetAtTime(this.adaptiveGain, this.ctx.currentTime, 0.4);
   }
 
   // cold first: the shimmer (the AIGU top) never arrives at the threshold.

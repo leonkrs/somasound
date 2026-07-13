@@ -216,9 +216,16 @@ export class SeanceEngine {
     this.elapsed = 0;
     this._segIndex = -1;
     this._throttle = 1; // apply the arcs immediately on the first tick
+    // the STATE ENGINE's live bias, identity by default (no adaptation)
+    this.bias = { exhaleMul: 1, cutoffMul: 1 };
   }
 
   get active() { return !!this.plan; }
+
+  // the closed loop nudges the conductor's targets here; identity = off
+  setBias(bias) {
+    this.bias = { exhaleMul: 1, cutoffMul: 1, ...(bias || {}) };
+  }
 
   begin(plan) {
     this.plan = plan;
@@ -271,8 +278,10 @@ export class SeanceEngine {
       this._throttle = 0;
       const t = this.elapsed;
       const b = lerpStations(this.plan.breath, t);
-      this.breath.setRatio(b.inhale, b.hold, b.exhale);
-      this.audio.setCutoff(Math.round(lerpStations(this.plan.cutoff, t).v));
+      // the state bias lengthens the exhale and closes the aperture under
+      // arousal; identity when the loop is off. Downstream setters smooth.
+      this.breath.setRatio(b.inhale, b.hold, b.exhale * this.bias.exhaleMul);
+      this.audio.setCutoff(Math.round(lerpStations(this.plan.cutoff, t).v * this.bias.cutoffMul));
       this.audio.setBeat(round2(lerpStations(this.plan.beat, t).v));
       this.audio.setChamber(round2(lerpStations(this.plan.chamber, t).v));
       this.suite.setBpm(Math.round(lerpStations(this.plan.bpm, t).v));

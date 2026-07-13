@@ -15,6 +15,16 @@
      a session (SESSION mode); the rig is frozen except the console -->
 <div id="session-badge" hidden><span class="sb-dot"></span><span id="session-badge-name">SESSION</span> · LOCKED · console live</div>
 
+<!-- the STATE ENGINE strip — product indices, shown only while the loop is
+     on. These are SOMA.TONE's own metrics (behavioural, non-diagnostic),
+     like a readiness ring — never a clinical reading. -->
+<div id="state-strip" hidden>
+  <span class="ss-label"><span class="ss-dot"></span>STATE ENGINE</span>
+  <span class="ss-metric"><span class="ss-k">DEPTH</span><span class="ss-v" id="ro-depth">—</span></span>
+  <span class="ss-metric"><span class="ss-k">DRIFT</span><span class="ss-v" id="ro-drift">—</span></span>
+  <span class="ss-metric"><span class="ss-k">CONFIDENCE</span><span class="ss-v" id="ro-state">—</span></span>
+</div>
+
 <!-- shown only when the module scripts fail to boot (e.g. opened via
      file:// — browsers block ES modules there). main.js removes it. -->
 <div id="boot-warning" style="position:fixed;inset:0;z-index:99;background:#141218;color:#e6e1d3;font-family:'IBM Plex Mono',monospace;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;">
@@ -91,6 +101,7 @@
     <button id="tape" class="plate-btn" title="Record the live performance — the unrepeatable take">TAPE</button>
   </div>
   <div class="mode-controls">
+    <button id="adaptive" class="plate-btn" title="The STATE ENGINE — the room estimates your state (on-device, consent-based, non-diagnostic) and adapts. PASSIVE → ADAPTIVE → RESEARCH.">ADAPTIVE · OFF</button>
     <a href="library.html" class="plate-btn" id="library-link" title="Open the repertoire — sessions as their own page">LIBRARY</a>
     <button id="save-session" class="plate-btn" title="Save the current state to the library as a session">SAVE SESSION</button>
     <button id="exit-session" class="plate-btn" hidden title="Leave the locked session — return to the free instrument">EXIT SESSION</button>
