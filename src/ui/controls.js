@@ -18,6 +18,7 @@ const WAVES = [
   { id: 'harmonic', label: 'HRM' },
   { id: 'glass', label: 'GLS' },
   { id: 'vox', label: 'VOX' },
+  { id: 'prophet', label: 'PRO' },
   { id: 'sculpt', label: 'SCP' },
 ];
 
@@ -217,7 +218,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   const swLabel = el('span', 'slider-label');
   swLabel.textContent = 'VOICE';
   const swBtns = el('div', 'wave-grid suite-waves');
-  ['harmonic', 'glass', 'vox', 'sine', 'sculpt'].forEach(w => {
+  ['harmonic', 'glass', 'vox', 'prophet', 'sine', 'sculpt'].forEach(w => {
     const b = el('button', 'wave-btn');
     b.textContent = WAVES.find(x => x.id === w).label;
     b.addEventListener('click', () => { audio.setSuiteWave(w); syncSuiteWave(); });
@@ -339,6 +340,32 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   // ---------- OSCILLATOR BANK ----------
   const bank = section(root, 'OSCILLATOR BANK');
   const voiceEls = audio.voices.map((v, i) => buildVoice(bank, audio, i, onCarrierChange));
+
+  // PROPHET A/B — the real recording against the synthesis. REAL swaps the
+  // carrier for the actual Prophet-5 pad, pitched to the same note (the
+  // chorus and drift the wavetable cannot hold); STRIKE fires one real note.
+  const proRow = el('div', 'plate-actions');
+  const abBtn = el('button', 'plate-btn');
+  const setAbLabel = () => {
+    abBtn.textContent = audio.prophetReal ? 'CARRIER · REAL' : 'CARRIER · SYNTH';
+    abBtn.classList.toggle('active', audio.prophetReal);
+  };
+  setAbLabel();
+  abBtn.title = 'A/B the carrier — SYNTH is the oscillator bank, REAL is the actual Prophet-5 pad pitched to the same note. Live only, never saved to a recipe.';
+  abBtn.addEventListener('click', async () => {
+    abBtn.disabled = true;
+    try { await audio.setProphetReal(!audio.prophetReal); } finally { abBtn.disabled = false; }
+    setAbLabel();
+  });
+  const strikeBtn = el('button', 'plate-btn');
+  strikeBtn.textContent = 'STRIKE';
+  strikeBtn.title = 'strike one real Prophet-5 note at the carrier’s pitch — a manual gesture, never automatic, so the field still arrives in silence';
+  strikeBtn.addEventListener('click', () => audio.strike());
+  proRow.append(abBtn, strikeBtn);
+  bank.appendChild(proRow);
+  const proNote = el('div', 'annotation');
+  proNote.textContent = 'the owned Prophet-5, against itself: REAL swaps the carrier for the recording (live, not plate); STRIKE fires one struck note.';
+  bank.appendChild(proNote);
 
   // ---------- THE BEAT ----------
   // three ways the beat reaches the body: BIN (one tone per ear, made in

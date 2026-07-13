@@ -354,6 +354,9 @@ function launchSession(session) {
     const c = session.config;
     if (seance.active) seance.end();
     resetBench(c.carrier || 136.10);
+    // an instrument-voiced session: the bank wears a measured timbre (e.g.
+    // the Prophet-5 fingerprint) instead of the default sine drone
+    if (c.wave) [0, 1, 2].forEach(i => audio.setVoice(i, { wave: c.wave }));
     // a pure-field session (noise mask) runs drone-off — only the layers sound
     if (c.drone === false) [0, 1, 2].forEach(i => audio.setVoice(i, { on: false }));
     audio.setBeatMode(c.beatMode || 'binaural');

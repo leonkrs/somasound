@@ -22,6 +22,33 @@ const SUITE_LEVELS = [0.17, 0.13, 0.115, 0.10, 0.09]; // bass carries
 
 const STD_WAVES = ['sine', 'triangle', 'sawtooth', 'square'];
 
+// The owned Prophet-5 recordings, by register (base pitch = the note played).
+// The A/B carrier picks the nearest pad and shifts it by playbackRate; the
+// STRIKE picks the nearest struck take. Same files as the field rack.
+const PROPHET_PADS = [
+  { id: 'prophet_sub',   freq: 32.70 },
+  { id: 'prophet_grave', freq: 65.41 },
+  { id: 'prophet_bas',   freq: 130.81 },
+  { id: 'prophet_haut',  freq: 261.63 },
+  { id: 'prophet_aigu',  freq: 523.25 },
+];
+const PROPHET_STRIKES = [
+  { id: 'prophet_strike_sub',   freq: 32.70 },
+  { id: 'prophet_strike_grave', freq: 65.41 },
+  { id: 'prophet_strike_med',   freq: 130.81 },
+  { id: 'prophet_strike_aigu',  freq: 523.25 },
+];
+// nearest register in octave (log-2) distance — a fifth away still reads as
+// the same instrument, so we only ever shift by a small amount
+function nearestPad(list, f) {
+  let best = list[0], bd = Infinity;
+  for (const r of list) {
+    const d = Math.abs(Math.log2(f / r.freq));
+    if (d < bd) { bd = d; best = r; }
+  }
+  return best;
+}
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -57,6 +84,12 @@ export class AudioEngine {
     this.inputOpen = false;
     this._bedSrc = null;
     this._inputStream = null;
+    // PROPHET A/B: the real pad standing in for the synthesised carrier
+    this.prophetReal = false;
+    this._prophetSrc = null;
+    this._prophetGain = null;
+    this._prophetReg = null;
+    this._padBufs = new Map(); // id → decoded AudioBuffer, fetched once
     this.suiteActive = false;
     this.suiteFreqs = [];   // live chord, for the lenses
     this.suiteWave = 'harmonic';
@@ -79,6 +112,12 @@ export class AudioEngine {
       harmonic: mkWave(ctx, [1, 0.5, 0.33, 0.25, 0.2, 0.167, 0.143, 0.125]),
       glass:    mkWave(ctx, [1, 0, 0, 0.4, 0, 0, 0.25, 0, 0, 0.15, 0, 0, 0.08]),
       vox:      mkWave(ctx, [1, 0.7, 0.35, 0.15, 0.3, 0.25, 0.1, 0.05, 0.15, 0.1]),
+      // PROPHET — the measured harmonic fingerprint of a real Prophet-5 pad
+      // (C3 register, the warm reedy body), read off the owned recording by
+      // the same DFT the AS WAVE path uses. The sample never plays here; only
+      // its spectrum does, live at any pitch. See assets/bank/prophet_*.ogg
+      // for the living stereo pads themselves.
+      prophet:  mkWave(ctx, [1, 0.33, 0.128, 0.036, 0.016, 0.004, 0.004, 0.002, 0.003, 0.001, 0.002, 0.001]),
       sculpt:   mkWave(ctx, this.sculpt),
     };
 
@@ -422,9 +461,15 @@ export class AudioEngine {
         n.main[0].frequency.setTargetAtTime(v.freq, t, 0.08);
       }
       n.unison.forEach(o => o.frequency.setTargetAtTime(v.freq, t, 0.08));
+      // if the real pad is standing in for this carrier, follow its pitch
+      if (i === 0 && this.prophetReal && this._prophetSrc && this._prophetReg)
+        this._prophetSrc.playbackRate.setTargetAtTime(v.freq / this._prophetReg.freq, t, 0.1);
     }
-    if (patch.on !== undefined || patch.level !== undefined)
-      n.gain.gain.setTargetAtTime(v.on ? v.level : 0, t, 0.15);
+    if (patch.on !== undefined || patch.level !== undefined) {
+      // while A/B holds the real pad, keep the ducked carrier silent
+      if (!(i === 0 && this.prophetReal))
+        n.gain.gain.setTargetAtTime(v.on ? v.level : 0, t, 0.15);
+    }
     if (patch.pan !== undefined)
       n.userPan.pan.setTargetAtTime(v.pan, t, 0.1);
   }
@@ -764,6 +809,69 @@ export class AudioEngine {
   ambienceList() {
     return [...this._amb.entries()].map(([id, e]) =>
       ({ id, url: e.url, level: e.level }));
+  }
+
+  // ---- PROPHET A/B + STRIKE: the real recording, matched to pitch ----
+  async _loadPad(id) {
+    if (this._padBufs.has(id)) return this._padBufs.get(id);
+    const res = await fetch(`assets/bank/${id}.ogg`);
+    const buf = await this.ctx.decodeAudioData(await res.arrayBuffer());
+    this._padBufs.set(id, buf);
+    return buf;
+  }
+
+  // A designed moment: swap the synthesised carrier for the actual Prophet-5
+  // pad at the same pitch, so the ear can hold the difference the wavetable
+  // cannot carry (chorus, drift, stereo). The pad is pitched by playbackRate
+  // off the nearest register and the synth carrier ducks under it. Live only
+  // — like TAPE, this never enters a saved recipe or the plate loop.
+  async setProphetReal(on) {
+    if (!this.nodes) this._build();
+    this.prophetReal = !!on;
+    const ctx = this.ctx, t = ctx.currentTime;
+    if (on) {
+      const f = this.voices[0].freq;
+      const reg = nearestPad(PROPHET_PADS, f);
+      const buf = await this._loadPad(reg.id);
+      if (!this.prophetReal) return; // toggled off while the fetch settled
+      if (this._prophetSrc) { try { this._prophetSrc.stop(); } catch { /* gone */ } }
+      const src = ctx.createBufferSource();
+      src.buffer = buf; src.loop = true;
+      src.playbackRate.value = f / reg.freq;
+      const g = ctx.createGain(); g.gain.value = 0;
+      src.connect(g); g.connect(this.nodes.bankGain);
+      src.start();
+      this._prophetSrc = src; this._prophetGain = g; this._prophetReg = reg;
+      g.gain.setTargetAtTime(0.5, t, 0.6);
+      // duck the synthesised carrier(s) — this is a swap, not a stack
+      this.nodes.voiceNodes.forEach(n => n.gain.gain.setTargetAtTime(0, t, 0.4));
+    } else {
+      // restore the synthesised carrier(s) to their patched levels
+      this.nodes.voiceNodes.forEach((n, i) => {
+        const v = this.voices[i];
+        n.gain.gain.setTargetAtTime(v.on ? v.level : 0, t, 0.4);
+      });
+      const g = this._prophetGain, s = this._prophetSrc;
+      this._prophetGain = null; this._prophetSrc = null; this._prophetReg = null;
+      if (g) g.gain.setTargetAtTime(0, t, 0.4);
+      if (s) setTimeout(() => { try { s.stop(); } catch { /* gone */ } }, 1400);
+    }
+  }
+
+  // a single real Prophet-5 note, struck at the carrier's pitch — a manual
+  // gesture, never automatic, so activation stays silent (the onset law).
+  async strike(freq = this.voices[0].freq, level = 0.6) {
+    if (!this.nodes) this._build();
+    const reg = nearestPad(PROPHET_STRIKES, freq);
+    const buf = await this._loadPad(reg.id);
+    const ctx = this.ctx, t = ctx.currentTime;
+    const rate = freq / reg.freq;
+    const src = ctx.createBufferSource();
+    src.buffer = buf; src.playbackRate.value = rate;
+    const g = ctx.createGain(); g.gain.value = Math.min(1, Math.max(0, level));
+    src.connect(g); g.connect(this.nodes.bankGain);
+    src.start(t);
+    src.stop(t + buf.duration / rate + 0.1);
   }
 
   // an AudioBuffer loops as a BED through the whole chain

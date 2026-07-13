@@ -27,6 +27,13 @@
     { "id": "ganymede",     "file": "ganymede.ogg",           "label": "GANYMEDE",   "group": "ELSEWHERE", "origin": "NASA Juno · flyby",        "note": "a moon's magnetosphere, shifted into hearing" },
     { "id": "insight-dinks","file": "insight_dinks.ogg",      "label": "DINKS",      "group": "ELSEWHERE", "origin": "NASA InSight · seismometer","note": "the lander's instruments ticking in the cold" },
     { "id": "jwst-carina",  "file": "jwst_carina.ogg",        "label": "CARINA",     "group": "ELSEWHERE", "origin": "NASA JWST · sonification", "note": "the Cosmic Cliffs, data made audible" },
-    { "id": "jwst-ring",    "file": "jwst_ring.ogg",          "label": "S. RING",    "group": "ELSEWHERE", "origin": "NASA JWST · sonification", "note": "a dying star's shell, read as sound" }
+    { "id": "jwst-ring",    "file": "jwst_ring.ogg",          "label": "S. RING",    "group": "ELSEWHERE", "origin": "NASA JWST · sonification", "note": "a dying star's shell, read as sound" },
+
+    { "id": "prophet-sub",  "file": "prophet_sub.ogg",   "label": "PRO · C1",  "group": "PROPHET", "origin": "instrument · Prophet-5 · owned recording", "note": "C1 · 32.7 Hz — the felt register, analog sub, wants a transducer" },
+    { "id": "prophet-grave","file": "prophet_grave.ogg", "label": "PRO · C2",  "group": "PROPHET", "origin": "instrument · Prophet-5 · owned recording", "note": "C2 · 65.4 Hz — deep pad, slow chorus drift" },
+    { "id": "prophet-bas",  "file": "prophet_bas.ogg",   "label": "PRO · C3",  "group": "PROPHET", "origin": "instrument · Prophet-5 · owned recording", "note": "C3 · 130.8 Hz — the warm reedy body, the signature register" },
+    { "id": "prophet-haut", "file": "prophet_haut.ogg",  "label": "PRO · C4",  "group": "PROPHET", "origin": "instrument · Prophet-5 · owned recording", "note": "C4 · 261.6 Hz — the singing register, stereo width" },
+    { "id": "prophet-aigu", "file": "prophet_aigu.ogg",  "label": "PRO · C5",  "group": "PROPHET", "origin": "instrument · Prophet-5 · owned recording", "note": "C5 · 523.3 Hz — the high air, cold shimmer" },
+    { "id": "prophet-noise","file": "prophet_noise.ogg", "label": "PRO · AIR", "group": "PROPHET", "origin": "instrument · Prophet-5 · owned recording", "note": "the synth's own filtered noise — a living mask, not generated" }
   ]
 }

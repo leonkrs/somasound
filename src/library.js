@@ -28,6 +28,7 @@ export const CATEGORIES = [
   ['SIGNALS', 'engineered tones and broadband masks · a parameter, not a promise'],
   ['RESEARCH', 'protocols with a literature · tap SOURCES for the papers'],
   ['EXPEDITIONS', 'data made audible · the far places, where beauty is allowed'],
+  ['INSTRUMENTS', 'owned instrument recordings, played · the machine’s own voice, two ways'],
   ['COMPOSITIONS', 'scored programmes · protocol × duration × reading'],
 ];
 
@@ -39,6 +40,7 @@ const clean = id => id.replace(/[-_]/g, ' ').toUpperCase();
 function specFromCompose(c) {
   const s = {};
   s.CARRIER = c.drone === false ? '— (field only)' : `${c.carrier || 136.10} Hz`;
+  if (c.wave) s.VOICE = c.wave === 'prophet' ? 'PROPHET-5 · measured fingerprint' : clean(c.wave);
   s.MODE = c.beat ? `${MODE[c.beatMode || 'binaural']} · ${c.beat} Hz` : 'CONTINUOUS';
   s.ENVIRONMENT = ENV[c.chamber || 'synth'] || 'SYNTHETIC';
   if (c.ambience && c.ambience.length)
@@ -174,6 +176,32 @@ const EXPEDITIONS = [
       ambience: [{ id: 'singing-ice', file: 'singing_ice.ogg', level: 0.6 }] } },
 ];
 
+// ---- CATEGORY 05 · INSTRUMENTS — owned recordings, played ----
+// A real Prophet-5 enters SOMA.TONE two honest ways at once: its measured
+// harmonic fingerprint drives the bank live at any pitch (the sample never
+// plays), and its actual 88-second stereo pads ride the field rack as owned
+// recordings (the chorus and drift a wavetable cannot hold). These presets
+// let the ear hear the difference.
+const INSTRUMENTS = [
+  { id: 'ins-prophet-c', kind: 'compose', code: 'INS-01', name: 'PROPHÈTE', meta: 'C · 130.8 Hz',
+    rev: '1.0', tier: 'instrument · fingerprint + owned pad',
+    note: 'the bank wears the measured spectrum of a real Prophet-5, tuned to C — and its own C2 pad lies underneath, the analog chorus the wavetable cannot hold. The synth resynthesised and the synth itself, sounding together.',
+    config: { carrier: 130.81, wave: 'prophet', chamber: 'glass', lens: 2,
+      ambience: [{ id: 'prophet-grave', file: 'prophet_grave.ogg', level: 0.5 }] } },
+  { id: 'ins-prophet-choir', kind: 'compose', code: 'INS-02', name: 'CHŒUR', meta: 'C1 · C2 · C3',
+    rev: '1.0', tier: 'instrument · owned recording, played',
+    note: 'three registers of the same Prophet-5, C stacked across three octaves — no synthesis, only the recording: chorus, drift, stereo width. The felt sub wants a subwoofer or a body transducer to arrive.',
+    config: { drone: false, chamber: 'deep', lens: 6,
+      ambience: [{ id: 'prophet-sub', file: 'prophet_sub.ogg', level: 0.5 },
+                 { id: 'prophet-grave', file: 'prophet_grave.ogg', level: 0.45 },
+                 { id: 'prophet-bas', file: 'prophet_bas.ogg', level: 0.4 }] } },
+  { id: 'ins-prophet-528', kind: 'compose', code: 'INS-03', name: 'MI · PROPHÈTE', meta: '528 Hz',
+    rev: '1.0', tier: 'instrument · fingerprint · the tone is tradition, the timbre is measured',
+    note: 'the 528 reference tone voiced by the Prophet fingerprint instead of a bare sine — the number stays folklore, the timbre is real. Its own high C5 air floats above.',
+    config: { carrier: 528, wave: 'prophet', chamber: 'shimmer', lens: 4,
+      ambience: [{ id: 'prophet-aigu', file: 'prophet_aigu.ogg', level: 0.3 }] } },
+];
+
 // tag a fixed category + derived spec onto each list, in order
 function tag(list, category) {
   return list.map(s => ({
@@ -195,6 +223,7 @@ export const BUILTIN_SESSIONS = [
   ...tag([...SIGNAL_TONES, ...SIGNAL_MASKS], 'SIGNALS'),
   ...tag(RESEARCH, 'RESEARCH'),
   ...tag(EXPEDITIONS, 'EXPEDITIONS'),
+  ...tag(INSTRUMENTS, 'INSTRUMENTS'),
   ...COMPOSITIONS,
 ];
 

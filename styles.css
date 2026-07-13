@@ -664,6 +664,12 @@ input[type="range"]::-moz-range-thumb {
 }
 .plate-btn:hover { color: var(--ivory); border-color: var(--ash); }
 .plate-btn.confirm { color: var(--copper); border-color: var(--copper); }
+.plate-btn.active {
+  color: var(--copper);
+  border-color: var(--copper);
+  background: color-mix(in srgb, var(--copper) 12%, transparent);
+}
+.plate-btn:disabled { opacity: 0.4; cursor: default; }
 .plate-btn.taping {
   color: var(--iron);
   border-color: var(--iron);
