@@ -78,6 +78,7 @@ export const FAMILIES = [
   { id: 'pedal', label: 'PÉDAL' },
   { id: 'chrom', label: 'CHROM' },
   { id: 'drift', label: 'DRIFT' },
+  { id: 'nappe', label: 'NAPPE' },
 ];
 
 // [family, keyType, [symbols-or-raw, note], ...]
@@ -266,6 +267,76 @@ const LIB = {
       { label: '↓',  offsets: [-14, -2, 2, 5, 12] },
     ]},
   ]],
+  // NAPPE — the five-voice law. One harmonic organism per field: the voices
+  // hold common tones and move few at a time, and (bloom:true) they do not
+  // attack together — the root arrives first, the top colour last. dwell sets
+  // how many breaths a chord is held.
+  nappe: ['major', [
+    { raw: true, name: 'HALO', bloom: true, dwell: [2, 2],
+      note: 'C · one luminous object — a single maj9♯11 whose inner voices exchange register; nothing progresses, the light rotates', chords: [
+      { label: '○', offsets: [-12, 7, 11, 14, 18] },
+      { label: '◑', offsets: [-12, 11, 14, 18, 19] },
+    ]},
+    { raw: true, name: 'ESTUAIRE', bloom: true, dwell: [4, 4],
+      note: 'A♭ · two shores — two major ninths a third apart, alternating so slowly neither becomes home', chords: [
+      { label: 'A♭∆9', offsets: [-12, 4, 7, 11, 14] },
+      { label: 'C♭∆9', offsets: [-9, 7, 10, 14, 17] },
+    ]},
+    { raw: true, name: 'ORBITE', bloom: true, dwell: [3, 3, 3, 3],
+      note: 'G · suspended circulation — G and D held below while three upper voices pass above', chords: [
+      { label: 'G∆9',    offsets: [-12, -5, 4, 11, 14] },
+      { label: 'A6/G',   offsets: [-12, -5, 6, 9, 11] },
+      { label: 'C∆♯11/G', offsets: [-12, -5, 4, 11, 18] },
+      { label: 'G6/9',   offsets: [-12, -5, 4, 9, 14] },
+    ]},
+    { raw: true, name: 'NACRE', bloom: true, dwell: [3, 3, 3, 3],
+      note: 'E · close inner movement — four voices held, only one moves each time (C♯ → D♯ → A♯ → C♯)', chords: [
+      { label: 'E6/9',   offsets: [-12, 4, 7, 9, 14] },
+      { label: 'E∆9',    offsets: [-12, 4, 7, 11, 14] },
+      { label: 'E∆♯11',  offsets: [-12, 4, 7, 14, 18] },
+      { label: 'E6/9',   offsets: [-12, 4, 7, 9, 14] },
+    ]},
+    { raw: true, name: 'HORIZON', bloom: true, dwell: [4, 4, 4, 4],
+      note: 'B♭ · open fifths — wide, consonant, nearly empty; harmony arrives through overtones, not density', chords: [
+      { label: 'B♭5⁹',  offsets: [-12, 7, 14, 19] },
+      { label: 'E♭∆7/B♭', offsets: [-12, 5, 12, 16] },
+      { label: 'Gm11/B♭', offsets: [-12, 7, 14, 17] },
+      { label: 'B♭6/9', offsets: [-12, 7, 9, 14] },
+    ]},
+    { raw: true, name: 'LICHEN', bloom: true, dwell: [4, 7, 5, 8],
+      note: 'F · slow organic drift — a modal field around an F pedal, breathing unevenly, no major or minor declared at first', chords: [
+      { label: 'Fsus2⁶', offsets: [-12, 0, 2, 7, 9] },
+      { label: 'Dm11/F', offsets: [-12, 0, 4, 7, 14] },
+      { label: 'B♭∆9/F', offsets: [-12, 5, 9, 12, 16] },
+      { label: 'Csus2/F', offsets: [-12, 2, 7, 9, 14] },
+    ]},
+    { raw: true, name: 'PARHÉLIE', bloom: true, dwell: [4, 4, 4, 4],
+      note: 'D♭ · three suns — three unrelated major colours joined by one common upper tone (A♭/G♯) held throughout', chords: [
+      { label: 'D♭∆9',  offsets: [-12, 4, 7, 11, 14] },
+      { label: 'A∆♯11', offsets: [-16, 0, 4, 7, 18] },
+      { label: 'F∆9',   offsets: [-8, 4, 8, 11, 15] },
+      { label: 'D♭6/9', offsets: [-12, 4, 7, 9, 14] },
+    ]},
+    { raw: true, name: 'DORMANCE', bloom: true, dwell: [3, 3],
+      note: 'A · almost silence — a single minor field without sorrow, spacious and neutral; one voice leaves and returns in another register', chords: [
+      { label: 'Am11', offsets: [-12, 7, 9, 10, 14] },
+      { label: 'Am11°', offsets: [-12, 7, 10, 14, 21] },
+    ]},
+    { raw: true, name: 'MÉRIDIEN', bloom: true, dwell: [3, 3, 3, 3],
+      note: 'E♭ · parallel light — add-nine shapes moving without function, one voice lingering behind at every change', chords: [
+      { label: 'E♭⁹', offsets: [-12, 4, 7, 12, 14] },
+      { label: 'D♭⁹', offsets: [-14, 2, 5, 12, 14] },
+      { label: 'B⁹',  offsets: [-16, 0, 3, 12, 14] },
+      { label: 'D♭⁹', offsets: [-14, 2, 5, 12, 14] },
+    ]},
+    { raw: true, name: 'SOURCE', bloom: true, dwell: [3, 3, 3, 3],
+      note: 'C♯ · upward without arrival — the bass ascends while the upper field stays nearly motionless', chords: [
+      { label: 'C♯m9',    offsets: [-12, 3, 7, 10, 14] },
+      { label: 'D♯m11/C♯', offsets: [-10, 3, 7, 10, 14] },
+      { label: 'E∆9/C♯',  offsets: [-9, 4, 7, 11, 14] },
+      { label: 'F♯6/9/C♯', offsets: [-7, 4, 9, 11, 16] },
+    ]},
+  ]],
 };
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII'];
@@ -273,6 +344,7 @@ const FAMILY_NAMES = {
   noct: 'NOCTURNE', prel: 'PRÉLUDE', berc: 'BERCEUSE', valse: 'VALSE',
   mazur: 'MAZURKA', ball: 'BALLADE', march: 'MARCHE', etud: 'ÉTUDE',
   organ: 'ORGANUM', pedal: 'PÉDALE', chrom: 'CHROMATIQUE', drift: 'DÉRIVE',
+  nappe: 'NAPPE',
 };
 
 function compileLibrary() {
@@ -288,7 +360,8 @@ function compileLibrary() {
           chords: syms.split(/\s+/).map(s => compileChord(s, defaultKey)),
         });
       } else if (entry.raw) {
-        suites.push({ id, family, name, note: entry.note, chords: entry.chords });
+        suites.push({ id, family, name: entry.name || name, note: entry.note,
+          chords: entry.chords, bloom: entry.bloom, dwell: entry.dwell });
       } else {
         suites.push({
           id, family, name, note: entry.note,
@@ -337,6 +410,7 @@ export class SuiteEngine {
     this._timer = 0;
     this._beatTimer = 0;
     this._beatCount = 0;
+    this._breathCount = 0;
     this.audio.setSuiteActive(!!suite);
     if (suite) this._apply(2.5); // the first field arrives slowly
   }
@@ -394,7 +468,15 @@ export class SuiteEngine {
     if (!this.suite) return;
     let advance = false;
     if (this.clockMode === 'breath') {
-      if (breath.cyclePhase < this._prevCyclePhase) advance = true;
+      // a field may dwell for more than one breath — a fixed count, or an
+      // uneven per-chord pattern (LICHEN breathes 4·7·5·8)
+      if (breath.cyclePhase < this._prevCyclePhase) {
+        this._breathCount = (this._breathCount || 0) + 1;
+        const need = this.suite.dwell
+          ? (this.suite.dwell[this.chordIndex % this.suite.dwell.length] || 1)
+          : (this.suite.breaths || 1);
+        if (this._breathCount >= need) { advance = true; this._breathCount = 0; }
+      }
       this._prevCyclePhase = breath.cyclePhase;
     } else if (this.clockMode === 'bpm') {
       this._beatTimer += dt;
@@ -423,7 +505,7 @@ export class SuiteEngine {
     const root = this.audio.voices[0].freq * Math.pow(2, this.pitch / 12);
     const chord = this.suite.chords[this.chordIndex];
     const freqs = chord.offsets.map(o => root * Math.pow(2, o / 12));
-    this.audio.setSuiteChord(freqs, glide);
+    this.audio.setSuiteChord(freqs, glide, !!this.suite.bloom);
     if (this.onChord) this.onChord(this.chordIndex, chord);
   }
 }

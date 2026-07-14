@@ -31,6 +31,7 @@ export const CATEGORIES = [
   ['EXPEDITIONS', 'data made audible · the far places, where beauty is allowed'],
   ['INSTRUMENTS', 'owned instrument recordings, played · the machine’s own voice, two ways'],
   ['DRIFTS', 'ambient chord fields · a progression turning on the breath, voiced by the instrument'],
+  ['NAPPES', 'five-voice fields · one harmonic organism — the voices hold, move few at a time, and bloom in turn'],
   ['COMPOSITIONS', 'scored programmes · protocol × duration × reading'],
 ];
 
@@ -245,6 +246,57 @@ const DRIFTS = [
     config: { carrier: 130.81, drone: false, suiteWave: 'prophet', suiteId: 'drift-6', chamber: 'grain', lens: 7, spread: 0.85, cutoff: 3400 } },
 ];
 
+// ---- CATEGORY 07 · NAPPES — five-voice fields, the harmonic organism ----
+// Prophet-voiced fields under the five-voice law: common tones held, few
+// voices moving, and the chords bloom in turn (root first, top colour last)
+// rather than attacking together. Held longer than the drifts — several
+// breaths per chord — some sitting on a natural element.
+const NAPPES = [
+  { id: 'np-halo', kind: 'compose', code: 'NAP-01', name: 'HALO', meta: 'C · one luminous object',
+    rev: '1.0', tier: 'five-voice field',
+    note: 'a single maj9♯11 whose inner voices exchange register — nothing progresses, the light merely rotates. White air.',
+    config: { carrier: 130.81, drone: false, suiteWave: 'prophet', suiteId: 'nappe-1', chamber: 'shimmer', lens: 4, spread: 0.8, cutoff: 3200 } },
+  { id: 'np-estuaire', kind: 'compose', code: 'NAP-02', name: 'ESTUAIRE', meta: 'A♭ · two shores',
+    rev: '1.0', tier: 'five-voice field',
+    note: 'two major ninths a third apart, alternating so slowly that neither becomes home — tidal glass, water at the edge.',
+    config: { carrier: 207.65, drone: false, suiteWave: 'prophet', suiteId: 'nappe-2', chamber: 'glass', lens: 6, spread: 0.75, cutoff: 2600,
+      ambience: [{ id: 'lake-lapping', file: 'lake_lapping.ogg', level: 0.28 }] } },
+  { id: 'np-orbite', kind: 'compose', code: 'NAP-03', name: 'ORBITE', meta: 'G · suspended circulation',
+    rev: '1.0', tier: 'five-voice field',
+    note: 'G and D held below while three upper voices pass slowly above — soft gravity, a single bass that never leaves.',
+    config: { carrier: 98.00, drone: false, suiteWave: 'prophet', suiteId: 'nappe-3', chamber: 'deep', lens: 3, spread: 0.6, cutoff: 1800 } },
+  { id: 'np-nacre', kind: 'compose', code: 'NAP-04', name: 'NACRE', meta: 'E · close inner movement',
+    rev: '1.0', tier: 'five-voice field',
+    note: 'four voices held, only one moving at a time (C♯ → D♯ → A♯ → C♯) — almost one chord, a pearl turning.',
+    config: { carrier: 164.81, drone: false, suiteWave: 'prophet', suiteId: 'nappe-4', chamber: 'glass', lens: 2, spread: 0.7, cutoff: 2800 } },
+  { id: 'np-horizon', kind: 'compose', code: 'NAP-05', name: 'HORIZON', meta: 'B♭ · open fifths',
+    rev: '1.0', tier: 'five-voice field',
+    note: 'wide, consonant and nearly empty — harmony appears through overtones rather than density. Distant blue.',
+    config: { carrier: 116.54, drone: false, suiteWave: 'prophet', suiteId: 'nappe-5', chamber: 'deep', lens: 1, spread: 0.85, cutoff: 2000 } },
+  { id: 'np-lichen', kind: 'compose', code: 'NAP-06', name: 'LICHEN', meta: 'F · slow organic drift',
+    rev: '1.0', tier: 'five-voice field',
+    note: 'a modal field growing around an F pedal, breathing unevenly (4·7·5·8), no major or minor declared at first — moss, wind in the pines.',
+    config: { carrier: 174.61, drone: false, suiteWave: 'prophet', suiteId: 'nappe-6', chamber: 'grain', lens: 5, spread: 0.65, cutoff: 2200,
+      ambience: [{ id: 'wind-trees', file: 'wind_trees.ogg', level: 0.3 }] } },
+  { id: 'np-parhelie', kind: 'compose', code: 'NAP-07', name: 'PARHÉLIE', meta: 'D♭ · three suns',
+    rev: '1.0', tier: 'five-voice field',
+    note: 'three unrelated major-seventh colours joined by one common upper tone held throughout — a prism, three suns at once.',
+    config: { carrier: 138.59, drone: false, suiteWave: 'prophet', suiteId: 'nappe-7', chamber: 'shimmer', lens: 4, spread: 0.85, cutoff: 3400 } },
+  { id: 'np-dormance', kind: 'compose', code: 'NAP-08', name: 'DORMANCE', meta: 'A · almost silence',
+    rev: '1.0', tier: 'five-voice field',
+    note: 'a single minor field without sorrow — spacious, neutral, bodily; a voice leaves and returns in another register. Warm dark.',
+    config: { carrier: 110.00, drone: false, suiteWave: 'prophet', suiteId: 'nappe-8', chamber: 'deep', lens: 1, spread: 0.5, cutoff: 1400 } },
+  { id: 'np-meridien', kind: 'compose', code: 'NAP-09', name: 'MÉRIDIEN', meta: 'E♭ · parallel light',
+    rev: '1.0', tier: 'five-voice field',
+    note: 'add-nine shapes moving without function, one voice lingering behind at every change — pale current.',
+    config: { carrier: 155.56, drone: false, suiteWave: 'prophet', suiteId: 'nappe-9', chamber: 'glass', lens: 7, spread: 0.8, cutoff: 2600 } },
+  { id: 'np-source', kind: 'compose', code: 'NAP-10', name: 'SOURCE', meta: 'C♯ · upward without arrival',
+    rev: '1.0', tier: 'five-voice field',
+    note: 'the bass ascends while the upper field stays nearly motionless — clear water, rising without arriving.',
+    config: { carrier: 138.59, drone: false, suiteWave: 'prophet', suiteId: 'nappe-10', chamber: 'glass', lens: 6, spread: 0.7, cutoff: 2400,
+      ambience: [{ id: 'water-trickle', file: 'water_trickle.ogg', level: 0.26 }] } },
+];
+
 // tag a fixed category + derived spec onto each list, in order
 function tag(list, category) {
   return list.map(s => ({
@@ -268,6 +320,7 @@ export const BUILTIN_SESSIONS = [
   ...tag(EXPEDITIONS, 'EXPEDITIONS'),
   ...tag(INSTRUMENTS, 'INSTRUMENTS'),
   ...tag(DRIFTS, 'DRIFTS'),
+  ...tag(NAPPES, 'NAPPES'),
   ...COMPOSITIONS,
 ];
 

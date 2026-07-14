@@ -36,7 +36,7 @@ export const BANKS = {
   repos: {
     label: 'REPOS', note: 'rest — deep, low and slow; the room recedes',
     carriers: [98.00, 110.00, 130.81, 136.10],
-    families: ['drift', 'pedal', 'berc'],
+    families: ['nappe', 'drift', 'pedal', 'berc'],
     chambers: ['deep', 'glass'],
     layers: [
       { id: 'brown-smooth', file: 'brown_noise_smoothed.ogg' },
@@ -48,7 +48,7 @@ export const BANKS = {
   derive: {
     label: 'DÉRIVE', note: 'the ambient drifts — wide, patient, cadence-averse',
     carriers: [130.81, 146.83, 155.56, 174.00],
-    families: ['drift', 'noct', 'prel'],
+    families: ['nappe', 'drift', 'noct'],
     chambers: ['glass', 'shimmer', 'grain'],
     layers: [
       { id: 'prophet-bas', file: 'prophet_bas.ogg' },
@@ -60,7 +60,7 @@ export const BANKS = {
   clarte: {
     label: 'CLARTÉ', note: 'clarity — glass and open air, major light',
     carriers: [136.10, 172.06, 194.18, 220.00],
-    families: ['prel', 'etud', 'berc'],
+    families: ['nappe', 'prel', 'etud'],
     chambers: ['glass', 'shimmer'],
     layers: [
       { id: 'dawn-chorus', file: 'dawn_chorus.ogg' },

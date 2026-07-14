@@ -491,17 +491,33 @@ export class AudioEngine {
 
   // glide the pool onto a chord (array of Hz, low→high). Voices beyond
   // the chord fall silent. Nothing strikes; everything arrives.
-  setSuiteChord(freqs, glide = 1.8) {
+  // bloom: when true, a chord does not attack all at once. Each voice whose
+  // pitch actually changes ducks, moves while quiet, and blooms back IN ITS
+  // TURN — lowest first, the top colour last — while any held common tone
+  // rides straight through. The listener hears one harmonic organism, not a
+  // struck keyboard chord (the five-voice law).
+  setSuiteChord(freqs, glide = 1.8, bloom = false) {
+    const prev = this.suiteFreqs.slice();
     this.suiteFreqs = freqs.slice(0, 5);
     if (!this.nodes) { this._pendingChord = this.suiteFreqs; return; }
     const t = this.ctx.currentTime;
     const k = Math.max(0.05, glide / 3); // setTargetAtTime time constant
+    const step = 0.5;                    // per-voice bloom delay, low → high
     this.nodes.suiteNodes.forEach((n, i) => {
       if (i < this.suiteFreqs.length) {
         const f = this.suiteFreqs[i];
-        n.main[0].frequency.setTargetAtTime(f, t, k);
-        n.unison.forEach(o => o.frequency.setTargetAtTime(f, t, k));
-        n.gain.gain.setTargetAtTime(SUITE_LEVELS[i], t, k * 0.8);
+        const changed = Math.abs((prev[i] || 0) - f) > 0.5;
+        if (bloom && changed) {
+          n.gain.gain.cancelScheduledValues(t);
+          n.gain.gain.setTargetAtTime(0.0006, t, 0.09);        // duck to near-silence
+          n.main[0].frequency.setTargetAtTime(f, t + 0.14, 0.05); // move while quiet
+          n.unison.forEach(o => o.frequency.setTargetAtTime(f, t + 0.14, 0.05));
+          n.gain.gain.setTargetAtTime(SUITE_LEVELS[i], t + 0.2 + i * step, Math.max(0.5, k));
+        } else {
+          n.main[0].frequency.setTargetAtTime(f, t, k);
+          n.unison.forEach(o => o.frequency.setTargetAtTime(f, t, k));
+          n.gain.gain.setTargetAtTime(SUITE_LEVELS[i], t, k * 0.8);
+        }
       } else {
         n.gain.gain.setTargetAtTime(0, t, k * 0.8);
       }
