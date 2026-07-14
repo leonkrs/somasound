@@ -1,12 +1,19 @@
 // L·04 CYMATICS — the geometry of the standing field.
-// Grains migrate toward the nodal lines of a vibrating plate (Chladni).
-// Pattern forms while the tone sounds; dissolves when it stops. Symmetry
-// emerges from the wave equation or not at all. Amber grains on void.
+// A free-plate Chladni figure: sand jumps where the plate moves and rests
+// where it is still, so the grains pile onto the nodal lines themselves.
+//   Φ(x,y) = cos(nπx)cos(mπy) − cos(mπx)cos(nπy)   on [-1,1]²
+// The mode pair (m,n) is read continuously from the field's pitch — the
+// amplitude-weighted mean of the sounding voices — so as the field glides
+// the figure morphs rather than snapping. Amber grains on void; a single
+// red exciter at the centre carries the drive. Physics tier — deterministic
+// geometry, no claim about the body.
 
 import { PIG, wash, dissolve } from './common.js';
 import { rand } from '../util/noise.js';
 
-const N = 3200;
+const N = 5200;
+const FMIN = 40, FMAX = 1600;
+const LOGR = Math.log(FMAX / FMIN);
 
 export default {
   id: 'L·04',
@@ -15,89 +22,98 @@ export default {
   provenance: 'physics',
   _px: new Float32Array(N),
   _py: new Float32Array(N),
+  _m: 3, _n: 5,          // current (smoothed) mode pair
+  _drive: 0,
 
   init() {
     for (let i = 0; i < N; i++) {
-      this._px[i] = rand(i, 1);
-      this._py[i] = rand(i, 2);
+      this._px[i] = rand(i, 1) * 2 - 1;
+      this._py[i] = rand(i, 2) * 2 - 1;
     }
-  },
-
-  // plate displacement at (x,y) in [0,1]² — sum of modal patterns,
-  // mode numbers derived from each voice's pitch class
-  _plate(x, y, modes) {
-    let z = 0;
-    for (const m of modes) {
-      z += m.level * (
-        Math.sin(m.n * Math.PI * x) * Math.sin(m.m * Math.PI * y) +
-        Math.sin(m.m * Math.PI * x) * Math.sin(m.n * Math.PI * y) * m.sign
-      );
-    }
-    return z;
   },
 
   render(ctx, w, h, s) {
-    dissolve(ctx, w, h, 0.16);
+    dissolve(ctx, w, h, 0.22);
 
-    // cap the modal sum — beyond five modes the plate reads as noise
-    const voices = s.voices.filter(v => v.on).slice(0, 5);
-    const modes = voices.map((v, i) => {
-      const semis = Math.round(12 * Math.log2(v.freq / 65.41)); // from C2
-      return {
-        n: 2 + (semis % 5),
-        m: 3 + (semis % 7) % 5,
-        level: v.level,
-        sign: i % 2 === 0 ? -1 : 1, // alternate node/antinode symmetry
-      };
-    });
+    // the field's pitch: amplitude-weighted mean over log frequency, so a
+    // chord resolves to one continuous plate rather than a muddy sum
+    let wsum = 0, usum = 0;
+    for (const v of s.voices) {
+      if (!v.on || v.level <= 0) continue;
+      const u = Math.log(Math.min(FMAX, Math.max(FMIN, v.freq)) / FMIN) / LOGR;
+      usum += u * v.level; wsum += v.level;
+    }
+    const hasField = wsum > 0.0001;
+    const u = hasField ? usum / wsum : 0.35;
+    // keep the mode pair in the range that reads as a clean Chladni figure —
+    // low, widely-spaced nodal lines rather than a dense wash
+    const mT = 2 + u * 5;
+    const nT = 3 + u * 7;
+    this._m += (mT - this._m) * 0.04;
+    this._n += (nT - this._n) * 0.04;
 
-    const drive = s.amp * (0.9 + 0.3 * s.breath.value); // agitation
+    // drive: the live amplitude, lifted a little by the breath. Grains jump
+    // in proportion to how much the plate moves under them.
+    const target = hasField ? Math.min(1, s.amp * 3.2 * (0.85 + 0.3 * s.breath.value)) : 0;
+    this._drive += (target - this._drive) * 0.12;
+    const drive = this._drive;
+
     const side = Math.min(w, h) * 0.86;
     const ox = (w - side) / 2, oy = (h - side) / 2;
-    const eps = 0.004;
+    const pm = Math.PI * this._m, pn = Math.PI * this._n;
+    const gsz = Math.max(1, side / 360);
+    const eps = 0.006;
+    // |Φ|'s gradient is steep at these modes, so the descent step must be
+    // tiny or grains overshoot the plate — this scale settles them in ~1s
+    const pull = 0.0006 * drive;  // descent toward the node
+    const shake = 0.0025 * drive; // stochastic loosening ∝ displacement
+    const phiAbs = (x, y) => Math.abs(Math.cos(pn * x) * Math.cos(pm * y)
+                                    - Math.cos(pm * x) * Math.cos(pn * y));
 
-    ctx.fillStyle = wash(PIG.amber, 0.55);
-
+    ctx.fillStyle = wash(PIG.amber, 0.85);
     for (let i = 0; i < N; i++) {
       let x = this._px[i], y = this._py[i];
-
-      if (modes.length && drive > 0.01) {
-        // grains flee displacement: descend the gradient of |z|
-        const z0 = Math.abs(this._plate(x, y, modes));
-        const zx = Math.abs(this._plate(x + eps, y, modes));
-        const zy = Math.abs(this._plate(x, y + eps, modes));
-        const gx = (zx - z0) / eps, gy = (zy - z0) / eps;
-        const step = 0.00045 * drive;
-        x -= gx * step;
-        y -= gy * step;
-        // agitation ∝ local displacement — grains on antinodes jump
-        const jump = z0 * drive * 0.004;
-        x += (rand(i, s.t | 0) - 0.5) * jump + (Math.random() - 0.5) * 0.0006 * drive;
-        y += (rand(i, (s.t | 0) + 9) - 0.5) * jump + (Math.random() - 0.5) * 0.0006 * drive;
+      if (hasField && drive > 0.01) {
+        // grains descend the gradient of |Φ| toward the nearest nodal line,
+        // and jitter in proportion to how much the plate still moves under
+        // them — so they slide onto the nodes and settle there
+        const z0 = phiAbs(x, y);
+        const gx = (phiAbs(x + eps, y) - z0) / eps;
+        const gy = (phiAbs(x, y + eps) - z0) / eps;
+        x -= gx * pull;
+        y -= gy * pull;
+        const j = shake * z0;
+        x += (Math.random() - 0.5) * 2 * j;
+        y += (Math.random() - 0.5) * 2 * j;
       } else {
-        // silence: slow random walk — the pattern dissolves naturally
-        x += (Math.random() - 0.5) * 0.0012;
+        x += (Math.random() - 0.5) * 0.0012; // silence: a slow loosening
         y += (Math.random() - 0.5) * 0.0012;
       }
+      if (x < -1 || x > 1 || y < -1 || y > 1) { x = Math.random() * 2 - 1; y = Math.random() * 2 - 1; }
+      this._px[i] = x; this._py[i] = y;
+      ctx.fillRect(ox + (x + 1) * side * 0.5, oy + (y + 1) * side * 0.5, gsz, gsz);
+    }
 
-      // pokes shake the plate locally
-      for (const p of s.pokes) {
-        const dx = x - (p.x - ox) / side, dy = y - (p.y - oy) / side;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < 0.02) {
-          const f = Math.exp(-p.age * 2) * 0.004;
-          x += (Math.random() - 0.5) * f;
-          y += (Math.random() - 0.5) * f;
+    // pokes shake the plate locally — grains scatter around the tap
+    for (const p of s.pokes) {
+      const cxp = ((p.x - ox) / side) * 2 - 1, cyp = ((p.y - oy) / side) * 2 - 1;
+      const f = Math.exp(-p.age * 2) * 0.02;
+      if (f < 0.0005) continue;
+      for (let i = 0; i < N; i += 3) {
+        const dx = this._px[i] - cxp, dy = this._py[i] - cyp;
+        if (dx * dx + dy * dy < 0.06) {
+          this._px[i] += (Math.random() - 0.5) * f;
+          this._py[i] += (Math.random() - 0.5) * f;
         }
       }
-
-      // grains stay on the plate
-      x = Math.min(0.998, Math.max(0.002, x));
-      y = Math.min(0.998, Math.max(0.002, y));
-      this._px[i] = x; this._py[i] = y;
-
-      ctx.fillRect(ox + x * side, oy + y * side, 1, 1);
     }
+
+    // the exciter — a single point of drive at the plate's centre
+    const r = Math.max(2, side * 0.012);
+    ctx.beginPath();
+    ctx.arc(ox + side / 2, oy + side / 2, r, 0, 6.2832);
+    ctx.fillStyle = wash(PIG.iron, 0.10 + drive * 0.7);
+    ctx.fill();
 
     // the plate edge — a specimen boundary, not a card
     ctx.strokeStyle = wash(PIG.ash, 0.25);
@@ -105,9 +121,6 @@ export default {
     ctx.strokeRect(ox, oy, side, side);
     ctx.fillStyle = wash(PIG.ash, 0.6);
     ctx.font = '9px "IBM Plex Mono", monospace';
-    if (modes.length) {
-      const label = modes.map(m => `(${m.n},${m.m})`).join(' ');
-      ctx.fillText(`MODES ${label}`, ox + 8, oy + side - 8);
-    }
+    ctx.fillText(`MODE ${this._m.toFixed(1)} / ${this._n.toFixed(1)}`, ox + 8, oy + side - 8);
   },
 };
