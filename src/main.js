@@ -657,7 +657,7 @@ function applyRecipe(r) {
   r.voices.slice(0, audio.voices.length).forEach((v, i) => audio.setVoice(i, {
     on: !!v.on,
     freq: Math.min(2000, Math.max(30, Number(v.freq) || 136.10)),
-    wave: ['sine', 'triangle', 'sawtooth', 'square', 'harmonic', 'glass', 'vox', 'sculpt']
+    wave: ['sine', 'triangle', 'sawtooth', 'square', 'harmonic', 'glass', 'vox', 'prophet', 'sculpt']
       .includes(v.wave) ? v.wave : 'sine',
     level: Math.min(1, Math.max(0, Number(v.level) || 0)),
     pan: Math.min(1, Math.max(-1, Number(v.pan) || 0)),
@@ -706,7 +706,7 @@ function applyRecipe(r) {
     gate: Number.isFinite(Number(r.arp.gate))
       ? Math.min(1.5, Math.max(0.2, Number(r.arp.gate))) : 0.9,
   });
-  if (['harmonic', 'glass', 'vox', 'sine'].includes(r.suiteWave))
+  if (['harmonic', 'glass', 'vox', 'prophet', 'sine', 'sculpt'].includes(r.suiteWave))
     audio.setSuiteWave(r.suiteWave);
   if (r.breath) breath.setRatio(r.breath.inhale || 4, r.breath.hold || 0, r.breath.exhale || 6);
   if (Number.isFinite(Number(r.bpm))) suite.setBpm(Number(r.bpm));
