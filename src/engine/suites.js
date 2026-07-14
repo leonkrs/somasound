@@ -77,6 +77,7 @@ export const FAMILIES = [
   { id: 'organ', label: 'ORGAN' },
   { id: 'pedal', label: 'PÉDAL' },
   { id: 'chrom', label: 'CHROM' },
+  { id: 'drift', label: 'DRIFT' },
 ];
 
 // [family, keyType, [symbols-or-raw, note], ...]
@@ -236,13 +237,42 @@ const LIB = {
       { label: 'V4', offsets: [-15, -3, 2, 7, 11] },
     ]},
   ]],
+  // DRIFT — ambient chord fields after the sound-healing / minimalist canon.
+  // Slow, cadence-averse, made to turn on the breath and be voiced by a pad.
+  drift: ['minor', [
+    { raw: true, note: 'after Celer · Elapsed Paradise — a minor field falling to its relative major and returning', chords: [
+      { label: 'i',  offsets: [-12, 0, 3, 7, 12] },
+      { label: 'vi', offsets: [-15, -3, 0, 4, 9] },
+      { label: 'I',  offsets: [-12, 0, 4, 7, 12] },
+      { label: 'i',  offsets: [-12, 0, 3, 7, 12] },
+    ]},
+    { raw: true, note: 'after Celer · Bracelets Passed to Spanish Hands — one chord breathing, a seventh opening and closing', chords: [
+      { label: 'i',  offsets: [-12, 0, 3, 7, 12] },
+      { label: 'i⁷', offsets: [-12, 0, 3, 7, 10] },
+      { label: 'i',  offsets: [-12, 0, 3, 7, 12] },
+    ]},
+    { raw: true, note: 'after Billy Childs · The Path Among the Trees — a root walking down under still minor sevenths, the last a suspension', chords: [
+      { label: 'i⁷',   offsets: [-12,  0, 3, 7, 10] },
+      { label: 'vii⁷', offsets: [-13, -1, 2, 6,  9] },
+      { label: 'vi⁷',  offsets: [-16, -4, -1, 3, 6] },
+      { label: 'Vsus', offsets: [-17, -5, 0, 2,  7] },
+    ]},
+    { key: 'major', sym: 'I IV II I', note: 'after Apje — three bright fields, the middle one borrowed from far off' },
+    { key: 'major', sym: 'I∆ iii7 vi9 IV∆', note: 'after Eno · Music for Airports — maj-sevenths that return without ever arriving' },
+    { raw: true, note: 'after Debussy · Voiles — parallel ninths planing down by whole tones, no ground beneath', chords: [
+      { label: 'I⁹', offsets: [-12,  0, 4, 7, 14] },
+      { label: '↓',  offsets: [-14, -2, 2, 5, 12] },
+      { label: '↓↓', offsets: [-16, -4, 0, 3, 10] },
+      { label: '↓',  offsets: [-14, -2, 2, 5, 12] },
+    ]},
+  ]],
 };
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII'];
 const FAMILY_NAMES = {
   noct: 'NOCTURNE', prel: 'PRÉLUDE', berc: 'BERCEUSE', valse: 'VALSE',
   mazur: 'MAZURKA', ball: 'BALLADE', march: 'MARCHE', etud: 'ÉTUDE',
-  organ: 'ORGANUM', pedal: 'PÉDALE', chrom: 'CHROMATIQUE',
+  organ: 'ORGANUM', pedal: 'PÉDALE', chrom: 'CHROMATIQUE', drift: 'DÉRIVE',
 };
 
 function compileLibrary() {

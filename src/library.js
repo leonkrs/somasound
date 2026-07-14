@@ -18,6 +18,7 @@
 
 import { EXPERIENCES } from './experiences.js';
 import { PROTOCOLS } from './engine/seance.js';
+import { SUITES } from './engine/suites.js';
 
 export const LIB_KEY = 'somatone.library.v1';
 export const LIBRARY_REVISION = '3.1';
@@ -29,6 +30,7 @@ export const CATEGORIES = [
   ['RESEARCH', 'protocols with a literature · tap SOURCES for the papers'],
   ['EXPEDITIONS', 'data made audible · the far places, where beauty is allowed'],
   ['INSTRUMENTS', 'owned instrument recordings, played · the machine’s own voice, two ways'],
+  ['DRIFTS', 'ambient chord fields · a progression turning on the breath, voiced by the instrument'],
   ['COMPOSITIONS', 'scored programmes · protocol × duration × reading'],
 ];
 
@@ -39,8 +41,15 @@ const clean = id => id.replace(/[-_]/g, ' ').toUpperCase();
 // derive a protocol spec sheet from a compose config
 function specFromCompose(c) {
   const s = {};
-  s.CARRIER = c.drone === false ? '— (field only)' : `${c.carrier || 136.10} Hz`;
-  if (c.wave) s.VOICE = c.wave === 'prophet' ? 'PROPHET-5 · measured fingerprint' : clean(c.wave);
+  s.CARRIER = c.drone === false
+    ? (c.suiteId ? `${c.carrier || 136.10} Hz · root` : '— (field only)')
+    : `${c.carrier || 136.10} Hz`;
+  const voiceW = c.wave || c.suiteWave;
+  if (voiceW) s.VOICE = voiceW === 'prophet' ? 'PROPHET-5 · measured fingerprint' : clean(voiceW);
+  if (c.suiteId) {
+    const su = SUITES.find(x => x.id === c.suiteId);
+    if (su) { s.PROGRESSION = su.chords.map(k => k.label).join(' · '); s.CLOCK = 'BREATH'; }
+  }
   s.MODE = c.beat ? `${MODE[c.beatMode || 'binaural']} · ${c.beat} Hz` : 'CONTINUOUS';
   s.ENVIRONMENT = ENV[c.chamber || 'synth'] || 'SYNTHETIC';
   if (c.ambience && c.ambience.length)
@@ -202,6 +211,37 @@ const INSTRUMENTS = [
       ambience: [{ id: 'prophet-aigu', file: 'prophet_aigu.ogg', level: 0.3 }] } },
 ];
 
+// ---- CATEGORY 06 · DRIFTS — ambient chord fields, voiced by the Prophet ----
+// Cadence-averse progressions after the sound-healing / minimalist canon,
+// turning one chord per breath, the whole pool wearing the Prophet-5
+// fingerprint. The drone is off — the chord field itself is the ground.
+const DRIFTS = [
+  { id: 'dr-paradis', kind: 'compose', code: 'DRF-01', name: 'PARADIS', meta: 'C · minor wander',
+    rev: '1.0', tier: 'ambient chord field · after Celer',
+    note: 'a minor field falling to its relative major and returning — voiced by the Prophet, one chord per breath. Elapsed Paradise, transposed to C.',
+    config: { carrier: 130.81, drone: false, suiteWave: 'prophet', suiteId: 'drift-1', chamber: 'glass', lens: 4, spread: 0.6, cutoff: 2400 } },
+  { id: 'dr-bracelets', kind: 'compose', code: 'DRF-02', name: 'BRACELETS', meta: 'G · one chord breathing',
+    rev: '1.0', tier: 'ambient chord field · after Celer',
+    note: 'a single minor chord opening and closing a seventh, nothing more — the whole piece is one breath held and released. Kept dark and close.',
+    config: { carrier: 146.83, drone: false, suiteWave: 'prophet', suiteId: 'drift-2', chamber: 'deep', lens: 6, spread: 0.4, cutoff: 1700 } },
+  { id: 'dr-sentier', kind: 'compose', code: 'DRF-03', name: 'SENTIER', meta: 'A · descending sevenths',
+    rev: '1.0', tier: 'ambient chord field · after Billy Childs',
+    note: 'a root walking down — A, G♯, F, E — under still minor sevenths, ending on a suspension that never resolves. The Path Among the Trees.',
+    config: { carrier: 220.00, drone: false, suiteWave: 'prophet', suiteId: 'drift-3', chamber: 'glass', lens: 2, spread: 0.7, cutoff: 2200 } },
+  { id: 'dr-clairiere', kind: 'compose', code: 'DRF-04', name: 'CLAIRIÈRE', meta: 'E♭ · three bright fields',
+    rev: '1.0', tier: 'ambient chord field · after Apje',
+    note: 'three major fields, the middle one borrowed from far off — bright, unhurried, no shadow. Opened wide and airy.',
+    config: { carrier: 155.56, drone: false, suiteWave: 'prophet', suiteId: 'drift-4', chamber: 'shimmer', lens: 4, spread: 0.85, cutoff: 3200 } },
+  { id: 'dr-aeroport', kind: 'compose', code: 'DRF-05', name: 'AÉROPORT', meta: 'D · no cadence',
+    rev: '1.0', tier: 'ambient chord field · after Eno',
+    note: 'maj-sevenths that return without ever arriving — no dominant, no home, only the turning. Music for Airports, on the breath.',
+    config: { carrier: 146.83, drone: false, suiteWave: 'prophet', suiteId: 'drift-5', chamber: 'glass', lens: 5, spread: 0.75, cutoff: 2800 } },
+  { id: 'dr-voiles', kind: 'compose', code: 'DRF-06', name: 'VOILES', meta: 'whole tone · no ground',
+    rev: '1.0', tier: 'ambient chord field · after Debussy',
+    note: 'parallel ninths planing down by whole tones — a scale with no leading tone, so nothing pulls home. Voiles, opened to the air.',
+    config: { carrier: 130.81, drone: false, suiteWave: 'prophet', suiteId: 'drift-6', chamber: 'grain', lens: 7, spread: 0.85, cutoff: 3400 } },
+];
+
 // tag a fixed category + derived spec onto each list, in order
 function tag(list, category) {
   return list.map(s => ({
@@ -224,6 +264,7 @@ export const BUILTIN_SESSIONS = [
   ...tag(RESEARCH, 'RESEARCH'),
   ...tag(EXPEDITIONS, 'EXPEDITIONS'),
   ...tag(INSTRUMENTS, 'INSTRUMENTS'),
+  ...tag(DRIFTS, 'DRIFTS'),
   ...COMPOSITIONS,
 ];
 

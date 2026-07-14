@@ -365,6 +365,12 @@ function launchSession(session) {
     suite.setPitch(c.pitch || 0);
     suite.setClock('breath');
     suite.select(c.suiteId || '');
+    // the chord pool can wear its own timbre (a DRIFT field voiced by the
+    // Prophet); the filter aperture and stereo spread shape the character —
+    // some fields sit closed and dark, others open and airy
+    if (c.suiteWave) audio.setSuiteWave(c.suiteWave);
+    if (c.cutoff) audio.setCutoff(c.cutoff);
+    if (typeof c.spread === 'number') audio.setSuiteSpread(c.spread);
     audio.setChamberIR(c.chamber || 'synth');
     audio.ambienceClear();
     for (const a of (c.ambience || []))

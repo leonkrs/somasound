@@ -9,6 +9,8 @@ import { CHAMBERS } from '../engine/chamber.js';
 import { PROTOCOLS } from '../engine/seance.js';
 import { EXPERIENCES } from '../experiences.js';
 import { PROVENANCE } from '../provenance.js';
+import { BANKS, BANK_ORDER, derive, resolve, mintSeed } from '../engine/pandora.js';
+import { saveSession } from '../library.js';
 
 const WAVES = [
   { id: 'sine', label: 'SIN' },
@@ -336,6 +338,104 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
     spanBtns.forEach((b, i) => b.classList.toggle('active', i + 1 === arranger.arp.span));
   }
   syncArp();
+
+  // ---------- PANDORA ----------
+  // an intention, seeded into a field. Pick an intention, turn the INTENTION
+  // knob, and a seed composes a coherent field from the instrument's own
+  // parts — a healing carrier, a suite progression, the Prophet voice, a
+  // chamber, one field layer. The knob thresholds the field live (brightness,
+  // spread, movement, presence) without re-deriving; VARY mints a new seed;
+  // KEEP files the exact field in the library, reproducible by its seed.
+  const r2 = f => Math.round(f * 100) / 100;
+  let panBank = 'derive';
+  let panSeed = null;
+  let panD = null;
+  let panIntent = BANKS.derive.intention;
+
+  const pan = section(root, 'PANDORA', 'orientation');
+  const panBankRow = el('div', 'ratio-row');
+  const panBankBtns = BANK_ORDER.map(id => {
+    const b = el('button', 'ratio-btn');
+    b.textContent = BANKS[id].label;
+    b.title = BANKS[id].note;
+    b.addEventListener('click', () => panSetBank(id));
+    panBankRow.appendChild(b);
+    return b;
+  });
+  pan.appendChild(panBankRow);
+  sliderRow(pan, 'INTENTION', 0, 100, Math.round(panIntent),
+            v => { panIntent = v; if (panD) panTune(); },
+            v => String(Math.round(v)));
+  const panActions = el('div', 'plate-actions');
+  const varyBtn = el('button', 'plate-btn');
+  varyBtn.textContent = 'VARY';
+  varyBtn.title = 'mint a new seed — a different field, same intention';
+  varyBtn.addEventListener('click', () => { if (panD) panVary(); else panSetBank(panBank); });
+  const keepBtn = el('button', 'plate-btn');
+  keepBtn.textContent = 'KEEP';
+  keepBtn.title = 'file this exact field in the library, reproducible by its seed';
+  keepBtn.addEventListener('click', panKeep);
+  panActions.append(varyBtn, keepBtn);
+  pan.appendChild(panActions);
+  const panRead = el('div', 'annotation');
+  pan.appendChild(panRead);
+
+  function panSync() {
+    panBankBtns.forEach((b, i) => b.classList.toggle('active', BANK_ORDER[i] === panBank));
+    panRead.textContent = panD
+      ? `${BANKS[panBank].label} · #${panD.seedHex} · ${panD.suiteName} · ${panD.progression}`
+      : BANKS[panBank].note;
+  }
+  function panApplyField() {
+    const r = resolve(panD, panIntent);
+    audio.setMasterTune(0);
+    audio.setVoice(0, { on: r.droneLevel > 0, freq: r2(r.carrier), wave: 'prophet', level: r.droneLevel });
+    audio.setVoice(1, { on: false });
+    audio.setVoice(2, { on: false });
+    audio.setSuiteWave('prophet');
+    suiteEngine.setPitch(0);
+    suiteEngine.setClock(r.clock);
+    suiteEngine.select(r.suiteId);
+    audio.setCutoff(r.cutoff);
+    audio.setSuiteSpread(r.spread);
+    audio.setChamberIR(r.chamber);
+    audio.ambienceClear();
+    audio.ambienceAdd(panD.layer.id, `assets/bank/${panD.layer.file}`, r.layerLevel);
+    panSync();
+  }
+  function panTune() { // the INTENTION knob: threshold the field live, no re-derive
+    const r = resolve(panD, panIntent);
+    audio.setCutoff(r.cutoff);
+    audio.setSuiteSpread(r.spread);
+    suiteEngine.setClock(r.clock);
+    audio.ambienceSetLevel(panD.layer.id, r.layerLevel);
+    audio.setVoice(0, { on: r.droneLevel > 0, level: r.droneLevel });
+  }
+  function panVary() { panSeed = mintSeed(); panD = derive(panBank, panSeed); panApplyField(); }
+  function panSetBank(id) {
+    panBank = id; panIntent = BANKS[id].intention;
+    panSeed = mintSeed(); panD = derive(id, panSeed); panApplyField();
+  }
+  function panKeep() {
+    if (!panD) return;
+    const r = resolve(panD, panIntent);
+    const b = BANKS[panBank];
+    const sess = {
+      id: `pan-${panBank}-${panD.seedHex}`, kind: 'compose',
+      code: `PAN·${panD.seedHex.slice(0, 4).toUpperCase()}`,
+      name: `PANDORA ${b.label}`, meta: `#${panD.seedHex}`, rev: '1.0',
+      tier: 'orientation · seeded field, reproducible',
+      note: `${b.note} — ${panD.progression} · intention ${Math.round(panIntent)}`,
+      config: {
+        carrier: r2(r.carrier), drone: false, suiteWave: 'prophet', suiteId: r.suiteId,
+        chamber: r.chamber, spread: r.spread, cutoff: r.cutoff,
+        ambience: [{ id: panD.layer.id, file: panD.layer.file, level: r.layerLevel }],
+      },
+    };
+    saveSession(sess);
+    panRead.textContent = `KEPT · ${sess.code} — filed in the library under SAVED`;
+  }
+  panSync();
 
   // ---------- OSCILLATOR BANK ----------
   const bank = section(root, 'OSCILLATOR BANK');
