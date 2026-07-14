@@ -240,22 +240,22 @@ const LIB = {
   // DRIFT — ambient chord fields after the sound-healing / minimalist canon.
   // Slow, cadence-averse, made to turn on the breath and be voiced by a pad.
   drift: ['minor', [
-    { raw: true, note: 'after Celer · Elapsed Paradise — a minor field falling to its relative major and returning', chords: [
-      { label: 'i',  offsets: [-12, 0, 3, 7, 12] },
-      { label: 'vi', offsets: [-15, -3, 0, 4, 9] },
-      { label: 'I',  offsets: [-12, 0, 4, 7, 12] },
-      { label: 'i',  offsets: [-12, 0, 3, 7, 12] },
+    { raw: true, note: 'after Aphex Twin · Stone in Focus — I–IV–V under a maj7/dom7 veil, sunk to the sub and filtered almost shut, barely moving', chords: [
+      { label: 'I∆',  offsets: [-12,  0, 4, 7, 11] },
+      { label: 'IV∆', offsets: [-19, -7, -3, 0, 4] },
+      { label: 'V7',  offsets: [-17, -5, -1, 2, 5] },
+      { label: 'I7',  offsets: [-12,  0, 4, 7, 10] },
     ]},
-    { raw: true, note: 'after Celer · Bracelets Passed to Spanish Hands — one chord breathing, a seventh opening and closing', chords: [
-      { label: 'i',  offsets: [-12, 0, 3, 7, 12] },
-      { label: 'i⁷', offsets: [-12, 0, 3, 7, 10] },
-      { label: 'i',  offsets: [-12, 0, 3, 7, 12] },
+    { raw: true, note: 'after Aphex Twin · Xtal — a minor seventh sliding to its relative major on shared tones, almost nothing moving', chords: [
+      { label: 'i⁷',  offsets: [-12,  0, 3, 7, 10] },
+      { label: 'VI∆', offsets: [-16, -4, 0, 3, 7] },
+      { label: 'III', offsets: [-14, -2, 3, 7, 10] },
     ]},
-    { raw: true, note: 'after Billy Childs · The Path Among the Trees — a root walking down under still minor sevenths, the last a suspension', chords: [
-      { label: 'i⁷',   offsets: [-12,  0, 3, 7, 10] },
-      { label: 'vii⁷', offsets: [-13, -1, 2, 6,  9] },
-      { label: 'vi⁷',  offsets: [-16, -4, -1, 3, 6] },
-      { label: 'Vsus', offsets: [-17, -5, 0, 2,  7] },
+    { raw: true, note: 'after Aphex Twin · Rhubarb — a bright vi-rooted wash with added sixths, nothing hurried', chords: [
+      { label: 'vi',  offsets: [-15, -3, 0, 4, 9] },
+      { label: 'IV∆', offsets: [-19, -7, -3, 0, 4] },
+      { label: 'I6',  offsets: [-12,  0, 4, 7, 9] },
+      { label: 'V',   offsets: [-17, -5, -1, 2, 7] },
     ]},
     { key: 'major', sym: 'I IV II I', note: 'after Apje — three bright fields, the middle one borrowed from far off' },
     { key: 'major', sym: 'I∆ iii7 vi9 IV∆', note: 'after Eno · Music for Airports — maj-sevenths that return without ever arriving' },
