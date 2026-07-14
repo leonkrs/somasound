@@ -25,9 +25,11 @@
   <span class="ss-metric"><span class="ss-k">CONFIDENCE</span><span class="ss-v" id="ro-state">—</span></span>
 </div>
 
-<!-- shown only when the module scripts fail to boot (e.g. opened via
-     file:// — browsers block ES modules there). main.js removes it. -->
-<div id="boot-warning" style="position:fixed;inset:0;z-index:99;background:#141218;color:#e6e1d3;font-family:'IBM Plex Mono',monospace;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;">
+<!-- Hidden by default so it never flashes on a normal served load. Revealed
+     only when the module app fails to boot: immediately on file:// (browsers
+     block ES modules there), or via a fallback timer if the modules 404 or
+     throw. main.js sets __somatoneBooted and removes this on success. -->
+<div id="boot-warning" style="position:fixed;inset:0;z-index:99;background:#141218;color:#e6e1d3;font-family:'IBM Plex Mono',monospace;display:none;align-items:center;justify-content:center;text-align:center;padding:24px;">
   <div style="max-width:560px;border:1px solid #2b2733;padding:32px;font-size:12px;line-height:2;">
     <div style="letter-spacing:0.35em;font-weight:500;margin-bottom:16px;">SOMA·TONE — NOT SERVED</div>
     <div style="color:#a39e91;">
@@ -39,6 +41,18 @@
     </div>
   </div>
 </div>
+<script>
+  // Reveal the not-served notice ONLY on a genuine boot failure — never on a
+  // normal served load (main.js sets __somatoneBooted then removes the node).
+  (function () {
+    var show = function () {
+      var w = document.getElementById('boot-warning');
+      if (w) w.style.display = 'flex';
+    };
+    if (location.protocol === 'file:') { show(); return; }
+    setTimeout(function () { if (!window.__somatoneBooted) show(); }, 5000);
+  })();
+</script>
 
 <header id="masthead">
   <div class="wordmark">SOMA<span class="dot">·</span>TONE</div>

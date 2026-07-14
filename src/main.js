@@ -954,7 +954,9 @@ function drawScope() {
   scopectx.stroke();
 }
 
-// modules booted — dismiss the not-served warning
+// modules booted — flag it (so the fallback timer stands down) and dismiss
+// the not-served warning
+window.__somatoneBooted = true;
 document.getElementById('boot-warning')?.remove();
 
 // ---------- the bench remembers ----------
