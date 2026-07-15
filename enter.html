@@ -25,6 +25,21 @@ header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;
 .lede{max-width:640px;font-size:12px;line-height:2;color:var(--ivory-dim);margin:26px 0 34px}
 .lede em{font-style:normal;color:var(--ivory)}
 
+.generate{margin:0 0 30px}
+.gen-label{font-size:10px;letter-spacing:.18em;color:var(--ash);text-transform:uppercase;margin-bottom:14px}
+.gen-chips{display:flex;gap:10px;flex-wrap:wrap}
+.chip{
+  display:flex;flex-direction:column;gap:3px;text-decoration:none;
+  border:1px solid var(--rule);background:var(--void-warm);color:var(--ivory);
+  padding:13px 20px;font-size:13px;letter-spacing:.1em;
+  transition:border-color .3s,background .3s,transform .3s;
+}
+.chip span{font-size:8.5px;letter-spacing:.14em;color:var(--copper);text-transform:uppercase}
+.chip:hover,.chip:focus-visible{border-color:var(--copper);background:#1b1721;transform:translateY(-2px);outline:none}
+.or-line{display:flex;align-items:center;gap:14px;margin:0 0 22px;color:var(--ash)}
+.or-line::before,.or-line::after{content:"";height:1px;flex:1;background:var(--rule-soft)}
+.or-line span{font-size:9px;letter-spacing:.2em;text-transform:uppercase;white-space:nowrap}
+
 .rooms{
   flex:1; display:grid; gap:14px;
   grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
@@ -66,8 +81,21 @@ footer{margin-top:34px;display:flex;align-items:center;justify-content:space-bet
   <div class="doc">Laboratory for somatic acoustics · SM-01</div>
 </header>
 
-<p class="lede">Six rooms. Each is a field of sound that turns on your breath — <em>voice-free,
-made on this device, nothing recorded.</em> Choose one and enter. The full instrument waits behind it.</p>
+<p class="lede">A field of sound that turns on your breath — <em>voice-free, made on this device, nothing recorded.</em>
+Let one be composed for you, or choose a made room. The full instrument waits behind them.</p>
+
+<section class="generate">
+  <div class="gen-label">let a room be composed for your state</div>
+  <div class="gen-chips">
+    <a class="chip" href="index.html?generate=repos">REPOS<span>rest</span></a>
+    <a class="chip" href="index.html?generate=derive">DÉRIVE<span>drift</span></a>
+    <a class="chip" href="index.html?generate=clarte">CLARTÉ<span>clarity</span></a>
+    <a class="chip" href="index.html?generate=rituel">RITUEL<span>ritual</span></a>
+    <a class="chip" href="index.html?generate=vaste">VASTE<span>the far places</span></a>
+  </div>
+</section>
+
+<div class="or-line"><span>or enter a made room</span></div>
 
 <main class="rooms">
   <a class="room" href="index.html?session=se-descente">

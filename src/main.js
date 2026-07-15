@@ -17,6 +17,7 @@ import { encodeWav } from './util/wav.js';
 import { makeZip } from './util/zip.js';
 import { decodeToken, filePlate, downloadPlate } from './engine/record.js';
 import { sealMoment, openMoment, EngineMismatch, momentLink, momentTokenFromURL, ENGINE } from './engine/moment.js';
+import { BANKS as PANDORA_BANKS, derive as pandoraDerive, resolve as pandoraResolve, mintSeed as pandoraSeed } from './engine/pandora.js';
 import { getSession, saveSession } from './library.js';
 import { buildControls } from './ui/controls.js';
 import { PIG, wash } from './lenses/common.js';
@@ -500,6 +501,37 @@ function showRefusal(token, err) {
     refusalEl.hidden = true; exitChamber();
   };
   document.getElementById('chamber-refusal-dismiss').onclick = () => { refusalEl.hidden = true; };
+}
+
+// ---------- GENERATION — Pandora as the seeker's doorway ----------
+// The beauty of Pandora is the generation. Here it is not a bench panel but
+// the door: a seeker chooses a state, a fresh field is composed over the whole
+// library (intention × seed), and it opens as a room. Deterministic underneath
+// — once composed, it captures as an ordinary reproducible moment the seeker
+// can mark or seal.
+function applyPandoraField(r) {
+  resetBench(r.carrier);
+  [0, 1, 2].forEach(i => audio.setVoice(i, { on: r.droneLevel > 0, level: r.droneLevel, wave: 'prophet' }));
+  audio.setSuiteWave('prophet');
+  audio.setBeat(0);
+  suite.setPitch(0);
+  suite.setClock(r.clock);
+  suite.select(r.suiteId);
+  audio.setCutoff(r.cutoff);
+  audio.setSuiteSpread(r.spread);
+  audio.setChamberIR(r.chamber);
+  audio.ambienceClear();
+  if (r.layer) audio.ambienceAdd(r.layer.id, `assets/bank/${r.layer.file}`, r.layerLevel);
+}
+function generateRoom(intention) {
+  const bank = PANDORA_BANKS[intention];
+  if (!bank) return false;
+  const d = pandoraDerive(intention, pandoraSeed());
+  applyPandoraField(pandoraResolve(d, bank.intention));
+  setMode('session', bank.label);
+  roSession.textContent = bank.label;
+  enterChamber(`${bank.label} · ${d.seedHex.slice(0, 4)}`);
+  return true;
 }
 
 // SAVE SESSION — the current state becomes an operator session in the library
@@ -1221,10 +1253,18 @@ try {
   if (saved && Array.isArray(saved.voices)) applyRecipe(saved);
 } catch { /* an unreadable memory is no memory */ }
 
+// arriving from the door with a state to generate (index.html?generate=<bank>):
+// Pandora composes a fresh room over the whole library and opens it.
+let didGenerate = false;
+try {
+  const wantGenerate = new URLSearchParams(location.search).get('generate');
+  if (wantGenerate) didGenerate = generateRoom(wantGenerate);
+} catch { /* a bad state just opens the free instrument */ }
+
 // arriving from a shared moment (index.html?m=<token>): open it as a room.
 // The version pin decides — a foreign engine is refused, not silently played.
 try {
-  const mToken = momentTokenFromURL();
+  const mToken = didGenerate ? null : momentTokenFromURL();
   if (mToken) {
     try {
       const r = openMoment(mToken);        // throws EngineMismatch on drift
