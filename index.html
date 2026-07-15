@@ -187,12 +187,18 @@
     <span id="chamber-name">CHAMBER</span>
     <span id="chamber-clock">00:00</span>
   </div>
-  <button id="chamber-engage" class="ch-btn ch-engage">ENGAGE</button>
-  <label class="ch-veil" title="Draw the room closer or open it — the aperture of the field">VEIL
-    <input id="chamber-veil" type="range" min="0" max="100" value="60"></label>
-  <button id="chamber-mark" class="ch-btn" title="Mark this room into your bank — a track the engine re-grows">◆ MARK</button>
-  <button id="chamber-seal" class="ch-btn" title="Seal this exact field into a link — reproducible on any instrument of this version">SEAL &amp; SHARE</button>
-  <button id="chamber-bench" class="ch-btn ch-ghost" title="Reveal the full instrument">OPEN BENCH</button>
+  <div class="ch-group">
+    <button id="chamber-engage" class="ch-btn ch-engage">ENGAGE</button>
+    <label class="ch-veil" title="Draw the room closer or open it — the aperture of the field">VEIL
+      <input id="chamber-veil" type="range" min="0" max="100" value="60"></label>
+  </div>
+  <div class="ch-group">
+    <button id="chamber-mark" class="ch-btn" title="Mark this room into your bank — a track the engine re-grows">◆ MARK</button>
+    <button id="chamber-seal" class="ch-btn" title="Seal this exact field into a link — reproducible on any instrument of this version">SEAL &amp; SHARE</button>
+  </div>
+  <div class="ch-group">
+    <button id="chamber-bench" class="ch-btn ch-ghost" title="Reveal the full instrument">OPEN BENCH</button>
+  </div>
 </div>
 
 <div id="chamber-refusal" hidden>

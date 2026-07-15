@@ -1093,42 +1093,61 @@ body.chamber #masthead {
   position: absolute; top: 0; left: 0; right: 0; z-index: 55;
   border-bottom: none; background: transparent; pointer-events: none;
 }
+body.chamber #masthead .wordmark { opacity: 0.55; transition: opacity 1.2s ease; }
 body.chamber #lens-caption { opacity: 0.45; }
+/* the lock badge recedes in the room — present, never loud */
+body.chamber #session-badge { opacity: 0.5; border-top-color: var(--rule); }
 
+/* the chamber bar: one quiet instrument strip — a plate, not glass */
 #chamber-bar {
-  position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom));
+  position: fixed; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom));
   transform: translateX(-50%); z-index: 60;
-  display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center;
-  max-width: 94vw; padding: 12px 18px;
-  background: color-mix(in srgb, var(--void) 76%, transparent);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  display: flex; align-items: center; gap: 10px 0; flex-wrap: wrap; justify-content: center;
+  width: max-content; max-width: 94vw; padding: 11px 10px;
+  background: color-mix(in srgb, var(--void) 93%, transparent);
   border: 1px solid var(--rule);
+  animation: ch-arrive 1.6s ease both;
 }
+@keyframes ch-arrive { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #chamber-bar { animation: none; } }
 #chamber-bar[hidden] { display: none; }
-.ch-head { display: flex; flex-direction: column; gap: 2px; font-family: var(--mono); padding-right: 4px; }
-#chamber-name { font-size: 11px; letter-spacing: .2em; color: var(--ivory); text-transform: uppercase; }
-#chamber-clock { font-size: 10px; color: var(--ash); letter-spacing: .12em; }
+.ch-head { display: flex; flex-direction: column; gap: 3px; font-family: var(--mono); padding: 0 18px 0 10px; }
+#chamber-name { font-size: 11px; letter-spacing: .22em; color: var(--ivory); text-transform: uppercase; white-space: nowrap; }
+#chamber-clock { font-size: 9px; color: var(--ash); letter-spacing: .14em; font-variant-numeric: tabular-nums; }
+.ch-group { display: flex; align-items: center; gap: 2px; padding: 0 10px;
+  border-left: 1px solid var(--rule-soft); }
 .ch-btn {
-  font-family: var(--mono); font-size: 10px; letter-spacing: .16em; text-transform: uppercase;
-  color: var(--ivory-dim); background: none; border: 1px solid var(--rule);
-  padding: 11px 15px; cursor: pointer; white-space: nowrap;
+  font-family: var(--mono); font-size: 9px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase;
+  color: var(--ivory-dim); background: none; border: 1px solid transparent;
+  padding: 10px 13px; cursor: pointer; white-space: nowrap;
+  transition: color .35s, border-color .35s;
 }
-.ch-btn:hover { color: var(--ivory); border-color: var(--ash); }
+.ch-btn:hover { color: var(--ivory); border-color: var(--rule); }
+.ch-engage { border-color: var(--rule); background: var(--plate); letter-spacing: .25em; min-width: 84px; }
 .ch-engage.on { color: var(--copper); border-color: var(--copper); }
 .ch-ghost { color: var(--ash); }
-.ch-veil { display: flex; align-items: center; gap: 9px; font-family: var(--mono);
-  font-size: 9px; letter-spacing: .16em; color: var(--ash); }
-#chamber-veil { -webkit-appearance: none; appearance: none; width: 118px; height: 2px;
-  background: var(--rule); outline: none; }
-#chamber-veil::-webkit-slider-thumb { -webkit-appearance: none; width: 15px; height: 15px;
-  background: var(--ivory); cursor: pointer; border-radius: 0; }
-#chamber-veil::-moz-range-thumb { width: 15px; height: 15px; background: var(--ivory);
+.ch-veil { display: flex; align-items: center; gap: 10px; font-family: var(--mono);
+  font-size: 9px; letter-spacing: .2em; color: var(--ash); padding: 0 6px 0 14px; cursor: ew-resize; }
+#chamber-veil { -webkit-appearance: none; appearance: none; width: 132px; height: 14px;
+  background: transparent; outline: none; cursor: ew-resize; }
+#chamber-veil::-webkit-slider-runnable-track { height: 1px; background: var(--rule); }
+#chamber-veil::-webkit-slider-thumb { -webkit-appearance: none; width: 3px; height: 13px;
+  margin-top: -6px; background: var(--ivory-dim); cursor: ew-resize; border-radius: 0; }
+#chamber-veil:hover::-webkit-slider-thumb { background: var(--ivory); }
+#chamber-veil::-moz-range-track { height: 1px; background: var(--rule); }
+#chamber-veil::-moz-range-thumb { width: 3px; height: 13px; background: var(--ivory-dim);
   border: none; border-radius: 0; }
+@media (max-width: 680px) {
+  #chamber-bar { gap: 8px 0; padding: 10px 8px; }
+  .ch-head { width: 100%; flex-direction: row; align-items: baseline; gap: 12px;
+    justify-content: center; padding: 2px 0 6px; }
+  .ch-group { border-left: none; padding: 0 4px; }
+}
 
 #chamber-refusal {
   position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center;
-  background: color-mix(in srgb, var(--void) 88%, transparent);
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); padding: 24px;
+  background: color-mix(in srgb, var(--void) 94%, transparent);
+  padding: 24px;
 }
 #chamber-refusal[hidden] { display: none; }
 .ch-refusal-panel { max-width: 460px; border: 1px solid var(--rule);
