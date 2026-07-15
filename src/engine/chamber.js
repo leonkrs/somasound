@@ -17,31 +17,35 @@ export const CHAMBERS = [
 const IR_SECONDS = 6;
 const _rawCache = new Map(); // url → ArrayBuffer (decode is per-context)
 
-export function buildImpulse(ctx, { seconds = 3.2, decay = 2.4 } = {}) {
+export function buildImpulse(ctx, { seconds = 3.6, decay = 2.2 } = {}) {
   const rate = ctx.sampleRate;
   const len = Math.floor(seconds * rate);
   const buffer = ctx.createBuffer(2, len, rate);
 
   for (let ch = 0; ch < 2; ch++) {
     const data = buffer.getChannelData(ch);
-    let seed = 0x51ab3 + ch * 7919;
+    // INDEPENDENT noise per ear (not one seed offset) — the two walls decorrelate,
+    // so the room opens wide across the head instead of collapsing to the centre
+    let seed = ch === 0 ? 0x51ab3 : 0x2f9c7d;
     let lp = 0;
     for (let i = 0; i < len; i++) {
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
       const n = seed / 0x3fffffff - 1;
       // the tail darkens: the lowpass closes as the room dies
-      const alpha = 1 - 0.86 * (i / len);
+      const alpha = 1 - 0.88 * (i / len);
       lp += (n - lp) * alpha;
       const t = i / rate;
-      const fadeIn = t < 0.004 ? t / 0.004 : 1; // no direct spike
+      const fadeIn = t < 0.005 ? t / 0.005 : 1; // no direct spike
       data[i] = lp * Math.exp(-t * decay) * fadeIn;
     }
-    // early reflections: the first walls answer
-    const taps = ch === 0 ? [0.011, 0.023, 0.041] : [0.017, 0.031, 0.053];
-    for (const tap of taps) {
+    // early reflections: a denser, decorrelated pattern per ear deepens the room
+    const taps = ch === 0
+      ? [0.009, 0.019, 0.031, 0.047, 0.067]
+      : [0.013, 0.026, 0.039, 0.058, 0.079];
+    taps.forEach((tap, k) => {
       const idx = Math.floor(tap * rate);
-      if (idx < len) data[idx] += 0.5 * Math.exp(-tap * 14) * (ch === 0 ? 1 : -1);
-    }
+      if (idx < len) data[idx] += 0.45 * Math.exp(-tap * 12) * (k % 2 ? -1 : 1) * (ch === 0 ? 1 : -1);
+    });
   }
   return buffer;
 }

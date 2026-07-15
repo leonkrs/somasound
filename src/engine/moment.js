@@ -26,7 +26,7 @@ export const ENGINE_NAME = 'SM-01';
 // BUMP THIS on any reproduction-affecting change the material hash does not
 // already cover (wavetable fingerprints, chamber IRs, preset tables, the
 // applyRecipe clamps). The hash below auto-covers the suite library.
-export const ENGINE_VERSION = '2.0.0';
+export const ENGINE_VERSION = '2.1.0'; // 2.1.0: wider stereo reverb + 4x drive oversampling (sound-quality pass)
 
 // deterministic, isomorphic string hash (FNV-1a, 32-bit). NOT cryptographic —
 // the Ed25519 signature is the security layer. This only guards against a

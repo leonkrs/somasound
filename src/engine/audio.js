@@ -163,7 +163,7 @@ export class AudioEngine {
 
     const shaper = ctx.createWaveShaper();
     shaper.curve = softClipCurve(this.drive);
-    shaper.oversample = '2x';
+    shaper.oversample = '4x'; // cleaner drive — less aliasing on the soft-clip
     const breathGain = ctx.createGain();
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
