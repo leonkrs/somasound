@@ -7,76 +7,121 @@
 <link rel="stylesheet" href="assets/fonts/plex-mono.css">
 <style>
 :root{
-  --void:#141218; --void-warm:#17141b; --rule:#2b2733; --rule-soft:#242028;
-  --ivory:#e6e1d3; --ivory-dim:#a39e91; --ash:#6c675f; --copper:#6fa08c; --iron:#a35f4d;
+  --void:#141218; --void-warm:#18151d; --plate:#1c1922;
+  --rule:#2b2733; --rule-soft:#242028;
+  --ivory:#e6e1d3; --ivory-dim:#a39e91; --ash:#6c675f;
+  --copper:#6fa08c; --amber:#c4a06a; --iron:#a35f4d;
   --mono:"IBM Plex Mono","Input Mono","Berkeley Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
 }
-*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*{margin:0;padding:0;box-sizing:border-box;border-radius:0;-webkit-tap-highlight-color:transparent}
+html{background:var(--void)}
 html,body{min-height:100%}
 body{
   background:var(--void); color:var(--ivory-dim); font-family:var(--mono);
-  display:flex; flex-direction:column; min-height:100vh;
-  padding:max(28px,env(safe-area-inset-top)) 22px calc(22px + env(safe-area-inset-bottom));
+  font-weight:300; display:flex; flex-direction:column; min-height:100vh; min-height:100dvh;
+  padding:max(30px,env(safe-area-inset-top)) clamp(20px,4vw,48px) calc(26px + env(safe-area-inset-bottom));
   -webkit-font-smoothing:antialiased;
 }
-header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:6px}
-.wordmark{font-size:17px;letter-spacing:.28em;color:var(--ivory);font-weight:500}
-.wordmark .dot{color:var(--iron)}
-.doc{font-size:9.5px;letter-spacing:.16em;color:var(--ash);text-transform:uppercase}
-.lede{max-width:640px;font-size:12px;line-height:2;color:var(--ivory-dim);margin:26px 0 34px}
+
+/* the field at standby — behind everything, breathing at 4·6 */
+#threshold-field{position:fixed;inset:0;z-index:0;pointer-events:none}
+body>*{position:relative;z-index:1}
+
+/* the page arrives the way a shimmer does: cold, then present */
+@keyframes arrive{from{opacity:0}to{opacity:1}}
+header,.lede,.standby-line,.generate,.or-line,.rooms,footer{animation:arrive 1.6s ease both}
+.lede{animation-delay:.15s}.standby-line{animation-delay:.3s}
+.generate{animation-delay:.45s}.or-line{animation-delay:.6s}
+.rooms{animation-delay:.7s}footer{animation-delay:.95s}
+@media (prefers-reduced-motion: reduce){
+  header,.lede,.standby-line,.generate,.or-line,.rooms,footer{animation:none}
+}
+
+header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  padding-bottom:14px;border-bottom:1px solid var(--rule-soft)}
+.wordmark{font-size:13px;letter-spacing:.35em;color:var(--ivory);font-weight:500}
+.wordmark .dot{color:var(--amber)}
+.doc{font-size:9px;letter-spacing:.18em;color:var(--ash);text-transform:uppercase}
+
+.lede{max-width:600px;font-size:12px;line-height:2.1;color:var(--ivory-dim);
+  margin:clamp(40px,7vh,84px) 0 10px}
 .lede em{font-style:normal;color:var(--ivory)}
 
-.generate{margin:0 0 30px}
-.gen-label{font-size:10px;letter-spacing:.18em;color:var(--ash);text-transform:uppercase;margin-bottom:14px}
-.gen-chips{display:flex;gap:10px;flex-wrap:wrap}
+/* the one live readout — the landing is the instrument at standby */
+.standby-line{display:flex;align-items:baseline;gap:14px;margin:0 0 clamp(36px,6vh,64px);
+  font-size:9px;letter-spacing:.18em;color:var(--ash);text-transform:uppercase;
+  font-variant-numeric:tabular-nums}
+.standby-line .sl-dot{width:5px;height:5px;background:var(--copper);opacity:.4;align-self:center}
+.standby-line #sl-breath{color:var(--ivory-dim)}
+
+/* engraved section rules */
+.section-rule{display:flex;align-items:center;gap:14px;margin:0 0 18px;color:var(--ash)}
+.section-rule::before,.section-rule::after{content:"";height:1px;flex:1;background:var(--rule-soft)}
+.section-rule::before{flex:0 0 28px}
+.section-rule span{font-size:9px;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap}
+
+.generate{margin:0 0 34px}
+.gen-chips{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));max-width:980px}
+@media (min-width:900px){.gen-chips{grid-template-columns:repeat(5,minmax(0,1fr))}}
 .chip{
-  display:flex;flex-direction:column;gap:3px;text-decoration:none;
-  border:1px solid var(--rule);background:var(--void-warm);color:var(--ivory);
-  padding:13px 20px;font-size:13px;letter-spacing:.1em;
-  transition:border-color .3s,background .3s,transform .3s;
+  display:flex;flex-direction:column;gap:5px;text-decoration:none;
+  border:1px solid var(--rule);border-left-color:var(--rule);background:var(--void-warm);color:var(--ivory);
+  padding:15px 18px 13px;font-size:13px;letter-spacing:.14em;
+  transition:border-color .45s,background .45s;
 }
-.chip span{font-size:8.5px;letter-spacing:.14em;color:var(--copper);text-transform:uppercase}
-.chip:hover,.chip:focus-visible{border-color:var(--copper);background:#1b1721;transform:translateY(-2px);outline:none}
-.or-line{display:flex;align-items:center;gap:14px;margin:0 0 22px;color:var(--ash)}
-.or-line::before,.or-line::after{content:"";height:1px;flex:1;background:var(--rule-soft)}
-.or-line span{font-size:9px;letter-spacing:.2em;text-transform:uppercase;white-space:nowrap}
+.chip .c-sub{font-size:8px;letter-spacing:.18em;color:var(--copper);text-transform:uppercase}
+.chip .c-note{font-size:8px;letter-spacing:.1em;color:var(--ash);text-transform:uppercase}
+.chip:hover,.chip:focus-visible{border-color:var(--ash);border-left-color:var(--copper);
+  background:var(--plate);outline:none}
+
+.or-line{margin:0 0 20px}
 
 .rooms{
   flex:1; display:grid; gap:14px;
-  grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
+  grid-template-columns:repeat(auto-fill,minmax(290px,1fr));
   align-content:start;
 }
 .room{
-  display:block; text-decoration:none; color:inherit;
-  border:1px solid var(--rule); background:var(--void-warm);
-  padding:22px 22px 26px; position:relative; overflow:hidden;
-  transition:border-color .35s, background .35s, transform .35s;
+  display:flex; flex-direction:column; gap:0; text-decoration:none; color:inherit;
+  border:1px solid var(--rule-soft); border-left:1px solid var(--rule);
+  background:var(--void-warm);
+  padding:18px 20px 20px; position:relative;
+  transition:border-color .45s, background .45s;
 }
-.room:hover,.room:focus-visible{border-color:var(--ash);background:#1b1721;transform:translateY(-2px);outline:none}
+.room:hover,.room:focus-visible{border-color:var(--rule);border-left-color:var(--amber);
+  background:var(--plate);outline:none}
 .room::after{
-  content:"ENTER →"; position:absolute; right:22px; bottom:22px;
-  font-size:9px; letter-spacing:.2em; color:var(--ash); opacity:0; transition:opacity .35s;
+  content:"ENTER →"; position:absolute; right:20px; bottom:18px;
+  font-size:8px; letter-spacing:.22em; color:var(--ash); opacity:0; transition:opacity .45s;
 }
-.room:hover::after,.room:focus-visible::after{opacity:1}
-.r-tier{font-size:9px;letter-spacing:.18em;color:var(--ash);text-transform:uppercase}
-.r-name{font-size:20px;letter-spacing:.06em;color:var(--ivory);margin:12px 0 4px}
-.r-meta{font-size:9.5px;letter-spacing:.14em;color:var(--copper);text-transform:uppercase;margin-bottom:14px}
-.r-line{font-size:12px;line-height:1.85;color:var(--ivory-dim);max-width:34ch}
+.room:hover::after,.room:focus-visible::after{opacity:1;color:var(--amber)}
+.r-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+.r-code{font-size:8px;letter-spacing:.24em;color:var(--amber);font-variant-numeric:tabular-nums}
+.r-tier{font-size:8px;letter-spacing:.2em;color:var(--ash);text-transform:uppercase}
+.r-name{font-size:19px;font-weight:300;letter-spacing:.14em;color:var(--ivory)}
+.r-meta{font-size:8.5px;letter-spacing:.16em;color:var(--copper);text-transform:uppercase;margin:5px 0 12px}
+.r-line{font-size:11px;line-height:1.9;color:var(--ivory-dim);max-width:36ch;
+  padding-top:10px;border-top:1px solid var(--rule-soft)}
 
-footer{margin-top:34px;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
-.foot-links{display:flex;gap:20px}
-.foot-links a{font-size:10px;letter-spacing:.16em;color:var(--ash);text-decoration:none;text-transform:uppercase}
+footer{margin-top:clamp(36px,6vh,60px);padding-top:16px;border-top:1px solid var(--rule-soft);
+  display:flex;align-items:baseline;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.foot-links{display:flex;gap:24px}
+.foot-links a{font-size:9px;letter-spacing:.2em;color:var(--ash);text-decoration:none;text-transform:uppercase}
 .foot-links a:hover{color:var(--ivory)}
-.foot-note{font-size:9.5px;letter-spacing:.1em;color:var(--rule-soft);color:#544e5e;max-width:38ch;line-height:1.7;text-align:right}
+.foot-note{font-size:9px;letter-spacing:.08em;color:#544e5e;max-width:40ch;line-height:1.8;text-align:right}
 
-@media (max-width:560px){
+@media (max-width:620px){
   .rooms{grid-template-columns:1fr}
+  .gen-chips{grid-template-columns:repeat(2,1fr)}
   .foot-note{text-align:left}
   footer{flex-direction:column;align-items:flex-start}
+  .lede{margin-top:clamp(28px,5vh,48px)}
 }
 </style>
 </head>
 <body>
+<canvas id="threshold-field" aria-hidden="true"></canvas>
+
 <header>
   <div class="wordmark">SOMA<span class="dot">·</span>TONE</div>
   <div class="doc">Laboratory for somatic acoustics · SM-01</div>
@@ -85,52 +130,59 @@ footer{margin-top:34px;display:flex;align-items:center;justify-content:space-bet
 <p class="lede">A field of sound that turns on your breath — <em>voice-free, made on this device, nothing recorded.</em>
 Let one be composed for you, or choose a made room. The full instrument waits behind them.</p>
 
+<div class="standby-line">
+  <span class="sl-dot"></span>
+  <span>BREATH 4·6</span>
+  <span id="sl-breath">STANDBY</span>
+  <span>CARRIER 136.10 Hz</span>
+</div>
+
 <section class="generate">
-  <div class="gen-label">let a room be composed for your state</div>
+  <div class="section-rule"><span>let a room be composed for your state</span></div>
   <div class="gen-chips">
-    <a class="chip" href="index.html?generate=repos">REPOS<span>rest</span></a>
-    <a class="chip" href="index.html?generate=derive">DÉRIVE<span>drift</span></a>
-    <a class="chip" href="index.html?generate=clarte">CLARTÉ<span>clarity</span></a>
-    <a class="chip" href="index.html?generate=rituel">RITUEL<span>ritual</span></a>
-    <a class="chip" href="index.html?generate=vaste">VASTE<span>the far places</span></a>
+    <a class="chip" href="index.html?generate=repos">REPOS<span class="c-sub">rest</span><span class="c-note">composed on arrival</span></a>
+    <a class="chip" href="index.html?generate=derive">DÉRIVE<span class="c-sub">drift</span><span class="c-note">composed on arrival</span></a>
+    <a class="chip" href="index.html?generate=clarte">CLARTÉ<span class="c-sub">clarity</span><span class="c-note">composed on arrival</span></a>
+    <a class="chip" href="index.html?generate=rituel">RITUEL<span class="c-sub">ritual</span><span class="c-note">composed on arrival</span></a>
+    <a class="chip" href="index.html?generate=vaste">VASTE<span class="c-sub">the far places</span><span class="c-note">composed on arrival</span></a>
   </div>
 </section>
 
-<div class="or-line"><span>or enter a made room</span></div>
+<div class="section-rule or-line"><span>or enter a made room</span></div>
 
 <main class="rooms">
   <a class="room" href="index.html?session=se-descente">
-    <div class="r-tier">descent</div>
+    <div class="r-head"><span class="r-code">RM·01</span><span class="r-tier">descent</span></div>
     <div class="r-name">DESCENTE</div>
     <div class="r-meta">20 min · after the day</div>
     <div class="r-line">Twenty minutes to come down after work — the room lowers around you and lets go.</div>
   </a>
   <a class="room" href="index.html?session=dr-stone">
-    <div class="r-tier">deep</div>
+    <div class="r-head"><span class="r-code">RM·02</span><span class="r-tier">deep</span></div>
     <div class="r-name">STONE</div>
     <div class="r-meta">sub · nearly still</div>
     <div class="r-line">A low room, filtered almost shut — chords felt in the body more than heard.</div>
   </a>
   <a class="room" href="index.html?session=np-nacre">
-    <div class="r-tier">five voices</div>
+    <div class="r-head"><span class="r-code">RM·03</span><span class="r-tier">five voices</span></div>
     <div class="r-name">NACRE</div>
     <div class="r-meta">one chord, breathing</div>
     <div class="r-line">Almost a single chord; only one voice moves at a time, a pearl slowly turning.</div>
   </a>
   <a class="room" href="index.html?session=dr-aeroport">
-    <div class="r-tier">float</div>
+    <div class="r-head"><span class="r-code">RM·04</span><span class="r-tier">float</span></div>
     <div class="r-name">AÉROPORT</div>
     <div class="r-meta">no cadence</div>
     <div class="r-line">Chords that return without ever arriving — nowhere to get to, only the turning.</div>
   </a>
   <a class="room" href="index.html?session=np-halo">
-    <div class="r-tier">bright</div>
+    <div class="r-head"><span class="r-code">RM·05</span><span class="r-tier">bright</span></div>
     <div class="r-name">HALO</div>
     <div class="r-meta">one luminous object</div>
     <div class="r-line">A single bright field whose inner voices exchange places; nothing progresses, the light rotates.</div>
   </a>
   <a class="room" href="index.html?session=cf-mars">
-    <div class="r-tier">elsewhere</div>
+    <div class="r-head"><span class="r-code">RM·06</span><span class="r-tier">elsewhere</span></div>
     <div class="r-name">MARS</div>
     <div class="r-meta">InSight · sol 235</div>
     <div class="r-line">The wind and the ground of another planet, shifted low enough to rest inside.</div>
@@ -145,5 +197,150 @@ Let one be composed for you, or choose a made room. The full instrument waits be
   <div class="foot-note">Headphones deepen it but aren't required. Everything runs on this device;
   nothing is recorded and nothing leaves the machine.</div>
 </footer>
+
+<script>
+// THE FIELD AT STANDBY — the landing is the instrument before ENGAGE.
+// One driver: the resting breath (4s in · 6s out). Nodes are stars, lines are
+// filaments between near neighbours; brightness follows the breath envelope;
+// the pointer injects a local disturbance that settles by damping. Whisper
+// alphas only — the phenomenon stays behind the reading.
+(function () {
+  const cv = document.getElementById('threshold-field');
+  const cx = cv.getContext('2d');
+  const slBreath = document.getElementById('sl-breath');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const IVORY = [230, 225, 211], AMBER = [196, 160, 106], COPPER = [111, 160, 140];
+  const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+  let W = 0, H = 0, DPR = 1, nodes = [], links = [], carrier = null;
+
+  function scatter() {
+    const target = Math.round((W * H) / 26000); // sparser than any lens — this is a margin
+    nodes = [];
+    let guard = 0;
+    while (nodes.length < target && guard++ < target * 40) {
+      const x = 20 + Math.random() * (W - 40);
+      const y = 20 + Math.random() * (H - 40);
+      if (nodes.every(n => (n.x - x) ** 2 + (n.y - y) ** 2 > 72 ** 2)) {
+        nodes.push({
+          x, y, ox: 0, oy: 0, ex: 0,           // offset + excitation (damped)
+          ph: Math.random() * 6.2832,          // drift phase
+          dr: 0.5 + Math.random() * 0.9,       // drift radius, px — barely
+          base: 0.25 + Math.random() * 0.75,   // how much of the breath it carries
+        });
+      }
+    }
+    // filaments: each node to its two nearest neighbours, deduplicated
+    const seen = new Set();
+    links = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const near = nodes.map((n, j) => ({ j, d: (n.x - nodes[i].x) ** 2 + (n.y - nodes[i].y) ** 2 }))
+        .filter(o => o.j !== i).sort((a, b) => a.d - b.d).slice(0, 2);
+      for (const o of near) {
+        const key = i < o.j ? i + ':' + o.j : o.j + ':' + i;
+        if (!seen.has(key) && o.d < 260 ** 2) { seen.add(key); links.push([i, o.j]); }
+      }
+    }
+    // the carrier: the node nearest the golden point carries the amber
+    const gx = W * 0.62, gy = H * 0.36;
+    carrier = nodes.reduce((a, n) =>
+      ((n.x - gx) ** 2 + (n.y - gy) ** 2 < (a.x - gx) ** 2 + (a.y - gy) ** 2 ? n : a), nodes[0]);
+  }
+
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR;
+    cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    scatter();
+    if (reduced) draw(0.5, 4); // one settled frame, mid-breath
+  }
+
+  // the resting breath: 4 in, 6 out — the envelope every quantity follows
+  function envelope(t) {
+    const p = t % 10;
+    const u = p < 4 ? p / 4 : 1 - (p - 4) / 6;
+    return u * u * (3 - 2 * u); // smoothed, no authored easing curves
+  }
+
+  let mx = -1e4, my = -1e4;
+  addEventListener('pointermove', e => { mx = e.clientX; my = e.clientY; }, { passive: true });
+  addEventListener('pointerdown', e => {
+    mx = e.clientX; my = e.clientY;
+    for (const n of nodes) {
+      const d2 = (n.x - mx) ** 2 + (n.y - my) ** 2;
+      if (d2 < 200 ** 2) n.ex = Math.min(1, n.ex + Math.exp(-d2 / (110 * 110)) * 1.2);
+    }
+  }, { passive: true });
+
+  function draw(v, warm) {
+    cx.fillStyle = '#141218';
+    cx.fillRect(0, 0, W, H);
+    const settle = Math.min(1, warm / 8); // cold before it blooms
+
+    cx.lineWidth = 1;
+    for (const [i, j] of links) {
+      const a = nodes[i], b = nodes[j];
+      const braid = (a.base + b.base) / 2;
+      const glow = Math.max(a.ex, b.ex);
+      cx.strokeStyle = rgba(IVORY, (0.018 + 0.05 * v * braid + 0.1 * glow) * settle);
+      cx.beginPath();
+      cx.moveTo(a.x + a.ox, a.y + a.oy);
+      cx.lineTo(b.x + b.ox, b.y + b.oy);
+      cx.stroke();
+    }
+    for (const n of nodes) {
+      const bright = (0.05 + 0.3 * v * n.base + 0.55 * n.ex) * settle;
+      const col = n === carrier ? AMBER : (n.base > 0.85 ? COPPER : IVORY);
+      const x = n.x + n.ox, y = n.y + n.oy;
+      const r = n === carrier ? 2.2 : 1.1;
+      const g = cx.createRadialGradient(x, y, 0, x, y, r * 6);
+      g.addColorStop(0, rgba(col, bright * 0.5));
+      g.addColorStop(1, rgba(col, 0));
+      cx.fillStyle = g;
+      cx.fillRect(x - r * 6, y - r * 6, r * 12, r * 12);
+      cx.fillStyle = rgba(col, Math.min(0.9, bright));
+      cx.fillRect(x - 0.5, y - 0.5, 1, 1);
+    }
+    if (carrier) {
+      cx.font = '8px "IBM Plex Mono", monospace';
+      cx.fillStyle = rgba(AMBER, 0.34 * settle * (0.5 + 0.5 * v));
+      cx.fillText('136.10 Hz', carrier.x + carrier.ox + 8, carrier.y + carrier.oy - 6);
+    }
+  }
+
+  let t0 = performance.now(), t = 0, frame = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - t0) / 1000);
+    t0 = now; t += dt; frame++;
+    const v = envelope(t);
+
+    for (const n of nodes) {
+      // named drivers only: breath drift + pointer excitation, both damped
+      n.ph += dt * 0.22;
+      const tx = Math.cos(n.ph) * n.dr * (0.6 + 0.4 * v);
+      const ty = Math.sin(n.ph * 0.9) * n.dr * (0.6 + 0.4 * v);
+      const d2 = (n.x - mx) ** 2 + (n.y - my) ** 2;
+      const near = Math.exp(-d2 / (130 * 130));
+      n.ex += (near * 0.55 - n.ex) * 0.05;          // critically-damped approach
+      const away = Math.atan2(n.y - my, n.x - mx);
+      n.ox += (tx + Math.cos(away) * n.ex * 7 - n.ox) * 0.06;
+      n.oy += (ty + Math.sin(away) * n.ex * 7 - n.oy) * 0.06;
+    }
+    draw(v, t);
+
+    if (frame % 12 === 0 && slBreath) {
+      const p = t % 10;
+      slBreath.textContent = (p < 4 ? 'IN ' : 'EX ') + v.toFixed(2);
+    }
+    requestAnimationFrame(loop);
+  }
+
+  addEventListener('resize', resize);
+  resize();
+  if (!reduced) requestAnimationFrame(loop);
+})();
+</script>
 </body>
 </html>
