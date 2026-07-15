@@ -22,6 +22,11 @@ Then open http://localhost:8080
 
 - **ENGAGE / SPACE** — engage the tone (audio requires this gesture)
 - **1–9** — rotate the observation lens
+- **L·13 HANDMADE** — an additive hand-dialogue mode. Select the lens, then
+  press inside the aperture to open the on-device camera. Pose is a word;
+  horizontal place selects pitch, height opens the spectrum, nearness gives
+  intensity, movement accents, pinch focuses, and the distance between two
+  hands becomes the spatial conjunction. The live dictionary remains visible.
 - **↑ / ↓** — nudge the carrier frequency
 - **click inside the aperture** — inject a local disturbance (a measurement poke)
 - **EXPERIENCES** (top of rail) — one-tap binaural presets (Δ/θ/Schumann/α/β/γ):
@@ -70,6 +75,7 @@ specimen never changes.
 | L·06 | MAGNETIC | the field around the disturbance |
 | L·07 | BREATH | temporal coherence |
 | L·08 | SPECIMEN | the harmonic form itself (forged in Blender — `blender/specimen.py`) |
+| L·13 | HANDMADE | a visible hand grammar shaping the existing synth |
 
 ## Structure
 
@@ -80,7 +86,8 @@ src/main.js           the instrument loop + lens crossfade
 src/engine/audio.js   signal path: 3 voices → breath gain → analyser → limiter
 src/engine/breath.js  the breath clock (runs even at standby)
 src/presets.js        planetary (Cousto) + meridian calibration series
-src/lenses/*.js       the seven observation lenses
+src/lenses/*.js       the observation and performance lenses
+src/lenses/handmade.js on-device hand grammar → the existing audio engine
 src/ui/controls.js    laboratory controls
 ```
 

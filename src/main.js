@@ -35,10 +35,14 @@ import consolelens from './lenses/console.js';
 import cyclelens from './lenses/cyclelens.js';
 import chainlens from './lenses/chainlens.js';
 import spatiallens from './lenses/spatial.js';
+import handmadelens from './lenses/handmade.js';
 import { CycleEngine } from './engine/cycle.js';
 import { StateEngine } from './engine/state.js';
 
-const LENSES = [field, topology, orbital, cymatics, neural, magnetic, breathlens, specimen, consolelens, cyclelens, chainlens, spatiallens];
+const LENSES = [
+  field, topology, orbital, cymatics, neural, magnetic, breathlens,
+  specimen, consolelens, cyclelens, chainlens, spatiallens, handmadelens,
+];
 
 // ---------- state ----------
 const audio = new AudioEngine();
@@ -202,6 +206,9 @@ function setLens(i) {
     if (LENSES[i].alternate) LENSES[i].alternate();
     return;
   }
+  // A sensing lens owns its sensor only while it is the active optic.
+  // The HANDMADE camera therefore closes as soon as the turret turns away.
+  if (LENSES[active].deactivate) LENSES[active].deactivate();
   previous = active;
   active = i;
   fade = 0;
@@ -1189,6 +1196,7 @@ consolelens.bind(audio, () => ui.refreshVoices()); // the bench needs hands on t
 cyclelens.bind(cycle);                             // the loop needs its engine
 chainlens.bind(audio);                             // the signal path, shaped directly
 spatiallens.bind(audio);                           // the room around the head
+handmadelens.bind(audio, () => ui.refreshVoices());// hand dialogue writes the same engine
 for (const l of LENSES) l.init();
 
 // ---------- the loop ----------

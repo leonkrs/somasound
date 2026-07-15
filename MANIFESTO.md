@@ -300,6 +300,15 @@ field is loud; amplitude is its phosphor; the pigment is a wash —
 amber, leaning iron at saturation. A creature under observation, not a
 spinning asset. Forge: `blender/specimen.py`, headless.
 
+**L·13 — HANDMADE** · *speaking to the field with the hands* (rev. K)
+The camera is not an image source but a local measuring instrument: frames
+never leave the browser and are never displayed. Only the measured hand trace
+enters the aperture. A small visible grammar turns pose into a word, position
+into tone, movement into accent, pinch into focus, and the relation between two
+hands into spatial syntax. The dictionary is part of the instrument, not help
+copy: the operator can see exactly what the field believes was said. The mode
+is additive and owns the camera only while its lens is selected.
+
 ---
 
 ## 07 · INTERACTION PHILOSOPHY

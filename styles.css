@@ -120,7 +120,7 @@ body {
   padding: 0 16px 12px;
 }
 
-/* twelve lenses now — the list scrolls before it ever clips the rail foot */
+/* thirteen lenses now — the list scrolls before it ever clips the rail foot */
 #lens-list {
   min-height: 0;
   overflow-y: auto;
