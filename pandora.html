@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SOMA·TONE — PANDORA · the wander</title>
+<link rel="stylesheet" href="assets/fonts/plex-mono.css">
+<style>
+:root{
+  --void:#141218; --void-warm:#18151d; --plate:#1c1922;
+  --rule:#2b2733; --rule-soft:#242028;
+  --ivory:#e6e1d3; --ivory-dim:#a39e91; --ash:#6c675f;
+  --copper:#6fa08c; --dust-blue:#7e94ad; --amber:#c4a06a;
+  --sage:#98a683; --smoke:#8d7d9d; --iron:#a35f4d;
+  --mono:"IBM Plex Mono","Input Mono","Berkeley Mono",ui-monospace,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box;border-radius:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--void);color:var(--ivory);
+  font-family:var(--mono);font-weight:300;font-size:12px;-webkit-font-smoothing:antialiased}
+
+#wander{position:fixed;inset:0;display:block;cursor:crosshair;touch-action:none}
+
+@keyframes arrive{from{opacity:0}to{opacity:1}}
+header,#pd-bar{animation:arrive 1.6s ease both}
+@media (prefers-reduced-motion: reduce){header,#pd-bar{animation:none}}
+
+header{
+  position:fixed;top:0;left:0;right:0;z-index:5;
+  display:flex;align-items:baseline;justify-content:space-between;gap:16px;
+  padding:max(18px,env(safe-area-inset-top)) 20px 0;pointer-events:none;
+}
+header a{pointer-events:auto}
+.wordmark{font-size:13px;font-weight:500;letter-spacing:.35em;color:var(--ivory);white-space:nowrap}
+.wordmark .dot{color:var(--amber)}
+.doc-ref{font-size:9px;letter-spacing:.18em;color:var(--ash);text-transform:uppercase;white-space:nowrap}
+.door-link{font-size:9px;letter-spacing:.2em;color:var(--ash);text-decoration:none;text-transform:uppercase}
+.door-link:hover{color:var(--ivory)}
+
+#pd-bar{
+  position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));
+  transform:translateX(-50%);z-index:6;
+  display:flex;align-items:center;gap:10px 0;flex-wrap:wrap;justify-content:center;
+  width:max-content;max-width:94vw;padding:10px;
+  background:color-mix(in srgb, var(--void) 93%, transparent);
+  border:1px solid var(--rule);
+}
+.pd-group{display:flex;align-items:center;gap:2px;padding:0 10px;border-left:1px solid var(--rule-soft)}
+.pd-group:first-child{border-left:none}
+.pd-btn{
+  font-family:var(--mono);font-size:9px;font-weight:500;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--ivory-dim);background:none;border:1px solid transparent;
+  padding:10px 12px;cursor:pointer;white-space:nowrap;transition:color .35s,border-color .35s;
+}
+.pd-btn:hover{color:var(--ivory);border-color:var(--rule)}
+.pd-btn.active{color:var(--amber);border-color:var(--rule)}
+.pd-btn.hold{border-color:var(--rule);background:var(--plate)}
+.pd-btn.on{color:var(--copper);border-color:var(--copper)}
+
+#pd-status{
+  position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));
+  transform:translateX(-50%);z-index:5;
+  font-size:9px;letter-spacing:.14em;color:var(--ash);text-transform:uppercase;
+  white-space:nowrap;pointer-events:none;
+}
+@media (max-width:680px){
+  .doc-ref{display:none}
+  #pd-bar{gap:8px 0;padding:8px 6px}
+  .pd-group{border-left:none;padding:0 4px}
+  .pd-btn{padding:9px 9px}
+}
+</style>
+</head>
+<body>
+
+<canvas id="wander"></canvas>
+
+<header>
+  <div class="wordmark">SOMA<span class="dot">·</span>TONE</div>
+  <div class="doc-ref">PANDORA · THE WANDER · an orientation of the field, not a protocol</div>
+  <a class="door-link" href="enter.html">← THE DOOR</a>
+</header>
+
+<div id="pd-status"></div>
+
+<div id="pd-bar">
+  <div class="pd-group" id="pd-banks"></div>
+  <div class="pd-group">
+    <button id="pd-standby" class="pd-btn hold" title="ENGAGE the field, or let it go — sound is a gesture, never an autoplay">ENGAGE</button>
+    <button id="pd-vary" class="pd-btn" title="mint a new seed — a different field, same state, same intention">VARY</button>
+  </div>
+  <div class="pd-group">
+    <button id="pd-keep" class="pd-btn" title="file this exact field in the library — reproducible by its seed, forever">KEEP</button>
+    <button id="pd-room" class="pd-btn" title="keep the field and enter it as a room">OPEN AS ROOM</button>
+  </div>
+</div>
+
+<script type="module" src="src/pandora-page.js"></script>
+</body>
+</html>
