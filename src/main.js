@@ -928,6 +928,7 @@ function captureRecipe() {
     complexity: arranger.complexity,
     stems: { ...audio.stems },
     suiteWave: audio.suiteWave,
+    prophetReal: audio.prophetReal, // the A/B carrier — a versioned engine asset, so reproducible
     seance: {
       protocol: seanceCtl.state.protocolId,
       minutes: seanceCtl.state.minutes,
@@ -1020,6 +1021,10 @@ function applyRecipe(r) {
       seanceCtl.state.vector = r.seance.vector;
   }
   if (Number.isInteger(r.lens) && r.lens >= 0 && r.lens < LENSES.length) setLens(r.lens);
+  // the A/B real-pad carrier — reproduce it only when engaged, so opening a
+  // moment at standby never prematurely builds the audio context
+  if (audio.nodes) audio.setProphetReal(!!r.prophetReal);
+  else audio.prophetReal = !!r.prophetReal;
   rebuildControls();
   updateCarrierReadout();
 }
