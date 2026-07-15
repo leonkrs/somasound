@@ -18,6 +18,7 @@ import { makeZip } from './util/zip.js';
 import { decodeToken, filePlate, downloadPlate } from './engine/record.js';
 import { sealMoment, openMoment, EngineMismatch, momentLink, momentTokenFromURL, ENGINE } from './engine/moment.js';
 import { BANKS as PANDORA_BANKS, derive as pandoraDerive, resolve as pandoraResolve, mintSeed as pandoraSeed } from './engine/pandora.js';
+import { BREATH_PLANS } from './engine/breathplans.js';
 import { getSession, saveSession } from './library.js';
 import { buildControls } from './ui/controls.js';
 import { PIG, wash } from './lenses/common.js';
@@ -33,10 +34,11 @@ import specimen from './lenses/specimen.js';
 import consolelens from './lenses/console.js';
 import cyclelens from './lenses/cyclelens.js';
 import chainlens from './lenses/chainlens.js';
+import spatiallens from './lenses/spatial.js';
 import { CycleEngine } from './engine/cycle.js';
 import { StateEngine } from './engine/state.js';
 
-const LENSES = [field, topology, orbital, cymatics, neural, magnetic, breathlens, specimen, consolelens, cyclelens, chainlens];
+const LENSES = [field, topology, orbital, cymatics, neural, magnetic, breathlens, specimen, consolelens, cyclelens, chainlens, spatiallens];
 
 // ---------- state ----------
 const audio = new AudioEngine();
@@ -532,6 +534,30 @@ function generateRoom(intention) {
   setMode('session', bank.label);
   roSession.textContent = bank.label;
   enterChamber(`${bank.label} · ${d.seedHex.slice(0, 4)}`);
+  return true;
+}
+
+// ---------- the BREATH planet: the field paces you through a practice ----------
+function startBreath(id) {
+  const p = BREATH_PLANS.find(x => x.id === id);
+  if (!p) return false;
+  const f = p.field;
+  resetBench(f.carrier);
+  [0, 1, 2].forEach(i => audio.setVoice(i, { on: false, wave: 'prophet' }));
+  audio.setSuiteWave('prophet');
+  audio.setBeat(0);
+  suite.setPitch(0);
+  suite.setClock('breath');
+  suite.select(f.suiteId);
+  audio.setCutoff(f.cutoff);
+  audio.setSuiteSpread(f.spread);
+  audio.setChamberIR(f.chamber);
+  audio.ambienceClear();
+  breath.setRatio(p.breath.inhale, p.breath.hold, p.breath.exhale);
+  setLens(6); // L·07 BREATH — the visual pacer leads the practice
+  setMode('session', p.name);
+  roSession.textContent = p.name;
+  enterChamber(`BREATH · ${p.name}`);
   return true;
 }
 
@@ -1162,6 +1188,7 @@ saveStemsBtn.addEventListener('click', () => withRenderLock(saveStemsBtn, async 
 consolelens.bind(audio, () => ui.refreshVoices()); // the bench needs hands on the engine
 cyclelens.bind(cycle);                             // the loop needs its engine
 chainlens.bind(audio);                             // the signal path, shaped directly
+spatiallens.bind(audio);                           // the room around the head
 for (const l of LENSES) l.init();
 
 // ---------- the loop ----------
@@ -1277,8 +1304,11 @@ try {
 // Pandora composes a fresh room over the whole library and opens it.
 let didGenerate = false;
 try {
-  const wantGenerate = new URLSearchParams(location.search).get('generate');
-  if (wantGenerate) didGenerate = generateRoom(wantGenerate);
+  const params = new URLSearchParams(location.search);
+  const wantGenerate = params.get('generate');
+  const wantBreath = params.get('breath');
+  if (wantBreath) didGenerate = startBreath(wantBreath);
+  else if (wantGenerate) didGenerate = generateRoom(wantGenerate);
 } catch { /* a bad state just opens the free instrument */ }
 
 // arriving from a shared moment (index.html?m=<token>): open it as a room.

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SOMA·TONE — breath</title>
+<link rel="stylesheet" href="assets/fonts/plex-mono.css">
+<style>
+:root{
+  --void:#141218; --void-warm:#17141b; --rule:#2b2733; --rule-soft:#242028;
+  --ivory:#e6e1d3; --ivory-dim:#a39e91; --ash:#6c675f; --copper:#6fa08c; --iron:#a35f4d; --amber:#c4a06a;
+  --mono:"IBM Plex Mono","Input Mono","Berkeley Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{min-height:100%}
+body{
+  background:var(--void); color:var(--ivory-dim); font-family:var(--mono);
+  display:flex; flex-direction:column; min-height:100vh;
+  padding:max(28px,env(safe-area-inset-top)) 22px calc(22px + env(safe-area-inset-bottom));
+  -webkit-font-smoothing:antialiased;
+}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:6px}
+.wordmark{font-size:17px;letter-spacing:.28em;color:var(--ivory);font-weight:500}
+.wordmark .dot{color:var(--iron)}
+.doc{font-size:9.5px;letter-spacing:.16em;color:var(--ash);text-transform:uppercase}
+.lede{max-width:640px;font-size:12px;line-height:2;color:var(--ivory-dim);margin:26px 0 30px}
+.lede em{font-style:normal;color:var(--ivory)}
+
+.plans{flex:1;display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));align-content:start}
+.plan{
+  display:block;text-decoration:none;color:inherit;position:relative;overflow:hidden;
+  border:1px solid var(--rule);background:var(--void-warm);padding:22px 22px 24px;
+  transition:border-color .35s,background .35s,transform .35s;
+}
+.plan:hover,.plan:focus-visible{border-color:var(--ash);background:#1b1721;transform:translateY(-2px);outline:none}
+.plan::after{content:"BEGIN →";position:absolute;right:22px;bottom:22px;font-size:9px;letter-spacing:.2em;color:var(--ash);opacity:0;transition:opacity .35s}
+.plan:hover::after,.plan:focus-visible::after{opacity:1}
+.p-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.p-name{font-size:19px;letter-spacing:.06em;color:var(--ivory)}
+.p-tier{font-size:8px;letter-spacing:.16em;color:var(--ash);text-transform:uppercase;border:1px solid var(--rule-soft);padding:2px 6px;white-space:nowrap}
+.p-tier.research{color:var(--copper);border-color:var(--copper)}
+.p-tier.experiential,.p-tier.advanced{color:var(--iron);border-color:var(--iron)}
+.p-pattern{font-size:9.5px;letter-spacing:.14em;color:var(--amber);text-transform:uppercase;margin:10px 0 12px}
+.p-line{font-size:12px;line-height:1.85;color:var(--ivory-dim);max-width:36ch}
+.p-source{font-size:8.5px;letter-spacing:.08em;color:var(--ash);margin-top:12px}
+.p-caution{font-size:9px;line-height:1.6;color:#b08a70;margin-top:12px;border-left:1px solid var(--iron);padding-left:10px;max-width:40ch}
+
+footer{margin-top:32px;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.foot-links{display:flex;gap:20px;flex-wrap:wrap}
+.foot-links a{font-size:10px;letter-spacing:.16em;color:var(--ash);text-decoration:none;text-transform:uppercase}
+.foot-links a:hover{color:var(--ivory)}
+.foot-note{font-size:9.5px;letter-spacing:.1em;color:#544e5e;max-width:44ch;line-height:1.7;text-align:right}
+@media (max-width:560px){.plans{grid-template-columns:1fr}.foot-note{text-align:left}footer{flex-direction:column;align-items:flex-start}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wordmark">SOMA<span class="dot">·</span>TONE — BREATH</div>
+  <div class="doc">the field paces you · nothing recorded</div>
+</header>
+
+<p class="lede">Choose a practice and the field <em>breathes you through it</em> — the room swells on the
+inhale, lets go on the exhale. You do the breathing; the instrument only holds the room.
+<em>The slow ones are grounded in research; the fast ones carry a plain safety note.</em></p>
+
+<main class="plans" id="plans"></main>
+
+<footer>
+  <div class="foot-links">
+    <a href="enter.html">← THE ENTRANCE</a>
+    <a href="library.html">REPERTOIRE →</a>
+    <a href="index.html">THE INSTRUMENT →</a>
+  </div>
+  <div class="foot-note">A field to practise in, never a medical protocol. Everything runs on this
+  device; nothing is recorded and nothing leaves the machine.</div>
+</footer>
+
+<script type="module">
+import { BREATH_PLANS } from './src/engine/breathplans.js';
+const root = document.getElementById('plans');
+const tierClass = t => t.includes('research') ? 'research'
+  : (t.includes('experiential') || t.includes('advanced')) ? 'experiential' : '';
+for (const p of BREATH_PLANS) {
+  const a = document.createElement('a');
+  a.className = 'plan';
+  a.href = `index.html?breath=${p.id}`;
+  a.innerHTML =
+    `<div class="p-head"><span class="p-name">${p.name}</span><span class="p-tier ${tierClass(p.tier)}">${p.tier}</span></div>`
+    + `<div class="p-pattern">${p.pattern}</div>`
+    + `<div class="p-line">${p.line}</div>`
+    + `<div class="p-source">${p.source}</div>`
+    + (p.caution ? `<div class="p-caution">${p.caution}</div>` : '');
+  root.appendChild(a);
+}
+</script>
+</body>
+</html>
