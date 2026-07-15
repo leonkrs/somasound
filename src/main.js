@@ -32,10 +32,11 @@ import breathlens from './lenses/breathlens.js';
 import specimen from './lenses/specimen.js';
 import consolelens from './lenses/console.js';
 import cyclelens from './lenses/cyclelens.js';
+import chainlens from './lenses/chainlens.js';
 import { CycleEngine } from './engine/cycle.js';
 import { StateEngine } from './engine/state.js';
 
-const LENSES = [field, topology, orbital, cymatics, neural, magnetic, breathlens, specimen, consolelens, cyclelens];
+const LENSES = [field, topology, orbital, cymatics, neural, magnetic, breathlens, specimen, consolelens, cyclelens, chainlens];
 
 // ---------- state ----------
 const audio = new AudioEngine();
@@ -1160,6 +1161,7 @@ saveStemsBtn.addEventListener('click', () => withRenderLock(saveStemsBtn, async 
 // ---------- init lenses ----------
 consolelens.bind(audio, () => ui.refreshVoices()); // the bench needs hands on the engine
 cyclelens.bind(cycle);                             // the loop needs its engine
+chainlens.bind(audio);                             // the signal path, shaped directly
 for (const l of LENSES) l.init();
 
 // ---------- the loop ----------
