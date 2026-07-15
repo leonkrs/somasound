@@ -116,6 +116,7 @@
   </div>
   <div class="mode-controls">
     <button id="adaptive" class="plate-btn" title="The STATE ENGINE — the room estimates your state (on-device, consent-based, non-diagnostic) and adapts. PASSIVE → ADAPTIVE → RESEARCH.">ADAPTIVE · OFF</button>
+    <button id="enter-chamber" class="plate-btn" title="Enter the chamber — the field alone, a room you can shape and share">◐ CHAMBER</button>
     <a href="library.html" class="plate-btn" id="library-link" title="Open the repertoire — sessions as their own page">LIBRARY</a>
     <button id="save-session" class="plate-btn" title="Save the current state to the library as a session">SAVE SESSION</button>
     <button id="exit-session" class="plate-btn" hidden title="Leave the locked session — return to the free instrument">EXIT SESSION</button>
@@ -159,6 +160,30 @@
       <button id="session-save-cancel" class="plate-btn">DISMISS</button>
     </div>
     <div id="session-save-status" class="annotation"></div>
+  </div>
+</div>
+
+<!-- CHAMBER — the doorway. The field alone; the listener shapes and shares. -->
+<div id="chamber-bar" hidden>
+  <div class="ch-head">
+    <span id="chamber-name">CHAMBER</span>
+    <span id="chamber-clock">00:00</span>
+  </div>
+  <button id="chamber-engage" class="ch-btn ch-engage">ENGAGE</button>
+  <label class="ch-veil" title="Draw the room closer or open it — the aperture of the field">VEIL
+    <input id="chamber-veil" type="range" min="0" max="100" value="60"></label>
+  <button id="chamber-seal" class="ch-btn" title="Seal this exact field into a link — reproducible on any instrument of this version">SEAL &amp; SHARE</button>
+  <button id="chamber-bench" class="ch-btn ch-ghost" title="Reveal the full instrument">OPEN BENCH</button>
+</div>
+
+<div id="chamber-refusal" hidden>
+  <div class="ch-refusal-panel">
+    <div class="ch-refusal-title">A ROOM FROM ANOTHER INSTRUMENT</div>
+    <p id="chamber-refusal-msg" class="annotation"></p>
+    <div class="plate-actions">
+      <button id="chamber-refusal-bench" class="ch-btn ch-ghost">OPEN ON BENCH · MAY DIFFER</button>
+      <button id="chamber-refusal-dismiss" class="ch-btn">DISMISS</button>
+    </div>
   </div>
 </div>
 

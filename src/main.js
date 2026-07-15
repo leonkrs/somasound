@@ -16,6 +16,7 @@ import { PROVENANCE } from './provenance.js';
 import { encodeWav } from './util/wav.js';
 import { makeZip } from './util/zip.js';
 import { decodeToken, filePlate, downloadPlate } from './engine/record.js';
+import { sealMoment, openMoment, EngineMismatch, momentLink, momentTokenFromURL } from './engine/moment.js';
 import { getSession, saveSession } from './library.js';
 import { buildControls } from './ui/controls.js';
 import { PIG, wash } from './lenses/common.js';
@@ -400,18 +401,106 @@ function armSession(session) {
   document.body.appendChild(veil);
   requestAnimationFrame(() => veil.classList.add('off'));
   setTimeout(() => veil.remove(), 4200);
+  enterChamber(session.name); // a library link arrives as a room, not a rack
 }
 
 function exitSession() {
   pendingSession = null;
   if (seance.active) seance.end();
   audio.standby();
+  exitChamber();
   setMode('instrument');
   engageBtn.dataset.state = 'standby';
   engageLabel.textContent = 'ENGAGE';
   sessionStart = null;
 }
 exitSessionBtn.addEventListener('click', exitSession);
+
+// ---------- CHAMBER MODE: the doorway ----------
+// The field alone. Only what a listener needs: ENGAGE, the timer, one
+// forgiving shaping gesture (the VEIL — the aperture of the field), SEAL &
+// SHARE (mint a reproducible moment link), and OPEN BENCH back to the rig.
+const chamberBar = document.getElementById('chamber-bar');
+const chamberName = document.getElementById('chamber-name');
+const chamberClock = document.getElementById('chamber-clock');
+const chamberEngageBtn = document.getElementById('chamber-engage');
+const chamberVeil = document.getElementById('chamber-veil');
+const chamberSeal = document.getElementById('chamber-seal');
+const chamberBenchBtn = document.getElementById('chamber-bench');
+const enterChamberBtn = document.getElementById('enter-chamber');
+const refusalEl = document.getElementById('chamber-refusal');
+const refusalMsg = document.getElementById('chamber-refusal-msg');
+let inChamber = false, chamberStart = 0;
+
+// VEIL: closeness/brightness via the lowpass — 0 close & dark, 100 open & airy.
+// Log-mapped over the musical range; a listener can shape without the rack.
+function veilToCutoff(v) { return Math.round(500 * Math.pow(5000 / 500, v / 100)); }
+function cutoffToVeil(c) {
+  return Math.min(100, Math.max(0, 100 * Math.log(Math.max(500, c) / 500) / Math.log(5000 / 500)));
+}
+
+function enterChamber(name) {
+  inChamber = true;
+  document.body.classList.add('chamber');
+  chamberBar.hidden = false;
+  if (name) chamberName.textContent = name;
+  chamberVeil.value = String(Math.round(cutoffToVeil(audio.cutoff)));
+  syncChamber();
+  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+}
+function exitChamber() {
+  inChamber = false;
+  document.body.classList.remove('chamber');
+  chamberBar.hidden = true;
+  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+}
+function syncChamber() {
+  const engaged = audio.engaged;
+  chamberEngageBtn.textContent = engaged ? 'END' : 'ENGAGE';
+  chamberEngageBtn.classList.toggle('on', engaged);
+}
+chamberVeil.addEventListener('input', e => audio.setCutoff(veilToCutoff(+e.target.value)));
+chamberEngageBtn.addEventListener('click', () => { engageBtn.click(); setTimeout(syncChamber, 30); });
+chamberBenchBtn.addEventListener('click', exitChamber);
+enterChamberBtn.addEventListener('click', () =>
+  enterChamber(mode === 'session' ? sessionBadgeName.textContent : 'CHAMBER'));
+chamberSeal.addEventListener('click', async () => {
+  const r = captureRecipe();
+  r.name = chamberName.textContent || 'SEALED MOMENT';
+  const link = momentLink(sealMoment(r, { sealed: Date.now(), space: { width: audio.suiteSpread } }));
+  try { await navigator.clipboard.writeText(link); chamberSeal.textContent = 'LINK COPIED'; }
+  catch { chamberSeal.textContent = 'LINK READY'; window.prompt('Copy this moment link', link); }
+  setTimeout(() => { chamberSeal.textContent = 'SEAL & SHARE'; }, 1800);
+});
+setInterval(() => {
+  if (!inChamber) return;
+  syncChamber();
+  if (audio.engaged) {
+    if (!chamberStart) chamberStart = performance.now();
+    const s = Math.floor((performance.now() - chamberStart) / 1000);
+    chamberClock.textContent =
+      `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  } else { chamberStart = 0; chamberClock.textContent = '00:00'; }
+}, 500);
+
+// the version pin made visible: a moment sealed on another engine is refused,
+// never silently reproduced. The listener can still open it on the bench,
+// clearly warned that it may differ.
+function showRefusal(token, err) {
+  document.body.classList.add('chamber');
+  chamberBar.hidden = false;
+  chamberName.textContent = 'REFUSED';
+  const sv = err.sealed && err.sealed.version, cv = err.current && err.current.version;
+  refusalMsg.textContent =
+    `This room was sealed on a different instrument (${sv || '?'}) and cannot be reproduced exactly `
+    + `here (${cv}). Ask the author to re-seal — or open it on the bench, where it may differ.`;
+  refusalEl.hidden = false;
+  document.getElementById('chamber-refusal-bench').onclick = () => {
+    try { applyRecipe(openMoment(token, { strict: false })); } catch { /* malformed */ }
+    refusalEl.hidden = true; exitChamber();
+  };
+  document.getElementById('chamber-refusal-dismiss').onclick = () => { refusalEl.hidden = true; };
+}
 
 // SAVE SESSION — the current state becomes an operator session in the library
 const sessionDrawer = document.getElementById('session-drawer');
@@ -967,6 +1056,22 @@ try {
   const saved = JSON.parse(localStorage.getItem(SESSION_KEY));
   if (saved && Array.isArray(saved.voices)) applyRecipe(saved);
 } catch { /* an unreadable memory is no memory */ }
+
+// arriving from a shared moment (index.html?m=<token>): open it as a room.
+// The version pin decides — a foreign engine is refused, not silently played.
+try {
+  const mToken = momentTokenFromURL();
+  if (mToken) {
+    try {
+      const r = openMoment(mToken);        // throws EngineMismatch on drift
+      applyRecipe(r);
+      enterChamber(r.name || 'A SEALED MOMENT');
+    } catch (e) {
+      if (e instanceof EngineMismatch) showRefusal(mToken, e);
+      // any other malformed link just falls through to the free instrument
+    }
+  }
+} catch { /* bad link → free instrument */ }
 
 // arriving from the library (index.html?session=<id>): arm it — the
 // instrument opens locked and named, and the first ENGAGE launches it

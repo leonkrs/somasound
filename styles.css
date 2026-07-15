@@ -1078,3 +1078,59 @@ input[type="range"]::-moz-range-thumb {
   #lens-rail { flex-basis: 128px; }
   #control-rail { flex-basis: 224px; }
 }
+
+/* ============ CHAMBER — the doorway ============ */
+/* the field alone: the rack, rails and transport recede; the aperture fills */
+body.chamber #lens-rail,
+body.chamber #rail-grip,
+body.chamber #control-rail,
+body.chamber #transport,
+body.chamber .mast-readouts,
+body.chamber .doc-ref { display: none; }
+body.chamber #masthead {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 55;
+  border-bottom: none; background: transparent; pointer-events: none;
+}
+body.chamber #lens-caption { opacity: 0.45; }
+
+#chamber-bar {
+  position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom));
+  transform: translateX(-50%); z-index: 60;
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center;
+  max-width: 94vw; padding: 12px 18px;
+  background: color-mix(in srgb, var(--void) 76%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--rule);
+}
+#chamber-bar[hidden] { display: none; }
+.ch-head { display: flex; flex-direction: column; gap: 2px; font-family: var(--mono); padding-right: 4px; }
+#chamber-name { font-size: 11px; letter-spacing: .2em; color: var(--ivory); text-transform: uppercase; }
+#chamber-clock { font-size: 10px; color: var(--ash); letter-spacing: .12em; }
+.ch-btn {
+  font-family: var(--mono); font-size: 10px; letter-spacing: .16em; text-transform: uppercase;
+  color: var(--ivory-dim); background: none; border: 1px solid var(--rule);
+  padding: 11px 15px; cursor: pointer; white-space: nowrap;
+}
+.ch-btn:hover { color: var(--ivory); border-color: var(--ash); }
+.ch-engage.on { color: var(--copper); border-color: var(--copper); }
+.ch-ghost { color: var(--ash); }
+.ch-veil { display: flex; align-items: center; gap: 9px; font-family: var(--mono);
+  font-size: 9px; letter-spacing: .16em; color: var(--ash); }
+#chamber-veil { -webkit-appearance: none; appearance: none; width: 118px; height: 2px;
+  background: var(--rule); outline: none; }
+#chamber-veil::-webkit-slider-thumb { -webkit-appearance: none; width: 15px; height: 15px;
+  background: var(--ivory); cursor: pointer; border-radius: 0; }
+#chamber-veil::-moz-range-thumb { width: 15px; height: 15px; background: var(--ivory);
+  border: none; border-radius: 0; }
+
+#chamber-refusal {
+  position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--void) 88%, transparent);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); padding: 24px;
+}
+#chamber-refusal[hidden] { display: none; }
+.ch-refusal-panel { max-width: 460px; border: 1px solid var(--rule);
+  background: var(--void-warm); padding: 28px; text-align: center; }
+.ch-refusal-title { font-family: var(--mono); font-size: 12px; letter-spacing: .22em;
+  color: var(--iron); margin-bottom: 14px; }
+.ch-refusal-panel .plate-actions { justify-content: center; margin-top: 16px; }
