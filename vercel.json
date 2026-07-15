@@ -1,4 +1,7 @@
 {
+  "rewrites": [
+    { "source": "/", "destination": "/enter.html" }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",

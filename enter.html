@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SOMA·TONE — enter</title>
+<style>
+:root{
+  --void:#141218; --void-warm:#17141b; --rule:#2b2733; --rule-soft:#242028;
+  --ivory:#e6e1d3; --ivory-dim:#a39e91; --ash:#6c675f; --copper:#6fa08c; --iron:#a35f4d;
+  --mono:"IBM Plex Mono","Input Mono","Berkeley Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{min-height:100%}
+body{
+  background:var(--void); color:var(--ivory-dim); font-family:var(--mono);
+  display:flex; flex-direction:column; min-height:100vh;
+  padding:max(28px,env(safe-area-inset-top)) 22px calc(22px + env(safe-area-inset-bottom));
+  -webkit-font-smoothing:antialiased;
+}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:6px}
+.wordmark{font-size:17px;letter-spacing:.28em;color:var(--ivory);font-weight:500}
+.wordmark .dot{color:var(--iron)}
+.doc{font-size:9.5px;letter-spacing:.16em;color:var(--ash);text-transform:uppercase}
+.lede{max-width:640px;font-size:12px;line-height:2;color:var(--ivory-dim);margin:26px 0 34px}
+.lede em{font-style:normal;color:var(--ivory)}
+
+.rooms{
+  flex:1; display:grid; gap:14px;
+  grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
+  align-content:start;
+}
+.room{
+  display:block; text-decoration:none; color:inherit;
+  border:1px solid var(--rule); background:var(--void-warm);
+  padding:22px 22px 26px; position:relative; overflow:hidden;
+  transition:border-color .35s, background .35s, transform .35s;
+}
+.room:hover,.room:focus-visible{border-color:var(--ash);background:#1b1721;transform:translateY(-2px);outline:none}
+.room::after{
+  content:"ENTER →"; position:absolute; right:22px; bottom:22px;
+  font-size:9px; letter-spacing:.2em; color:var(--ash); opacity:0; transition:opacity .35s;
+}
+.room:hover::after,.room:focus-visible::after{opacity:1}
+.r-tier{font-size:9px;letter-spacing:.18em;color:var(--ash);text-transform:uppercase}
+.r-name{font-size:20px;letter-spacing:.06em;color:var(--ivory);margin:12px 0 4px}
+.r-meta{font-size:9.5px;letter-spacing:.14em;color:var(--copper);text-transform:uppercase;margin-bottom:14px}
+.r-line{font-size:12px;line-height:1.85;color:var(--ivory-dim);max-width:34ch}
+
+footer{margin-top:34px;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.foot-links{display:flex;gap:20px}
+.foot-links a{font-size:10px;letter-spacing:.16em;color:var(--ash);text-decoration:none;text-transform:uppercase}
+.foot-links a:hover{color:var(--ivory)}
+.foot-note{font-size:9.5px;letter-spacing:.1em;color:var(--rule-soft);color:#544e5e;max-width:38ch;line-height:1.7;text-align:right}
+
+@media (max-width:560px){
+  .rooms{grid-template-columns:1fr}
+  .foot-note{text-align:left}
+  footer{flex-direction:column;align-items:flex-start}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wordmark">SOMA<span class="dot">·</span>TONE</div>
+  <div class="doc">Laboratory for somatic acoustics · SM-01</div>
+</header>
+
+<p class="lede">Six rooms. Each is a field of sound that turns on your breath — <em>voice-free,
+made on this device, nothing recorded.</em> Choose one and enter. The full instrument waits behind it.</p>
+
+<main class="rooms">
+  <a class="room" href="index.html?session=se-descente">
+    <div class="r-tier">descent</div>
+    <div class="r-name">DESCENTE</div>
+    <div class="r-meta">20 min · after the day</div>
+    <div class="r-line">Twenty minutes to come down after work — the room lowers around you and lets go.</div>
+  </a>
+  <a class="room" href="index.html?session=dr-stone">
+    <div class="r-tier">deep</div>
+    <div class="r-name">STONE</div>
+    <div class="r-meta">sub · nearly still</div>
+    <div class="r-line">A low room, filtered almost shut — chords felt in the body more than heard.</div>
+  </a>
+  <a class="room" href="index.html?session=np-nacre">
+    <div class="r-tier">five voices</div>
+    <div class="r-name">NACRE</div>
+    <div class="r-meta">one chord, breathing</div>
+    <div class="r-line">Almost a single chord; only one voice moves at a time, a pearl slowly turning.</div>
+  </a>
+  <a class="room" href="index.html?session=dr-aeroport">
+    <div class="r-tier">float</div>
+    <div class="r-name">AÉROPORT</div>
+    <div class="r-meta">no cadence</div>
+    <div class="r-line">Chords that return without ever arriving — nowhere to get to, only the turning.</div>
+  </a>
+  <a class="room" href="index.html?session=np-halo">
+    <div class="r-tier">bright</div>
+    <div class="r-name">HALO</div>
+    <div class="r-meta">one luminous object</div>
+    <div class="r-line">A single bright field whose inner voices exchange places; nothing progresses, the light rotates.</div>
+  </a>
+  <a class="room" href="index.html?session=cf-mars">
+    <div class="r-tier">elsewhere</div>
+    <div class="r-name">MARS</div>
+    <div class="r-meta">InSight · sol 235</div>
+    <div class="r-line">The wind and the ground of another planet, shifted low enough to rest inside.</div>
+  </a>
+</main>
+
+<footer>
+  <div class="foot-links">
+    <a href="library.html">FULL REPERTOIRE →</a>
+    <a href="index.html">THE INSTRUMENT →</a>
+  </div>
+  <div class="foot-note">Headphones deepen it but aren't required. Everything runs on this device;
+  nothing is recorded and nothing leaves the machine.</div>
+</footer>
+</body>
+</html>
