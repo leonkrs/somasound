@@ -810,6 +810,38 @@ window.addEventListener('keydown', e => {
   }
 });
 
+// ---------- KEYBOARD PLAY — a language you can't play wrong ----------
+// The AZERTY letter keys play the field. The scale is locked to a no-third
+// pentatonic rooted at the carrier (0·2·5·7·9 — root, second, fourth, fifth,
+// sixth): it has no third, so it fits every field, major or minor. Notes are
+// real voices in the field (they sound through the whole chain, in the
+// current suite timbre) and they excite the plate — you see what you play.
+// The home row is the lower octaves, the row above is higher: up is up.
+const PLAY_KEYS = ['q', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'm',
+                   'a', 'z', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'];
+const PLAY_SCALE = [0, 2, 5, 7, 9]; // no third — consonant over any field
+const heldPlayKeys = new Map();     // key → midi note
+const playLadder = i => 12 * Math.floor(i / PLAY_SCALE.length) + PLAY_SCALE[i % PLAY_SCALE.length];
+window.addEventListener('keydown', e => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = e.target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  const k = e.key.toLowerCase();
+  const idx = PLAY_KEYS.indexOf(k);
+  if (idx < 0) return;
+  e.preventDefault();
+  if (!audio.nodes) audio.engage();  // playing brings the field up
+  const rootMidi = Math.round(69 + 12 * Math.log2(audio.voices[0].freq / 440));
+  const note = rootMidi + playLadder(idx);
+  audio.midiNoteOn(note, 0.7);
+  heldPlayKeys.set(k, note);
+  pokes.push({ x: W * (0.14 + 0.72 * (idx / PLAY_KEYS.length)), y: H * 0.5, age: 0 });
+});
+window.addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  if (heldPlayKeys.has(k)) { audio.midiNoteOff(heldPlayKeys.get(k)); heldPlayKeys.delete(k); }
+});
+
 // ---------- controls + readouts ----------
 const roCarrier = document.getElementById('ro-carrier');
 const roAmp = document.getElementById('ro-amp');
