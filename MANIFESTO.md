@@ -303,11 +303,21 @@ spinning asset. Forge: `blender/specimen.py`, headless.
 **L·13 — HANDMADE** · *speaking to the field with the hands* (rev. K)
 The camera is not an image source but a local measuring instrument: frames
 never leave the browser and are never displayed. Only the measured hand trace
-enters the aperture. A small visible grammar turns pose into a word, position
-into tone, movement into accent, pinch into focus, and the relation between two
-hands into spatial syntax. The dictionary is part of the instrument, not help
-copy: the operator can see exactly what the field believes was said. The mode
-is additive and owns the camera only while its lens is selected.
+enters the aperture. The visible grammar is contextual: position enters one of
+six stations (APERTURE, SPACE, BINAURAL, SPECTRUM, NODES, MASTER), then a
+shared verb manipulates the object that appears there. Pinch grabs. A held fist
+freezes a sounding layer. A released swipe moves to the previous or next
+station. An open palm held at HOME releases the object without erasing the
+sound. The dictionary is part of the instrument, not help copy: the operator
+can see the proposed intention and its confidence before it commits.
+
+Inference is bounded. Shape, movement, duration, position, nearby object,
+current station, and previous action may contribute to a probable intention;
+uncertainty must remain a visible preview and must never become a random sound
+change. Mudras occupy a higher-order layer with neutral provisional codes until
+their names and meanings have been researched with practitioners. The mode is
+additive and owns the camera only while its lens is selected. The versioned
+protocol lives in `HAND_GRAMMAR.md`.
 
 ---
 

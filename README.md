@@ -23,10 +23,12 @@ Then open http://localhost:8080
 - **ENGAGE / SPACE** — engage the tone (audio requires this gesture)
 - **1–9** — rotate the observation lens
 - **L·13 HANDMADE** — an additive hand-dialogue mode. Select the lens, then
-  press inside the aperture to open the on-device camera. Pose is a word;
-  horizontal place selects pitch, height opens the spectrum, nearness gives
-  intensity, movement accents, pinch focuses, and the distance between two
-  hands becomes the spatial conjunction. The live dictionary remains visible.
+  press inside the aperture to open the on-device camera. Hold inside a visible
+  station (APERTURE, SPACE, BINAURAL, SPECTRUM, NODES, MASTER), pinch to grab
+  its object, close the fist to freeze a layer, swipe for the next station, and
+  hold an open palm at HOME to release. Low-confidence gestures preview without
+  changing sound. See [HAND_GRAMMAR.md](HAND_GRAMMAR.md) for the versioned
+  dictionary, inference limits, and provisional mudra layer.
 - **↑ / ↓** — nudge the carrier frequency
 - **click inside the aperture** — inject a local disturbance (a measurement poke)
 - **EXPERIENCES** (top of rail) — one-tap binaural presets (Δ/θ/Schumann/α/β/γ):
@@ -84,10 +86,12 @@ index.html            the rack
 styles.css            materials: void, trace, plate, phosphor
 src/main.js           the instrument loop + lens crossfade
 src/engine/audio.js   signal path: 3 voices → breath gain → analyser → limiter
+src/engine/hand-protocol.js deterministic station grammar + bounded inference
 src/engine/breath.js  the breath clock (runs even at standby)
 src/presets.js        planetary (Cousto) + meridian calibration series
 src/lenses/*.js       the observation and performance lenses
-src/lenses/handmade.js on-device hand grammar → the existing audio engine
+src/lenses/handmade.js on-device sensor lifecycle → the hand protocol
+src/lenses/handmade-visuals.js visible stations, objects, hands, frozen layers
 src/ui/controls.js    laboratory controls
 ```
 
