@@ -853,7 +853,17 @@ const PLAY_KEYS = ['q', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'm',
                    'a', 'z', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'];
 const PLAY_SCALE = [0, 2, 5, 7, 9]; // no third — consonant over any field
 const heldPlayKeys = new Map();     // key → midi note
+let keyboardPlay = false;           // ARMED, not always-on — so the console
+                                    // and mouse shaping stay smooth by default
 const playLadder = i => 12 * Math.floor(i / PLAY_SCALE.length) + PLAY_SCALE[i % PLAY_SCALE.length];
+function setKeyboardPlay(on) {
+  keyboardPlay = on;
+  const b = document.getElementById('play-keys');
+  if (b) { b.classList.toggle('confirm', on); b.textContent = on ? '▸ PLAYING' : '▸ PLAY'; }
+  const c = document.getElementById('chamber-play');
+  if (c) c.classList.toggle('on', on);
+  if (!on) { for (const n of heldPlayKeys.values()) audio.midiNoteOff(n); heldPlayKeys.clear(); }
+}
 window.addEventListener('keydown', e => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   const tag = e.target.tagName;
@@ -861,6 +871,7 @@ window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   const idx = PLAY_KEYS.indexOf(k);
   if (idx < 0) return;
+  if (!keyboardPlay) return; // not armed — let the key pass through untouched
   e.preventDefault();
   if (!audio.nodes) audio.engage();  // playing brings the field up
   const rootMidi = Math.round(69 + 12 * Math.log2(audio.voices[0].freq / 440));
@@ -873,6 +884,8 @@ window.addEventListener('keyup', e => {
   const k = e.key.toLowerCase();
   if (heldPlayKeys.has(k)) { audio.midiNoteOff(heldPlayKeys.get(k)); heldPlayKeys.delete(k); }
 });
+document.getElementById('play-keys').addEventListener('click', () => setKeyboardPlay(!keyboardPlay));
+document.getElementById('chamber-play')?.addEventListener('click', () => setKeyboardPlay(!keyboardPlay));
 
 // ---------- controls + readouts ----------
 const roCarrier = document.getElementById('ro-carrier');
