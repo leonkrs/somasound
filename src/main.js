@@ -16,7 +16,7 @@ import { PROVENANCE } from './provenance.js';
 import { encodeWav } from './util/wav.js';
 import { makeZip } from './util/zip.js';
 import { decodeToken, filePlate, downloadPlate } from './engine/record.js';
-import { sealMoment, openMoment, EngineMismatch, momentLink, momentTokenFromURL } from './engine/moment.js';
+import { sealMoment, openMoment, EngineMismatch, momentLink, momentTokenFromURL, ENGINE } from './engine/moment.js';
 import { getSession, saveSession } from './library.js';
 import { buildControls } from './ui/controls.js';
 import { PIG, wash } from './lenses/common.js';
@@ -530,6 +530,138 @@ document.getElementById('session-save-ok').addEventListener('click', doSaveSessi
 sessionNameInput.addEventListener('keydown', e => {
   if (e.key === 'Enter') doSaveSession();
   e.stopPropagation();
+});
+
+// ---------- THE BANK — marked fields as reproducible tracks ----------
+// A mark is NOT a recording (that is TAPE). It is a MOMENT — the engine
+// re-grows it. The bank is a shelf of these tracks, each a few hundred bytes;
+// replay any, export it as a .soma file, or upload one in. The blueprint is
+// the data; the front-end IS the reader that regrows the sound (one day a
+// hardware reader on the same engine contract could regrow it just the same).
+const BANK_KEY = 'somatone.bank.v1';
+const bankDrawer = document.getElementById('bank-drawer');
+const bankListEl = document.getElementById('bank-list');
+const bankStatus = document.getElementById('bank-status');
+const bankFileInput = document.getElementById('bank-file');
+
+function readBank() {
+  try { const v = JSON.parse(localStorage.getItem(BANK_KEY)); return Array.isArray(v) ? v : []; }
+  catch { return []; }
+}
+function writeBank(list) {
+  try { localStorage.setItem(BANK_KEY, JSON.stringify(list.slice(0, 64))); } catch { /* storage full */ }
+}
+function currentFieldName() {
+  if (mode === 'session') return sessionBadgeName.textContent || 'FIELD';
+  if (suite.suite) return suite.suite.name;
+  return 'FIELD';
+}
+function markMoment(name) {
+  const at = Date.now();
+  const r = captureRecipe();
+  r.name = name || currentFieldName();
+  const token = sealMoment(r, { sealed: at, space: { width: audio.suiteSpread } });
+  const list = readBank();
+  list.unshift({ id: `mk-${at}`, name: r.name, at, token });
+  writeBank(list);
+  return r.name;
+}
+function fmtTime(at) {
+  const d = new Date(at);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} · ${d.toLocaleDateString()}`;
+}
+function recallMoment(token) {
+  try { applyRecipe(openMoment(token)); bankDrawer.hidden = true; }
+  catch (e) {
+    bankStatus.textContent = e instanceof EngineMismatch
+      ? 'this track was sealed on another engine version — it would differ, so it is refused'
+      : 'unreadable track';
+  }
+}
+function exportSoma(entry) {
+  const doc = { format: 'soma.moment', v: 1, name: entry.name, sealed: entry.at, engine: ENGINE, token: entry.token };
+  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${String(entry.name).replace(/[^\w-]+/g, '_')}-${entry.id}.soma`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function extractToken(text) {
+  text = text.trim();
+  const m = text.match(/[?&]m=([A-Za-z0-9_-]+)/);
+  if (m) return m[1];
+  try { const j = JSON.parse(text); if (j && typeof j.token === 'string') return j.token; } catch { /* not json */ }
+  return /^[A-Za-z0-9_-]{16,}$/.test(text) ? text : null;
+}
+function addToken(token) {
+  try {
+    const r = openMoment(token, { strict: false }); // inspect to name it; the pin is enforced on RECALL
+    const at = Date.now();
+    const list = readBank();
+    list.unshift({ id: `mk-${at}`, name: r.name || 'UPLOAD', at, token });
+    writeBank(list); renderBank();
+    bankStatus.textContent = 'track added to the bank';
+  } catch { bankStatus.textContent = 'not a moment'; }
+}
+function renderBank() {
+  const list = readBank();
+  bankListEl.innerHTML = '';
+  if (!list.length) {
+    bankListEl.innerHTML = '<div class="annotation">no marks yet — press ◆ MARK to bank the field you are in</div>';
+    return;
+  }
+  for (const e of list) {
+    const row = document.createElement('div');
+    row.className = 'bank-row';
+    const meta = document.createElement('div');
+    meta.className = 'bank-meta';
+    meta.innerHTML = `<span class="bank-name">${e.name}</span><span class="bank-time">${fmtTime(e.at)}</span>`;
+    const acts = document.createElement('div');
+    acts.className = 'bank-row-acts';
+    const play = document.createElement('button'); play.className = 'plate-btn'; play.textContent = 'RECALL';
+    play.onclick = () => recallMoment(e.token);
+    const exp = document.createElement('button'); exp.className = 'plate-btn'; exp.textContent = '.SOMA';
+    exp.onclick = () => exportSoma(e);
+    const del = document.createElement('button'); del.className = 'plate-btn'; del.textContent = '✕';
+    del.onclick = () => { writeBank(readBank().filter(x => x.id !== e.id)); renderBank(); };
+    acts.append(play, exp, del);
+    row.append(meta, acts);
+    bankListEl.appendChild(row);
+  }
+}
+const markBtn = document.getElementById('mark');
+markBtn.addEventListener('click', () => {
+  const nm = markMoment();
+  markBtn.textContent = `◆ ${String(nm).slice(0, 10)}`;
+  markBtn.classList.add('confirm');
+  setTimeout(() => { markBtn.textContent = '◆ MARK'; markBtn.classList.remove('confirm'); }, 1500);
+});
+document.getElementById('bank').addEventListener('click', () => {
+  bankStatus.textContent = ''; renderBank(); bankDrawer.hidden = false;
+});
+document.getElementById('bank-close').addEventListener('click', () => { bankDrawer.hidden = true; });
+document.getElementById('bank-import').addEventListener('click', () => bankFileInput.click());
+bankFileInput.addEventListener('change', async e => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  try {
+    const t = extractToken(await f.text());
+    if (t) addToken(t); else bankStatus.textContent = 'not a .soma moment';
+  } catch { bankStatus.textContent = 'unreadable file'; }
+  e.target.value = '';
+});
+document.getElementById('bank-paste').addEventListener('click', () => {
+  const text = window.prompt('Paste a moment link or a .soma token');
+  if (!text) return;
+  const t = extractToken(text);
+  if (t) addToken(t); else bankStatus.textContent = 'not a moment link';
+});
+document.getElementById('chamber-mark').addEventListener('click', () => {
+  markMoment(chamberName.textContent);
+  const b = document.getElementById('chamber-mark');
+  b.textContent = '◆ MARKED';
+  setTimeout(() => { b.textContent = '◆ MARK'; }, 1400);
 });
 
 // ---------- THE STATE ENGINE — the closed loop ----------

@@ -113,6 +113,8 @@
     <button id="save-mix" class="plate-btn" title="Render one loop of the arrangement to a WAV">SAVE</button>
     <button id="save-stems" class="plate-btn" title="Render each stem to its own WAV, zipped with the signed plate">STEMS</button>
     <button id="tape" class="plate-btn" title="Record the live performance — the unrepeatable take">TAPE</button>
+    <button id="mark" class="plate-btn" title="Mark this exact field into your bank — a track the engine re-grows, not a recording">◆ MARK</button>
+    <button id="bank" class="plate-btn" title="Your bank of marked fields — replay any, export a .soma track, or upload one in">BANK</button>
   </div>
   <div class="mode-controls">
     <button id="adaptive" class="plate-btn" title="The STATE ENGINE — the room estimates your state (on-device, consent-based, non-diagnostic) and adapts. PASSIVE → ADAPTIVE → RESEARCH.">ADAPTIVE · OFF</button>
@@ -163,6 +165,23 @@
   </div>
 </div>
 
+<!-- THE BANK — marked fields as reproducible tracks (the engine re-grows them) -->
+<div id="bank-drawer" hidden>
+  <div class="plate-panel bank-panel">
+    <div class="ctl-section-label">THE BANK · your marked fields</div>
+    <p class="annotation">each is a moment the engine re-grows — a track of a few hundred bytes, not a recording.
+    Replay any, export it as a <b>.soma</b> track, or upload one in.</p>
+    <div id="bank-list" class="bank-list"></div>
+    <div class="plate-actions">
+      <button id="bank-import" class="plate-btn">UPLOAD .SOMA</button>
+      <button id="bank-paste" class="plate-btn">PASTE LINK</button>
+      <button id="bank-close" class="plate-btn">DISMISS</button>
+    </div>
+    <div id="bank-status" class="annotation"></div>
+  </div>
+</div>
+<input type="file" id="bank-file" accept=".soma,application/json" hidden>
+
 <!-- CHAMBER — the doorway. The field alone; the listener shapes and shares. -->
 <div id="chamber-bar" hidden>
   <div class="ch-head">
@@ -172,6 +191,7 @@
   <button id="chamber-engage" class="ch-btn ch-engage">ENGAGE</button>
   <label class="ch-veil" title="Draw the room closer or open it — the aperture of the field">VEIL
     <input id="chamber-veil" type="range" min="0" max="100" value="60"></label>
+  <button id="chamber-mark" class="ch-btn" title="Mark this room into your bank — a track the engine re-grows">◆ MARK</button>
   <button id="chamber-seal" class="ch-btn" title="Seal this exact field into a link — reproducible on any instrument of this version">SEAL &amp; SHARE</button>
   <button id="chamber-bench" class="ch-btn ch-ghost" title="Reveal the full instrument">OPEN BENCH</button>
 </div>

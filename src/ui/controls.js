@@ -568,7 +568,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   };
   const stepControl = (label, unit, get, set, dn, up, lo, hi) => {
     const row = el('div', 'freq-row');
-    const lab = el('span', 'slider-label'); lab.textContent = label;
+    const lab = el('span', 'xpose-label'); lab.textContent = label;
     const val = el('span', 'freq-value pitch-value'); xVals[unit] = val;
     const minus = stepBtn('−', () => { set(Math.max(lo, get() - dn)); applyTune(); });
     const plus = stepBtn('+', () => { set(Math.min(hi, get() + up)); applyTune(); });
