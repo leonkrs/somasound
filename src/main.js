@@ -38,6 +38,10 @@ import spatiallens from './lenses/spatial.js';
 import handmadelens from './lenses/handmade.js';
 import { CycleEngine } from './engine/cycle.js';
 import { StateEngine } from './engine/state.js';
+import { bus, WRITERS } from './core/bus.js';
+import { FieldStore } from './core/store.js';
+import { mountFooter } from './ui/truth/footer.js';
+import { mountEntrance } from './entrance/entrance.js';
 
 const LENSES = [
   field, topology, orbital, cymatics, neural, magnetic, breathlens,
@@ -53,6 +57,16 @@ const seance = new SeanceEngine({ audio, suite, arranger, breath });
 const cycle = new CycleEngine(audio, suite);
 const stateEngine = new StateEngine(); // the closed loop — off until ADAPTIVE
 const pokes = []; // { x, y, age } in aperture pixels
+
+// ---------- the FieldState store: single writer, the contract's spine ----------
+// The store owns FieldState; anything that would shape a parameter publishes an
+// `intent/param` and the store applies it (validated, clamped) to both the
+// canonical state AND the live engine. This is the additive seam — legacy
+// direct-drive paths still run (see contract/MIGRATION_AUDIT.md); they flip
+// onto this store site-by-site. Any module may publish an intent; only the
+// store writes `field/updated`.
+const store = new FieldStore().bindAudio(audio);
+bus.subscribe('intent/param', (intent) => store.applyIntent(intent));
 
 // the séance desk: protocol, duration, and the reading that seeds it
 const seanceCtl = {
@@ -190,7 +204,12 @@ window.addEventListener('resize', resize);
 
 // ---------- lens rail ----------
 const lensList = document.getElementById('lens-list');
+// L·06 MAGNETIC is folded into ORBITAL as POLARITY (contract §3) — it keeps its
+// array slot so every hardcoded lens index (experiences, library, recipes)
+// stays valid, but it gets no rail button and no keyboard door. Twelve doors.
+const HIDDEN_LENS = 'L·06';
 const lensBtns = LENSES.map((l, i) => {
+  if (l.id === HIDDEN_LENS) return null; // folded — no door
   const b = document.createElement('button');
   b.className = 'lens-item' + (i === 0 ? ' active' : '')
     + (l.id === 'L·09' ? ' lens-console' : ''); // the console stays live under the lock
@@ -212,13 +231,39 @@ function setLens(i) {
   previous = active;
   active = i;
   fade = 0;
-  lensBtns.forEach((b, bi) => b.classList.toggle('active', bi === active));
+  lensBtns.forEach((b, bi) => b && b.classList.toggle('active', bi === active));
   document.getElementById('lens-caption-id').textContent = LENSES[i].id;
   document.getElementById('lens-caption-name').textContent = LENSES[i].name;
   // a lens may declare its epistemic tier — appended to the measure line
   const prov = LENSES[i].provenance ? ` · ${PROVENANCE[LENSES[i].provenance].tag}` : '';
   document.getElementById('lens-caption-measure').textContent = LENSES[i].measure + prov;
+  truthFooter.set(LENSES[i].id);        // the epistemic footer follows the lens
+  polarityStub.hidden = LENSES[i].id !== 'L·03'; // POLARITY lives inside ORBITAL
 }
+
+// ---------- the truth-status footer (contract §1) ----------
+// One component, mounted once over the aperture; every lens carries its
+// epistemic footer. setLens keeps it current.
+const truthFooter = mountFooter(document.getElementById('aperture-frame'));
+
+// ---------- POLARITY: the ORBITAL fold of the retired L·06 MAGNETIC ----------
+// A stub — a toggle + two poles + a coupling slider, wired to the store's
+// polarity mechanism (attraction/repulsion between voice poles). Shown only
+// while ORBITAL is the active lens.
+const polarityStub = document.createElement('div');
+polarityStub.id = 'polarity-stub';
+polarityStub.hidden = true;
+polarityStub.innerHTML =
+  '<div class="pol-label">POLARITY <span class="pol-sub">A ↔ B</span></div>' +
+  '<label class="pol-toggle"><input type="checkbox" id="pol-enable"> couple poles</label>' +
+  '<label class="pol-couple">repel<input type="range" id="pol-coupling" min="-1" max="1" step="0.01" value="0">attract</label>';
+document.getElementById('aperture-frame').appendChild(polarityStub);
+polarityStub.querySelector('#pol-enable').addEventListener('change', (e) => {
+  bus.publish('intent/param', { target: 'orbital', param: 'polarity.enabled', value: e.target.checked, source: 'polarity-ui' }, WRITERS.SHELL);
+});
+polarityStub.querySelector('#pol-coupling').addEventListener('input', (e) => {
+  bus.publish('intent/param', { target: 'orbital', param: 'polarity.coupling', value: +e.target.value, source: 'polarity-ui' }, WRITERS.SHELL);
+});
 
 // ---------- transport ----------
 const engageBtn = document.getElementById('engage');
@@ -470,7 +515,13 @@ function syncChamber() {
   chamberEngageBtn.textContent = engaged ? 'END' : 'ENGAGE';
   chamberEngageBtn.classList.toggle('on', engaged);
 }
-chamberVeil.addEventListener('input', e => audio.setCutoff(veilToCutoff(+e.target.value)));
+// ROUTE (migration audit): the VEIL no longer touches the engine directly — it
+// publishes an intent the store applies. User gesture → intent/param → store →
+// FieldState + engine. The first legacy writer flipped onto the single-writer seam.
+chamberVeil.addEventListener('input', e =>
+  bus.publish('intent/param',
+    { target: 'chain', param: 'filterHz', value: veilToCutoff(+e.target.value), source: 'chamber-veil' },
+    WRITERS.SHELL));
 chamberEngageBtn.addEventListener('click', () => { engageBtn.click(); setTimeout(syncChamber, 30); });
 chamberBenchBtn.addEventListener('click', exitChamber);
 enterChamberBtn.addEventListener('click', () =>
@@ -866,7 +917,7 @@ window.addEventListener('keydown', e => {
     return;
   }
   const n = parseInt(e.key, 10);
-  if (n >= 1 && n <= LENSES.length) setLens(n - 1);
+  if (n >= 1 && n <= LENSES.length && LENSES[n - 1].id !== HIDDEN_LENS) setLens(n - 1);
   else if (e.key === '0' && LENSES.length >= 10) setLens(9);
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     const d = e.key === 'ArrowUp' ? 0.5 : -0.5;
@@ -1370,10 +1421,26 @@ initMidi(audio, {
   },
 }).then(m => { if (!m.supported) roMidi.textContent = 'N/A'; });
 
+// ---------- the entrance: intention groups as the front door (contract §2) ----------
+// The lens rail stays as secondary navigation; the entrance is the way in. It
+// shows once per machine (a returning listener drops straight to the bench),
+// and can be reopened from the wordmark.
+const lensIndexById = (id) => LENSES.findIndex(l => l.id === id);
+const entrance = mountEntrance(document.body, {
+  choose: (lensId) => { const i = lensIndexById(lensId); if (i >= 0) setLens(i); },
+  onEnter: () => { try { localStorage.setItem('somatone.entered', '1'); } catch { /* ignore */ } },
+});
+try { if (!localStorage.getItem('somatone.entered')) entrance.open(); else entrance.close(); }
+catch { entrance.close(); }
+document.querySelector('#masthead .wordmark')?.addEventListener('click', () => entrance.open());
+
+truthFooter.set(LENSES[active].id); // seed the footer for the opening lens
+
 // operator console access — the laboratory notebook's back door
 window.SOMA = {
   audio, breath, suite, arranger, seance, seanceCtl, composeSeance, cycle, setLens,
   captureRecipe, applyRecipe, filePlate, renderMix, renderStems, loopDuration,
+  store, bus, // the single-writer store + the event bus — publish intent/param to shape the field
 };
 
 resize();

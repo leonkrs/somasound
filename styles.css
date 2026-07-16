@@ -1174,3 +1174,120 @@ body.chamber #session-badge { opacity: 0.5; border-top-color: var(--rule); }
 .bank-time { font-size: 9px; color: var(--ash); letter-spacing: .08em; }
 .bank-row-acts { display: flex; gap: 5px; flex-shrink: 0; }
 .bank-row-acts .plate-btn { padding: 6px 8px; font-size: 9px; }
+
+/* ============================================================
+   CONTRACT P0 — truth footer · entrance · POLARITY stub
+   ============================================================ */
+
+/* the truth-status footer (contract §1) — the epistemic signature on every
+   lens, pinned to the aperture's lower edge */
+.truth-footer {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  z-index: 6;
+  pointer-events: auto;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+}
+.truth-chip {
+  padding: 2px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 1px;
+  background: rgba(20, 18, 24, 0.72);
+  color: var(--ivory-dim);
+  cursor: help;
+}
+.truth-plus { color: var(--ash); font-size: 9px; }
+.truth-measured  { color: var(--copper);    border-color: var(--copper); }
+.truth-modeled   { color: var(--dust-blue); border-color: var(--dust-blue); }
+.truth-tradition { color: var(--smoke);     border-color: var(--smoke); }
+.truth-composed  { color: var(--amber);     border-color: var(--amber); }
+.truth-felt      { color: var(--sage);      border-color: var(--sage); }
+
+/* POLARITY stub — the ORBITAL fold of the retired L·06, top-right of aperture */
+#polarity-stub {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: rgba(20, 18, 24, 0.82);
+  border: 1px solid var(--rule);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--ivory-dim);
+}
+#polarity-stub .pol-label { color: var(--amber); letter-spacing: 0.2em; }
+#polarity-stub .pol-sub { color: var(--ash); margin-left: 4px; }
+#polarity-stub label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+#polarity-stub input[type="range"] { flex: 1; accent-color: var(--amber); }
+
+/* the entrance — intention groups as the front door (contract §2) */
+.entrance {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 34px;
+  background: radial-gradient(120% 90% at 50% 30%, var(--void-warm), var(--void) 72%);
+  font-family: var(--mono);
+  padding: 40px;
+}
+.entrance[hidden] { display: none; }
+.entrance-head { text-align: center; }
+.entrance-mark { font-size: 22px; letter-spacing: 0.42em; color: var(--ivory); }
+.entrance-sub { margin-top: 10px; font-size: 11px; letter-spacing: 0.18em; color: var(--ivory-dim); }
+.entrance-grid {
+  display: flex;
+  gap: 26px;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 900px;
+}
+.entrance-group { display: flex; flex-direction: column; gap: 8px; min-width: 130px; }
+.entrance-group-label { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
+.eg-key { font-size: 11px; letter-spacing: 0.28em; color: var(--amber); }
+.eg-hint { font-size: 9px; letter-spacing: 0.1em; color: var(--ash); }
+.entrance-door {
+  padding: 9px 12px;
+  background: var(--plate);
+  border: 1px solid var(--rule);
+  color: var(--ivory-dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.entrance-door:hover { color: var(--ivory); border-color: var(--amber); }
+.entrance-bench {
+  background: none;
+  border: none;
+  color: var(--ash);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  cursor: pointer;
+}
+.entrance-bench:hover { color: var(--ivory-dim); }
+body.entrance-open #masthead .wordmark { cursor: default; }
+
+/* an id/class rule with `display` overrides the UA `[hidden]{display:none}`;
+   restore it so hidden actually hides (POLARITY off ORBITAL, empty footer) */
+#polarity-stub[hidden] { display: none; }
+.truth-footer[hidden] { display: none; }
+/* lift the footer clear of the lens caption */
+.truth-footer { bottom: 34px; }
