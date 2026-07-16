@@ -11,6 +11,24 @@ import { EXPERIENCES } from '../experiences.js';
 import { PROVENANCE } from '../provenance.js';
 import { BANKS, BANK_ORDER, derive, resolve, mintSeed } from '../engine/pandora.js';
 import { saveSession } from '../library.js';
+import { bus, WRITERS } from '../core/bus.js';
+
+// ROUTE (migration audit): shaping controls no longer call audio.set* directly —
+// they publish an intent the single-writer store applies (→ FieldState + engine).
+// The store runs synchronously inside publish(), so a following refresh() reads
+// the updated engine. Params with no §4 home stay tagged `// DIRECT-WRITE:`.
+function emit(target, param, value) {
+  bus.publish('intent/param', { target, param, value, source: 'controls' }, WRITERS.SHELL);
+}
+// a setVoice patch expressed as store intents — voice 0's freq/level ARE the carrier
+function voiceEmit(i, id, patch) {
+  const carrier = i === 0;
+  if (patch.on !== undefined)    emit(`voice:${id}`, 'muted', !patch.on);
+  if (patch.freq !== undefined)  emit(carrier ? 'carrier' : `voice:${id}`, 'freqHz', patch.freq);
+  if (patch.level !== undefined) emit(carrier ? 'carrier' : `voice:${id}`, carrier ? 'amplitude' : 'level', patch.level);
+  if (patch.pan !== undefined)   emit(`voice:${id}`, 'pan', patch.pan);
+  if (patch.wave !== undefined)  emit(`voice:${id}`, 'waveform', patch.wave);
+}
 
 const WAVES = [
   { id: 'sine', label: 'SIN' },
@@ -230,7 +248,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   suiteSec.appendChild(suiteWaveRow);
   // how wide the five chord voices sit across the stereo field
   sliderRow(suiteSec, 'SPREAD', 0, 100, Math.round(audio.suiteSpread * 100),
-            v => audio.setSuiteSpread(v / 100), v => (v / 100).toFixed(2));
+            v => emit('spatial', 'spread', v / 100), v => (v / 100).toFixed(2));
   const suiteReadout = el('div', 'suite-readout');
   suiteReadout.textContent = '—';
   suiteSec.appendChild(suiteReadout);
@@ -386,6 +404,8 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
       ? `${BANKS[panBank].label} · #${panD.seedHex} · ${panD.suiteName} · ${panD.progression}`
       : BANKS[panBank].note;
   }
+  // DIRECT-WRITE: bulk field composition (Pandora) → recipe/seal pipeline (P3),
+  // not incremental intents — sets many params at once to lay down a whole field
   function panApplyField() {
     const r = resolve(panD, panIntent);
     audio.setMasterTune(0);
@@ -403,6 +423,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
     audio.ambienceAdd(panD.layer.id, `assets/bank/${panD.layer.file}`, r.layerLevel);
     panSync();
   }
+  // DIRECT-WRITE: bulk field re-threshold (Pandora INTENTION knob), P3 class
   function panTune() { // the INTENTION knob: threshold the field live, no re-derive
     const r = resolve(panD, panIntent);
     audio.setCutoff(r.cutoff);
@@ -519,19 +540,20 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
 
   // ---------- TIMBRE ----------
   const timbre = section(root, 'TIMBRE');
+  // DIRECT-WRITE: unison detune has no §4 field yet (CONTRACT-GAP)
   sliderRow(timbre, 'UNISON', 0, 20, audio.detune, v => audio.setDetune(v),
             v => `${v.toFixed(0)}¢`);
-  sliderRow(timbre, 'DRIVE', 100, 250, audio.drive * 100, v => audio.setDrive(v / 100),
+  sliderRow(timbre, 'DRIVE', 100, 250, audio.drive * 100, v => emit('chain', 'drive', v / 100),
             v => (v / 100).toFixed(2));
   // lowpass aperture — logarithmic; breath opens it
   sliderRow(timbre, 'CUTOFF', 0, 100, cutoffToSlider(audio.cutoff),
-            v => audio.setCutoff(sliderToCutoff(v)),
+            v => emit('chain', 'filterHz', sliderToCutoff(v)),
             v => fmtHz(sliderToCutoff(v)));
   sliderRow(timbre, 'RES', 5, 100, audio.resonance * 10,
-            v => audio.setResonance(v / 10), v => (v / 10).toFixed(1));
+            v => emit('chain', 'q', v / 10), v => (v / 10).toFixed(1));
   sliderRow(timbre, 'CHAMBER', 0, 100, Math.round(audio.chamber * 100),
-            v => audio.setChamber(v / 100), v => (v / 100).toFixed(2));
-  // the AIGU shimmer — a high, airy register; gentle by design
+            v => emit('chain', 'chamberWet', v / 100), v => (v / 100).toFixed(2));
+  // DIRECT-WRITE: the AIGU shimmer has no §4 field yet (CONTRACT-GAP)
   sliderRow(timbre, 'SHIMMER', 0, 100, Math.round(audio.shimmer * 100),
             v => audio.setShimmer(v / 100), v => (v / 100).toFixed(2));
   // ---------- TRANSPOSE — the master pitch, made visible ----------
@@ -611,7 +633,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   });
   timbre.appendChild(roomRow);
   sliderRow(timbre, 'ECHO', 0, 60, Math.round(audio.echo * 100),
-            v => audio.setEcho(v / 100), v => (v / 100).toFixed(2));
+            v => emit('chain', 'echo', v / 100), v => (v / 100).toFixed(2));
   const echoRow = el('div', 'ratio-row');
   const echoBtns = [250, 375, 500].map(ms => {
     const b = el('button', 'ratio-btn');
@@ -916,7 +938,7 @@ function buildVoice(parent, audio, i, onCarrierChange) {
   id.textContent = `OSC·${v.id}${i === 0 ? ' · CARRIER' : ''}`;
   const tog = el('button', 'toggle');
   tog.addEventListener('click', () => {
-    audio.setVoice(i, { on: !audio.voices[i].on });
+    voiceEmit(i, v.id, { on: !audio.voices[i].on });
     refresh();
     onCarrierChange();
   });
@@ -934,7 +956,7 @@ function buildVoice(parent, audio, i, onCarrierChange) {
 
   function nudge(dir) {
     const f = Math.round((audio.voices[i].freq + dir * 0.5) * 100) / 100;
-    audio.setVoice(i, { freq: Math.min(880, Math.max(30, f)) });
+    voiceEmit(i, v.id, { freq: Math.min(880, Math.max(30, f)) });
     refresh();
     onCarrierChange();
   }
@@ -944,7 +966,7 @@ function buildVoice(parent, audio, i, onCarrierChange) {
     const b = el('button', 'wave-btn');
     b.textContent = wv.label;
     b.addEventListener('click', () => {
-      audio.setVoice(i, { wave: wv.id });
+      voiceEmit(i, v.id, { wave: wv.id });
       refresh();
     });
     waveRow.appendChild(b);
@@ -960,7 +982,7 @@ function buildVoice(parent, audio, i, onCarrierChange) {
   slider.min = '0'; slider.max = '100';
   const levVal = el('span', 'slider-val');
   slider.addEventListener('input', () => {
-    audio.setVoice(i, { level: slider.value / 100 });
+    voiceEmit(i, v.id, { level: slider.value / 100 });
     levVal.textContent = (slider.value / 100).toFixed(2);
   });
   levRow.append(levLabel, slider, levVal);
@@ -974,7 +996,7 @@ function buildVoice(parent, audio, i, onCarrierChange) {
   panSlider.min = '-100'; panSlider.max = '100';
   const panVal = el('span', 'slider-val');
   panSlider.addEventListener('input', () => {
-    audio.setVoice(i, { pan: panSlider.value / 100 });
+    voiceEmit(i, v.id, { pan: panSlider.value / 100 });
     panVal.textContent = fmtPan(panSlider.value / 100);
   });
   panRow.append(panLabel, panSlider, panVal);
