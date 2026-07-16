@@ -921,7 +921,10 @@ window.addEventListener('keydown', e => {
   else if (e.key === '0' && LENSES.length >= 10) setLens(9);
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     const d = e.key === 'ArrowUp' ? 0.5 : -0.5;
-    audio.setVoice(0, { freq: Math.round((audio.voices[0].freq + d) * 100) / 100 });
+    // ROUTE (migration audit): the carrier nudge flows through the store
+    bus.publish('intent/param',
+      { target: 'carrier', param: 'freqHz', value: Math.round((audio.voices[0].freq + d) * 100) / 100, source: 'keyboard' },
+      WRITERS.SHELL);
     ui.refreshVoices();
     updateCarrierReadout();
   }
