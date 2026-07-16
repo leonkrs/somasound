@@ -6,117 +6,199 @@ function audioDouble() {
   const calls = [];
   const audio = {
     calls,
+    engaged: false,
     voices: [
       { freq: 110, level: 0.5 },
       { freq: 165, level: 0.2 },
       { freq: 220, level: 0.14 },
     ],
+    strike: () => Promise.resolve(),
   };
   for (const name of [
     'setCutoff', 'setResonance', 'setDrive', 'setChamber', 'setEcho',
-    'setSuiteSpread', 'setBeatMode', 'setBeat', 'setVoice', 'setSculpt',
+    'setSuiteSpread', 'setShimmer', 'setBeatMode', 'setBeat', 'setVoice', 'setSculpt',
   ]) {
     audio[name] = (...args) => calls.push([name, ...args]);
   }
   return audio;
 }
 
-function hand({ x = 0.5, y = 0.5, pinch = 0, openness = 1.2 } = {}) {
-  return { m: { sx: x, py: y, pinch, openness }, ext: [0.8, 1.2, 1.2, 1.2, 1.2] };
+function hand({ x = 0.5, y = 0.5, pinch = 0, openness = 1.2, size = 0.16 } = {}) {
+  return { m: { sx: x, py: y, pinch, openness, size }, ext: [0.8, 1.2, 1.2, 1.2, 1.2], lm: null, pose: 'open' };
 }
 
-test('uncertain pinch previews without changing audio', () => {
+const baseSignals = () => ({ pitch: 0.5, brightness: 0.5, intensity: 0.5, pinch: 0, span: 0.18, motion: 0, relation: 'SOLO' });
+
+test('a present hand plays the field continuously, before any station or pinch', () => {
   const audio = audioDouble();
-  const protocol = new HandProtocol();
-  protocol.bind(audio);
-  protocol.enterStation(0);
-  const primary = hand({ x: 0.7, y: 0.3, pinch: 0.45 });
-  protocol.observed = [primary];
-  protocol.pose = 'open';
-  protocol._now = 1;
-  protocol._updatePlaying(primary);
-  assert.equal(audio.calls.length, 0);
-  assert.match(protocol.intention, /PREVIEW/);
+  const p = new HandProtocol();
+  p.bind(audio);
+  p.pose = 'open';
+  p.observed = [hand({ x: 0.7, y: 0.3 })];
+  p.primaryIndex = 0;
+  p.signals = { ...baseSignals(), pitch: 0.7, brightness: 0.3, intensity: 0.6 };
+  p._applyContinuous();
+  const names = audio.calls.map(c => c[0]);
+  assert.ok(names.includes('setCutoff'), 'brightness moves the filter');
+  assert.ok(names.includes('setVoice'), 'the pose chord is voiced');
+  assert.equal(p.phase, 'home', 'sound already moved while still at home');
 });
 
-test('relational stations require two hands before entry dwell begins', () => {
-  const protocol = new HandProtocol();
-  const primary = hand({ x: 0.50, y: 0.19 });
-  protocol.observed = [primary];
-  protocol._now = 1;
-  protocol._updateHome(primary);
-  protocol._now = 2;
-  protocol._updateHome(primary);
-  assert.equal(protocol.phase, 'home');
-  assert.equal(protocol.hoverProgress, 0);
-  assert.match(protocol.intention, /2 HANDS REQUIRED/);
-
-  protocol.observed = [hand({ x: 0.42, y: 0.24 }), primary];
-  protocol._updateHome(primary);
-  protocol._now = 2.71;
-  protocol._updateHome(primary);
-  assert.equal(protocol.phase, 'playing');
-  assert.equal(protocol.station.id, 'space');
+test('signals smooth toward the hand instead of snapping', () => {
+  const p = new HandProtocol();
+  p.signals.pitch = 0;
+  const h = hand({ x: 1, y: 0.5 });
+  p.observed = [h];
+  p.primaryIndex = 0;
+  p._lastPalm = null;
+  p._readSignals(h, 1);
+  const first = p.signals.pitch;
+  assert.ok(first > 0 && first < 1, 'a single frame moves partway, not all the way');
+  p._readSignals(h, 1.05);
+  assert.ok(p.signals.pitch > first && p.signals.pitch < 1, 'it keeps gliding toward the target');
 });
 
-test('aperture grab changes only aperture-owned parameters', () => {
+test('grab latches with pinch hysteresis (0.68 on, 0.55 off)', () => {
   const audio = audioDouble();
-  const protocol = new HandProtocol();
-  protocol.bind(audio);
-  protocol.enterStation(0);
+  const p = new HandProtocol();
+  p.bind(audio);
+  p.enterStation(0);
+  p.pose = 'open';
+  const grab = pinch => {
+    p._now += 0.1;
+    const h = hand({ x: 0.6, y: 0.3, pinch });
+    p.observed = [h];
+    p.primaryIndex = 0;
+    p._updatePlaying(h);
+    return p.grabbed;
+  };
+  assert.equal(grab(0.50), false, 'below the engage threshold');
+  assert.equal(grab(0.70), true, 'engages above 0.68');
+  assert.equal(grab(0.60), true, 'holds inside the hysteresis band');
+  assert.equal(grab(0.50), false, 'releases below 0.55');
+});
+
+test('one hand enters every station, including relational ones', () => {
+  const p = new HandProtocol();
+  const h = hand({ x: 0.50, y: 0.19 }); // the SPACE position (declared 2-hand)
+  p.observed = [h];
+  p.primaryIndex = 0;
+  p._now = 1;
+  p._updateHome(h);
+  p._now = 1.8;
+  p._updateHome(h);
+  assert.equal(p.phase, 'playing', 'a single hand enters after the dwell');
+  assert.equal(p.station.id, 'space');
+  assert.doesNotMatch(p.intention, /HANDS REQUIRED/, 'entry never demands a second hand');
+});
+
+test('a relational station follows one hand but needs a second to shape it', () => {
+  const audio = audioDouble();
+  const p = new HandProtocol();
+  p.bind(audio);
+  p.enterStation(1); // space
+  p.pose = 'open';
+  const one = hand({ x: 0.6, y: 0.3, pinch: 0.9 });
+  p.observed = [one];
+  p.primaryIndex = 0;
+  p._now = 1;
+  p._updatePlaying(one);
+  assert.equal(p.grabbed, false, 'one hand cannot shape a relational object');
+  assert.match(p.phrase, /SECOND HAND/);
+  const two = hand({ x: 0.4, y: 0.3, pinch: 0.9 });
+  p.observed = [two, one];
+  p.primaryIndex = 1;
+  p._now = 2;
+  p._updatePlaying(one);
+  assert.ok(audio.calls.map(c => c[0]).includes('setChamber'), 'two hands set the room');
+});
+
+test('a fist holds the sound and files a state mark, not a sounding layer', () => {
+  const audio = audioDouble();
+  const p = new HandProtocol();
+  p.bind(audio);
+  p.enterStation(0);
+  p.pose = 'fist';
+  p.signals = baseSignals();
+  p._applyContinuous();
+  assert.equal(audio.calls.length, 0, 'a fist holds: the continuous bed does not move the sound');
+  const h = hand({ x: 0.6, y: 0.4 });
+  p.observed = [h];
+  p.primaryIndex = 0;
+  p._now = 1;
+  p._updateFreeze(h);
+  assert.equal(p.held, true, 'the fist holds immediately');
+  p._now = 1.7;
+  p._updateFreeze(h);
+  assert.equal(p.marks.length, 1, 'the dwell files exactly one mark');
+  assert.equal(p.marks[0].station, 'aperture');
+  assert.match(p.intention, /MARKED/);
+  assert.doesNotMatch(p.phrase, /LAYER/i, 'never claims an independent sounding layer');
+});
+
+test('losing the hand resets the transient timers', () => {
+  const p = new HandProtocol();
+  p._fistSince = 5;
+  p._hoverSince = 5;
+  p._homeSince = 5;
+  p._grabLatch = true;
+  p.held = true;
+  p._primaryAnchor = { x: 0.5, y: 0.5 };
+  p.ingest([], 6000, 1); // tracking lost
+  assert.equal(p._fistSince, 0);
+  assert.equal(p._hoverSince, 0);
+  assert.equal(p._homeSince, 0);
+  assert.equal(p._grabLatch, false);
+  assert.equal(p.held, false);
+  assert.equal(p._primaryAnchor, null);
+});
+
+test('a focused aperture grab shapes only the iris parameters', () => {
+  const audio = audioDouble();
+  const p = new HandProtocol();
+  p.bind(audio);
+  p.enterStation(0);
   const primary = hand({ x: 0.7, y: 0.2, pinch: 0.92 });
-  protocol.observed = [primary];
-  protocol.pose = 'open';
-  protocol._now = 1;
-  protocol._updatePlaying(primary);
-  assert.deepEqual(audio.calls.map(call => call[0]), ['setCutoff', 'setResonance', 'setDrive']);
+  p.observed = [primary];
+  p.primaryIndex = 0;
+  p.pose = 'open';
+  p._now = 1;
+  p._updatePlaying(primary); // station refine only - the bed lives in ingest()
+  assert.deepEqual(audio.calls.map(c => c[0]), ['setCutoff', 'setResonance', 'setDrive']);
 });
 
-test('held fist freezes one persistent layer', () => {
-  const protocol = new HandProtocol();
-  protocol.enterStation(0);
-  const primary = hand({ x: 0.6, y: 0.4 });
-  protocol.pose = 'fist';
-  protocol._now = 1;
-  protocol._updateFreeze(primary);
-  protocol._now = 1.7;
-  protocol._updateFreeze(primary);
-  protocol._now = 2;
-  protocol._updateFreeze(primary);
-  assert.equal(protocol.frozen.length, 1);
-  assert.equal(protocol.frozen[0].station, 'aperture');
-});
-
-test('released horizontal swipe navigates without clearing frozen layers', () => {
-  const protocol = new HandProtocol();
-  protocol.enterStation(0);
-  protocol.frozen.push({ station: 'aperture' });
-  protocol.pose = 'open';
-  protocol._now = 1.1;
-  protocol._lastPalm = { x: 0.2, y: 0.5, t: 1 };
-  const moved = protocol._updateSwipe(hand({ x: 0.5, y: 0.5 }));
+test('a released horizontal swipe navigates without clearing marks', () => {
+  const p = new HandProtocol();
+  p.enterStation(0);
+  p.marks.push({ station: 'aperture' });
+  p.pose = 'open';
+  p._now = 1.1;
+  p._lastPalm = { x: 0.2, y: 0.5, t: 1 };
+  const moved = p._updateSwipe(hand({ x: 0.5, y: 0.5 }));
   assert.equal(moved, true);
-  assert.equal(protocol.station.id, 'space');
-  assert.equal(protocol.frozen.length, 1);
+  assert.equal(p.station.id, 'space');
+  assert.equal(p.marks.length, 1);
 });
 
-test('master requires two confident pinches', () => {
+test('master stays guarded until two hands pinch together', () => {
   const audio = audioDouble();
-  const protocol = new HandProtocol();
-  protocol.bind(audio);
-  protocol.enterStation(5);
-  protocol.pose = 'open';
-  protocol._now = 1;
+  const p = new HandProtocol();
+  p.bind(audio);
+  p.enterStation(5);
+  p.pose = 'open';
+  p._now = 1;
   const one = hand({ x: 0.6, y: 0.3, pinch: 0.92 });
-  protocol.observed = [one];
-  protocol._updatePlaying(one);
-  assert.equal(audio.calls.length, 0);
-  const two = hand({ x: 0.4, y: 0.3, pinch: 0.90 });
-  protocol.observed = [two, one];
-  protocol._now = 2;
-  protocol._updatePlaying(one);
-  assert.equal(audio.calls.filter(call => call[0] === 'setVoice').length, 3);
-  assert.equal(protocol.values.master.armed, true);
+  p.observed = [one];
+  p.primaryIndex = 0;
+  p._updatePlaying(one);
+  assert.equal(p.values.master.armed, false, 'one pinch cannot arm the source');
+  const two = hand({ x: 0.4, y: 0.3, pinch: 0.9 });
+  p.observed = [two, one];
+  p.primaryIndex = 1;
+  p._now = 2;
+  p._updatePlaying(one);
+  assert.equal(audio.calls.filter(c => c[0] === 'setVoice').length, 3);
+  assert.equal(p.values.master.armed, true);
 });
 
 test('M-01 is contact plus three extended fingers, not a finger count alone', () => {

@@ -1,9 +1,12 @@
-// L-13 HANDMADE - a contextual dialogue between hands and the sound field.
+// L-13 HANDMADE - a hybrid dialogue between hands and the sound field.
 //
-// V2 is a protocol, not a bank of invisible sliders:
-// position enters a station, an object appears, pinch grabs, fist freezes,
-// swipe moves through stations, and an open palm at HOME releases the object.
-// Camera frames remain local and are never painted to the canvas.
+// A hand present already plays: horizontal is pitch, vertical is brightness,
+// hand size is intensity, pinch is focus, a second hand opens space, motion
+// strikes an accent - all smoothed, all continuous. On top of that bed a
+// visible grammar: position enters a station, an object appears, a held pinch
+// SHAPES that one facet, a fist HOLDS the sound and marks the state, a swipe
+// moves on, an open palm at HOME releases. Camera frames stay local and are
+// never painted to the canvas.
 
 import {
   HandProtocol,
@@ -24,7 +27,7 @@ export { HandProtocol as HandGrammar, STATIONS, classifyHandPose, inferMudra };
 const handmade = {
   id: 'L·13',
   name: 'HANDMADE',
-  measure: 'contextual hand grammar - stations, objects, freeze, inference',
+  measure: 'hands play the field continuously - stations shape one thing at a time',
   provenance: 'measurement',
   _active: false,
   _status: 'IDLE',
@@ -79,7 +82,7 @@ const handmade = {
       this._active = true;
       this._lastVideoTime = -1;
       this._status = 'OBSERVING';
-      this._detail = 'POSITION ENTERS - PINCH GRABS - FIST FREEZES - SWIPE MOVES';
+      this._detail = 'MOVE TO PLAY - ENTER A STATION - PINCH TO SHAPE - FIST HOLDS';
     } catch (error) {
       if (request !== this._request) return;
       this._active = false;

@@ -67,12 +67,12 @@ function protocolSpine(ctx, w, h, protocol) {
   const y = h * 0.35;
   text(ctx, `GRAMMAR ${HAND_GRAMMAR_VERSION}`, x, y - 18, PIG.ash, 0.62);
   const rows = [
-    ['PINCH', 'GRAB / MANIPULATE'],
-    ['FIST + HOLD', 'FREEZE LAYER'],
+    ['MOVE', 'PITCH / BRIGHT / BODY'],
+    ['PINCH', 'SHAPE ONE OBJECT'],
+    ['FIST', 'HOLD -> MARK STATE'],
     ['SWIPE', 'PREVIOUS / NEXT'],
     ['OPEN @ HOME', 'RELEASE'],
-    ['M-01', 'FOCUS / PRECISION'],
-    ['M-02', 'UNION / RELATION'],
+    ['M-01 / M-02', 'FOCUS / UNION'],
   ];
   rows.forEach((row, index) => {
     const yy = y + index * 24;
@@ -133,7 +133,7 @@ function stationGlyph(ctx, station, x, y, radius, alpha) {
 function stationHome(ctx, w, h, protocol) {
   const mobile = w < 650;
   text(ctx, 'HAND GRAMMAR', w / 2, mobile ? 52 : 66, PIG.ivory, 0.92, 'center', BIG_FONT);
-  text(ctx, 'ENTER A POSITION - AN OBJECT APPEARS', w / 2, mobile ? 72 : 88, PIG.ash, 0.66, 'center');
+  text(ctx, 'YOUR HAND ALREADY PLAYS - ENTER A STATION TO SHAPE ONE THING', w / 2, mobile ? 72 : 88, PIG.ash, 0.66, 'center');
   STATIONS.forEach((station, index) => {
     const x = w * station.x;
     const y = h * station.y;
@@ -251,22 +251,22 @@ function activeObject(ctx, w, h, protocol, s) {
   else drawMaster(ctx, w, h, protocol, s);
 }
 
-function frozenLayers(ctx, w, h, protocol) {
-  protocol.frozen.forEach((item, index) => {
+function stateMarks(ctx, w, h, protocol) {
+  protocol.marks.forEach((item, index) => {
     const angle = -Math.PI * 0.55 + index * 0.34;
     const x = w * 0.55 + Math.cos(angle) * Math.min(w, h) * 0.34;
     const y = h * 0.47 + Math.sin(angle) * Math.min(w, h) * 0.30;
     const station = STATIONS.find(entry => entry.id === item.station);
     if (!station) return;
     stationGlyph(ctx, station, x, y, 13, 0.32);
-    text(ctx, `F${index + 1}`, x, y + 25, COLORS[item.station], 0.46, 'center');
+    text(ctx, `◆${index + 1}`, x, y + 25, COLORS[item.station], 0.46, 'center');
   });
 }
 
 function hands(ctx, w, h, protocol) {
   protocol.hands.forEach((lm, index) => {
     const m = handMetrics(lm);
-    const primary = index === protocol.hands.length - 1;
+    const primary = index === protocol.primaryIndex;
     const color = primary ? PIG.amber : PIG.copper;
     ctx.strokeStyle = wash(color, primary && protocol.grabbed ? 0.92 : 0.58);
     ctx.lineWidth = primary && protocol.grabbed ? 1.8 : 1.1;
@@ -302,7 +302,7 @@ function footer(ctx, w, h, protocol, status, detail) {
 export function renderHandmade(ctx, w, h, s, protocol, status, detail) {
   background(ctx, w, h, s);
   homeTarget(ctx, w, h, protocol);
-  frozenLayers(ctx, w, h, protocol);
+  stateMarks(ctx, w, h, protocol);
   if (protocol.phase === 'home') stationHome(ctx, w, h, protocol);
   else activeObject(ctx, w, h, protocol, s);
   protocolSpine(ctx, w, h, protocol);

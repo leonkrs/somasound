@@ -22,13 +22,16 @@ Then open http://localhost:8080
 
 - **ENGAGE / SPACE** — engage the tone (audio requires this gesture)
 - **1–9** — rotate the observation lens
-- **L·13 HANDMADE** — an additive hand-dialogue mode. Select the lens, then
-  press inside the aperture to open the on-device camera. Hold inside a visible
-  station (APERTURE, SPACE, BINAURAL, SPECTRUM, NODES, MASTER), pinch to grab
-  its object, close the fist to freeze a layer, swipe for the next station, and
-  hold an open palm at HOME to release. Low-confidence gestures preview without
-  changing sound. See [HAND_GRAMMAR.md](HAND_GRAMMAR.md) for the versioned
-  dictionary, inference limits, and provisional mudra layer.
+- **L·13 HANDMADE** — a hybrid hand-dialogue mode. Select the lens, then press
+  inside the aperture to open the on-device camera. A present hand already
+  plays: horizontal is pitch, vertical is brightness, hand size is intensity,
+  pinch is focus, a second hand opens space, motion strikes an accent — all
+  smoothed and continuous. On top of that, hold one hand inside a visible
+  station (APERTURE, SPACE, BINAURAL, SPECTRUM, NODES, MASTER) to enter it,
+  pinch to shape its object, close the fist to hold the sound and mark the
+  state, swipe for the next station, and hold an open palm at HOME to release.
+  See [HAND_GRAMMAR.md](HAND_GRAMMAR.md) for the versioned dictionary and the
+  provisional mudra layer.
 - **↑ / ↓** — nudge the carrier frequency
 - **click inside the aperture** — inject a local disturbance (a measurement poke)
 - **EXPERIENCES** (top of rail) — one-tap binaural presets (Δ/θ/Schumann/α/β/γ):
@@ -91,7 +94,7 @@ src/engine/breath.js  the breath clock (runs even at standby)
 src/presets.js        planetary (Cousto) + meridian calibration series
 src/lenses/*.js       the observation and performance lenses
 src/lenses/handmade.js on-device sensor lifecycle → the hand protocol
-src/lenses/handmade-visuals.js visible stations, objects, hands, frozen layers
+src/lenses/handmade-visuals.js visible stations, objects, hands, state marks
 src/ui/controls.js    laboratory controls
 ```
 

@@ -300,24 +300,29 @@ field is loud; amplitude is its phosphor; the pigment is a wash —
 amber, leaning iron at saturation. A creature under observation, not a
 spinning asset. Forge: `blender/specimen.py`, headless.
 
-**L·13 — HANDMADE** · *speaking to the field with the hands* (rev. K)
+**L·13 — HANDMADE** · *speaking to the field with the hands* (rev. L)
 The camera is not an image source but a local measuring instrument: frames
 never leave the browser and are never displayed. Only the measured hand trace
-enters the aperture. The visible grammar is contextual: position enters one of
-six stations (APERTURE, SPACE, BINAURAL, SPECTRUM, NODES, MASTER), then a
-shared verb manipulates the object that appears there. Pinch grabs. A held fist
-freezes a sounding layer. A released swipe moves to the previous or next
-station. An open palm held at HOME releases the object without erasing the
-sound. The dictionary is part of the instrument, not help copy: the operator
-can see the proposed intention and its confidence before it commits.
+enters the aperture. The mode is a hybrid of two layers. A present hand already
+plays the field continuously and smoothly — horizontal is pitch, vertical is
+brightness, hand size is intensity, pinch is focus, a second hand opens space,
+motion strikes an accent. On top of that continuous bed a visible grammar: one
+hand held in a station (APERTURE, SPACE, BINAURAL, SPECTRUM, NODES, MASTER)
+enters it, a pinch shapes the object that appears there with precision, and the
+bed carries everything else. A held fist holds the current sound and files a
+visible state mark — it does not create an independent sounding layer. A
+released swipe moves to the previous or next station; an open palm held at HOME
+releases. The operator sees the proposed intention and its confidence before it
+commits.
 
-Inference is bounded. Shape, movement, duration, position, nearby object,
-current station, and previous action may contribute to a probable intention;
-uncertainty must remain a visible preview and must never become a random sound
-change. Mudras occupy a higher-order layer with neutral provisional codes until
-their names and meanings have been researched with practitioners. The mode is
-additive and owns the camera only while its lens is selected. The versioned
-protocol lives in `HAND_GRAMMAR.md`.
+Every station is entered with one hand; a relational object (SPACE, BINAURAL,
+MASTER) is followed by one hand but shaped by two, and MASTER also needs two
+simultaneous pinches so it can never move by accident. The continuous signals
+are smoothed and the grab uses hysteresis, so jitter never destabilises the
+sound; the primary hand stays stable when hands cross; and when tracking is
+lost the last sound holds while the transient timers reset. Mudras occupy a
+higher-order layer with neutral provisional codes. The mode owns the camera only
+while its lens is selected. The versioned protocol lives in `HAND_GRAMMAR.md`.
 
 ---
 
