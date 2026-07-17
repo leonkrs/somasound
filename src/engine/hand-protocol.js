@@ -18,7 +18,7 @@ const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2;
 
-export const HAND_GRAMMAR_VERSION = '2.1.0';
+export const HAND_GRAMMAR_VERSION = '2.2.0';
 
 export const STATIONS = Object.freeze([
   { id: 'aperture', label: 'APERTURE', x: 0.24, y: 0.28, hands: 1, depth: 'FOUNDATION', object: 'FILTER IRIS' },
@@ -55,6 +55,55 @@ const CHORDS = Object.freeze({
   claw: { word: 'SUSPEND', offsets: [0, 2, 7] },
   L: { word: 'WIDE', offsets: [0, 7, 12] },
 });
+
+// THE GRAMMAR DICTIONARY — the codex, as data (contract §9: "the mudra-chart
+// moment; it should read as a plate from a manual, always one tap away"). One
+// source of truth the in-lens codex renders and the tests read. Each row is a
+// glyph kind (drawn by the visuals), a name, and a one-line meaning; station
+// rows derive straight from STATIONS so the manual can never drift from the
+// instrument it documents.
+export const GRAMMAR_CODEX = Object.freeze([
+  {
+    title: 'CONTINUOUS · A HAND ALREADY PLAYS',
+    note: 'smoothed, immediate — before any station',
+    rows: [
+      { glyph: 'move',    name: 'MOVE',      meaning: 'HORIZONTAL PITCH · VERTICAL BRIGHTNESS' },
+      { glyph: 'size',    name: 'NEAR / FAR', meaning: 'HAND SIZE — INTENSITY, DRIVE' },
+      { glyph: 'pinch',   name: 'PINCH',     meaning: 'FOCUS — RESONANCE' },
+      { glyph: 'twohand', name: 'TWO HANDS', meaning: 'SPACE — CHAMBER, ECHO, WIDTH' },
+      { glyph: 'motion',  name: 'MOTION',    meaning: 'STRIKES ONE ACCENT' },
+      { glyph: 'pose',    name: 'POSE',      meaning: 'VOICE · FIFTH · TRIAD · FIELD · LIFT · SUSPEND · WIDE' },
+    ],
+  },
+  {
+    title: 'GRAMMAR · SHAPE ONE THING',
+    note: 'a visible verb over the bed',
+    rows: [
+      { glyph: 'enter', name: 'ENTER',        meaning: 'ONE HAND HELD IN A STATION · 700MS' },
+      { glyph: 'pinch', name: 'PINCH / SHAPE', meaning: 'ENGAGE 68% · RELEASE 55%' },
+      { glyph: 'fist',  name: 'FIST',         meaning: 'HOLDS THE SOUND · 650MS FILES A MARK' },
+      { glyph: 'swipe', name: 'SWIPE',        meaning: 'PREVIOUS / NEXT STATION' },
+      { glyph: 'home',  name: 'OPEN @ HOME',  meaning: 'RELEASE · 800MS' },
+    ],
+  },
+  {
+    title: 'STATIONS',
+    note: 'one hand enters · relational needs two to shape',
+    rows: STATIONS.map(st => ({
+      glyph: `station:${st.id}`,
+      name: st.label,
+      meaning: `${st.object} · ${st.hands}H · ${st.depth}`,
+    })),
+  },
+  {
+    title: 'MUDRA · HIGHER-ORDER PHRASES',
+    note: 'neutral provisional codes — not a claim on a tradition',
+    rows: [
+      { glyph: 'm01', name: 'M-01 · FOCUS', meaning: 'CONTACT + THREE FINGERS — QUANTIZED SHAPING' },
+      { glyph: 'm02', name: 'M-02 · UNION', meaning: 'TWO HANDS CONVERGE — RELATIONAL, BINAURAL' },
+    ],
+  },
+]);
 
 export const midiToFreq = midi => 432 * Math.pow(2, (midi - 69) / 12);
 
@@ -153,6 +202,9 @@ export class HandProtocol {
     this.confidence = 0;
     this.intention = 'CHOOSE A STATION';
     this.phrase = 'A HAND ALREADY PLAYS - HOLD ONE IN A STATION TO SHAPE IT';
+    // the four-layer feedback (contract §9): believed gesture · selected object ·
+    // changing parameter — always readable while a hand is tracked
+    this.feedback = { hands: 0, gesture: 'NO HAND', confidence: 0, object: '—', param: 'THE LAST STATE HOLDS', modifier: null, uncertain: false };
     this.mudra = { code: null, confidence: 0, meaning: '' };
     this.mudraProgress = 0;
     this.focusUntil = 0;
@@ -179,6 +231,7 @@ export class HandProtocol {
     this._fistSince = 0;
     this._fistLatched = false;
     this._homeSince = 0;
+    this._releasing = false;
     this._mudraSince = 0;
     this._mudraCode = null;
     this._mudraLatched = false;
@@ -229,6 +282,7 @@ export class HandProtocol {
     this._fistSince = 0;
     this._fistLatched = false;
     this._homeSince = 0;
+    this._releasing = false;
     this._mudraSince = 0;
     this._mudraCode = null;
     this._mudraLatched = false;
@@ -238,6 +292,7 @@ export class HandProtocol {
     this.signals.motion = 0;
     this.intention = this.phase === 'home' ? 'CHOOSE A STATION' : 'LISTEN';
     this.phrase = 'NO HAND - THE LAST STATE HOLDS';
+    this.feedback = { hands: 0, gesture: 'NO HAND', confidence: 0, object: '—', param: 'THE LAST STATE HOLDS', modifier: null, uncertain: false };
   }
 
   ingest(landmarks, nowMs, aspect = 1) {
@@ -259,6 +314,7 @@ export class HandProtocol {
     this._applyContinuous();                          // the bed - always
     if (this.phase === 'home') this._updateHome(primary);
     else this._updatePlaying(primary);                 // stations refine on top
+    this._composeFeedback();                           // the four-layer readout, from the frame just resolved
     this._lastPalm = { x: primary.m.sx, y: primary.m.py, t: this._now };
     if (this.onChange && this._now - this._lastNotify > 0.12) {
       this._lastNotify = this._now;
@@ -478,6 +534,7 @@ export class HandProtocol {
 
   _updateHomeRelease(primary) {
     const inside = primary.m.sx < 0.17 && primary.m.py < 0.18 && this.pose === 'open';
+    this._releasing = inside;
     if (!inside) { this._homeSince = 0; return false; }
     if (!this._homeSince) this._homeSince = this._now;
     const progress = clamp((this._now - this._homeSince) / 0.80);
@@ -672,6 +729,83 @@ export class HandProtocol {
       this.audio.setVoice(index, { level: round(Math.max(0.02, base) * level, 3) });
     });
     this.phrase = `SOURCE ARMED - MASTER ${Math.round(level * 100)}`;
+  }
+
+  // ---- the four-layer feedback (contract §9) ----
+  // selected sonic object + changing parameter for the active station, formatted
+  // with units so the readout states a measurement, never a mood
+  _stationFeedback() {
+    const st = this.station;
+    if (!st) return { object: 'HOME', param: '—' };
+    const v = this.values[st.id];
+    switch (st.id) {
+      case 'aperture': return { object: 'APERTURE · FILTER IRIS', param: `IRIS ${v.cutoff} HZ · Q ${v.resonance}` };
+      case 'space':    return { object: 'SPACE · ROOM', param: `ROOM ${Math.round(v.chamber * 100)} · ECHO ${Math.round(v.echo * 100)}` };
+      case 'binaural': return { object: 'BINAURAL · TWIN FIELD', param: `BEAT ${v.beat.toFixed(1)} HZ` };
+      case 'spectrum': return { object: `SPECTRUM · PARTIAL ${v.partial}`, param: `AMPLITUDE ${Math.round(v.amplitude * 100)}` };
+      case 'nodes': {
+        const n = this.selectedNode >= 0 ? this.nodes[this.selectedNode] : null;
+        return { object: `NODES · N${(this.selectedNode >= 0 ? this.selectedNode : 0) + 1}`,
+                 param: n ? `${n.freq.toFixed(1)} HZ · BODY ${Math.round(n.level * 100)}` : 'SELECT A NODE' };
+      }
+      case 'master':   return { object: 'MASTER · SOURCE', param: v.armed ? `LEVEL ${Math.round(v.level * 100)}` : 'GUARDED' };
+      default:         return { object: st.label, param: '—' };
+    }
+  }
+
+  // resolve the believed gesture, its selected object and its changing parameter
+  // from the frame just processed. Never guesses silently: a borderline pinch
+  // reads UNCERTAIN, and a lost hand reads NO HAND — the line never disappears.
+  _composeFeedback() {
+    const hands = this.observed.length;
+    if (!hands) {
+      this.feedback = { hands: 0, gesture: 'NO HAND', confidence: 0, object: '—', param: 'THE LAST STATE HOLDS', modifier: null, uncertain: false };
+      return;
+    }
+    let gesture, object, param, uncertain = false;
+    if (this.phase === 'home') {
+      if (this.hoverIndex >= 0) {
+        const st = STATIONS[this.hoverIndex];
+        gesture = 'ENTER';
+        object = `${st.label} · ${st.object}`;
+        param = `HOLD ${Math.round(this.hoverProgress * 100)}%`;
+      } else {
+        gesture = 'MOVE';
+        object = `${this.note.word} · ${noteName(this.note.midi)}`;
+        param = `BRIGHT ${Math.round(260 * Math.pow(28, clamp(this.signals.brightness)))} HZ`;
+      }
+    } else {
+      const sf = this._stationFeedback();
+      object = sf.object;
+      param = sf.param;
+      if (this.pose === 'fist' || this.held) {
+        gesture = 'HOLD';
+      } else if (this._releasing) {
+        gesture = 'RELEASE';
+        object = this.station ? this.station.label : 'HOME';
+        param = `HOME ${Math.round(clamp((this._now - this._homeSince) / 0.80) * 100)}%`;
+      } else if (this.grabbed) {
+        gesture = 'PINCH';
+      } else {
+        gesture = 'MOVE';
+        // a contact hovering in the hysteresis band is a gesture we are not sure
+        // of yet — say so rather than committing to PINCH or dropping to MOVE
+        if (this.grabConfidence > 0.30 && this.grabConfidence < 0.68) uncertain = true;
+      }
+    }
+    const modifier = this.focused ? 'FOCUS' : this.united ? 'UNION' : null;
+    this.feedback = { hands, gesture, confidence: this.confidence, object, param, modifier, uncertain };
+  }
+
+  // the canonical readout line (contract §9): `PINCH 82% — VOICE 03 — HARMONIC
+  // APERTURE 0.42`. Below threshold it states the uncertainty instead of guessing.
+  readout() {
+    const f = this.feedback;
+    if (!f || f.gesture === 'NO HAND') return 'NO HAND — THE LAST STATE HOLDS';
+    const c = Math.round(f.confidence * 100);
+    if (f.uncertain) return `UNCERTAIN ${c}% — HOLD THE SHAPE`;
+    const mod = f.modifier ? ` · ${f.modifier}` : '';
+    return `${f.gesture} ${c}% — ${f.object} — ${f.param}${mod}`;
   }
 }
 

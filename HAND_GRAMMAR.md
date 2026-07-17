@@ -1,6 +1,6 @@
 # SOMA.TONE Hand Grammar
 
-Version 2.1.0 - experimental practitioner protocol (hybrid)
+Version 2.2.0 - experimental practitioner protocol (hybrid)
 
 HANDMADE is a control mode for the existing instrument. It is two layers at
 once:
@@ -75,6 +75,34 @@ requires two simultaneous pinches, so it can never move by accident.
 | open horizontal movement | NEXT / PREVIOUS | released, directional velocity, 750 ms cooldown |
 | open palm at HOME | RELEASE | stable inside HOME for 800 ms |
 
+## The four-layer readout
+
+While a hand is tracked the instrument always shows one canonical line - the
+grammar's proprioception, so the operator sees the proposed intention before it
+commits. It states, in order, the three legible layers over the tracked hand
+(the skeleton drawn in the aperture is the fourth):
+
+```
+<GESTURE> <confidence>% — <SELECTED OBJECT> — <CHANGING PARAMETER>
+PINCH 82% — APERTURE · FILTER IRIS — IRIS 2600 HZ · Q 1.4
+```
+
+The believed gesture is one of MOVE, ENTER, PINCH, HOLD, RELEASE (the grammar's
+verbs). The object is the chord and note at home, or the entered station and its
+control. The parameter is the live value, in units - a measurement, never a mood.
+The line never disappears: a lost hand reads `NO HAND - THE LAST STATE HOLDS`,
+and a contact hovering inside the pinch hysteresis band reads
+`UNCERTAIN - HOLD THE SHAPE` rather than guessing a glyph.
+
+## The codex
+
+The grammar dictionary is one tap away, on the `⌗ CODEX` tab. It renders as a
+plate from the manual - the continuous layer, the shaping grammar, every station,
+and the mudra layer, each with a schematic glyph and a one-line meaning. It reads
+from the same table the engine acts on (`GRAMMAR_CODEX` in `hand-protocol.js`),
+so the manual can never drift from the instrument, and the row for whatever the
+operator is doing right now is lit - the manual points at itself.
+
 ## Mudra layer
 
 Mudras are higher-order phrases, recognised from contact, extension, symmetry
@@ -112,6 +140,9 @@ engine limiter remains the final safety stage.
 - 2.1 - continuous smoothed bed under the stations, pinch hysteresis, stable
   primary through crossings, one-hand entry, honest fist (hold + mark),
   transient-timer reset on lost tracking.
+- 2.2 - the canonical four-layer readout (gesture · object · parameter, with an
+  honest UNCERTAIN and NO-HAND state), and the in-lens codex: the grammar
+  dictionary as a manual plate, one tap away, lit at the live row.
 - 2.x - calibration profiles, handedness, gesture rehearsal, mark recall,
   explicit node creation and removal.
 - 3.x - practitioner-authored phrases, scored transitions, validated mudra names.

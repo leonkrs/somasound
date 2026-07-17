@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HandProtocol, inferMudra } from '../src/engine/hand-protocol.js';
+import { HandProtocol, inferMudra, GRAMMAR_CODEX, STATIONS } from '../src/engine/hand-protocol.js';
 
 function audioDouble() {
   const calls = [];
@@ -199,6 +199,79 @@ test('master stays guarded until two hands pinch together', () => {
   p._updatePlaying(one);
   assert.equal(audio.calls.filter(c => c[0] === 'setVoice').length, 3);
   assert.equal(p.values.master.armed, true);
+});
+
+// ---- the four-layer feedback (contract §9) ----
+
+test('a present hand at home reads the believed gesture, the object, and the parameter', () => {
+  const p = new HandProtocol();
+  p.observed = [hand({ x: 0.6, y: 0.4 })];
+  p.primaryIndex = 0;
+  p.hoverIndex = -1;
+  p.confidence = 0.5;
+  p._composeFeedback();
+  assert.equal(p.feedback.gesture, 'MOVE');
+  const line = p.readout();
+  assert.match(line, /^MOVE \d+% — .+ — BRIGHT \d+ HZ$/, 'canonical: gesture% — object — parameter');
+});
+
+test('hovering a station reads ENTER with the station and its hold progress', () => {
+  const p = new HandProtocol();
+  p.observed = [hand({ x: 0.24, y: 0.28 })];
+  p.primaryIndex = 0;
+  p.hoverIndex = 0;            // APERTURE
+  p.hoverProgress = 0.5;
+  p._composeFeedback();
+  assert.equal(p.feedback.gesture, 'ENTER');
+  assert.match(p.readout(), /ENTER \d+% — APERTURE · FILTER IRIS — HOLD 50%/);
+});
+
+test('a grabbed aperture reads PINCH with the live iris parameter', () => {
+  const p = new HandProtocol();
+  p.enterStation(0);          // APERTURE
+  p.observed = [hand({ x: 0.7, y: 0.2, pinch: 0.9 })];
+  p.primaryIndex = 0;
+  p.grabbed = true;
+  p.confidence = 0.82;
+  p._composeFeedback();
+  assert.equal(p.feedback.gesture, 'PINCH');
+  assert.match(p.readout(), /PINCH 82% — APERTURE · FILTER IRIS — IRIS \d+ HZ · Q [\d.]+/);
+});
+
+test('a borderline pinch reads UNCERTAIN rather than guessing a glyph', () => {
+  const p = new HandProtocol();
+  p.enterStation(0);
+  p.observed = [hand({ x: 0.6, y: 0.3, pinch: 0.55 })];
+  p.primaryIndex = 0;
+  p.grabbed = false;
+  p.grabConfidence = 0.55;    // inside the hysteresis band
+  p.confidence = 0.55;
+  p._composeFeedback();
+  assert.equal(p.feedback.uncertain, true);
+  assert.equal(p.readout(), 'UNCERTAIN 55% — HOLD THE SHAPE');
+});
+
+test('a lost hand keeps the readout line — it never disappears', () => {
+  const p = new HandProtocol();
+  p.observed = [];
+  p._composeFeedback();
+  assert.equal(p.feedback.gesture, 'NO HAND');
+  assert.equal(p.readout(), 'NO HAND — THE LAST STATE HOLDS');
+});
+
+// ---- the grammar dictionary (codex) ----
+
+test('the codex documents every station and stays well-formed', () => {
+  assert.ok(Array.isArray(GRAMMAR_CODEX) && GRAMMAR_CODEX.length >= 3);
+  const stationSection = GRAMMAR_CODEX.find(s => s.title === 'STATIONS');
+  assert.ok(stationSection, 'the codex has a STATIONS section');
+  const glyphs = stationSection.rows.map(r => r.glyph);
+  for (const st of STATIONS) assert.ok(glyphs.includes(`station:${st.id}`), `${st.id} is in the codex`);
+  for (const sec of GRAMMAR_CODEX)
+    for (const row of sec.rows) {
+      assert.equal(typeof row.glyph, 'string');
+      assert.ok(row.name && row.meaning, 'every row names a glyph and its meaning');
+    }
 });
 
 test('M-01 is contact plus three extended fingers, not a finger count alone', () => {

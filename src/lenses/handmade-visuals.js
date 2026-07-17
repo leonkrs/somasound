@@ -3,6 +3,7 @@
 
 import { PIG, wash, star } from './common.js';
 import {
+  GRAMMAR_CODEX,
   HAND_CONNECTIONS,
   HAND_GRAMMAR_VERSION,
   STATIONS,
@@ -290,16 +291,210 @@ function header(ctx, w, protocol) {
   if (modifiers) text(ctx, modifiers, w / 2, 45, PIG.amber, 0.72, 'center');
 }
 
-function footer(ctx, w, h, protocol, status, detail) {
-  const confidence = Math.round(protocol.confidence * 100);
-  const statusColor = protocol.confidence >= 0.68 ? PIG.copper : PIG.amber;
-  text(ctx, protocol.intention, w / 2, h - 66, statusColor, 0.88, 'center');
-  text(ctx, protocol.phrase, w / 2, h - 48, PIG.ivory, 0.72, 'center');
-  text(ctx, `${status} / INFERENCE ${confidence}%`, w / 2, h - 29, status === 'OBSERVING' ? PIG.copper : PIG.amber, 0.66, 'center');
-  text(ctx, detail, w / 2, h - 13, PIG.ash, 0.58, 'center');
+// shrink the readout font until the canonical line fits the aperture width —
+// the four layers stay on one line, tabular, never wrapped
+function fitFont(ctx, value, maxW, maxPx = 15, minPx = 10) {
+  let px = maxPx;
+  do { ctx.font = `${px}px monospace`; } while (px-- > minPx && ctx.measureText(value).width > maxW);
+  return `${px + 1}px monospace`;
 }
 
-export function renderHandmade(ctx, w, h, s, protocol, status, detail) {
+function footer(ctx, w, h, protocol, status, detail) {
+  const f = protocol.feedback;
+  const line = protocol.readout();
+  const uncertain = f && f.uncertain;
+  const strong = f && !uncertain && f.confidence >= 0.68 && f.gesture !== 'NO HAND';
+  // LAYER 2–4: the canonical readout — believed gesture · selected object ·
+  // changing parameter. The tracked hand (layer 1) is the skeleton above.
+  const color = uncertain ? PIG.iron : strong ? PIG.copper : PIG.amber;
+  const readoutFont = fitFont(ctx, line, w - 48);
+  text(ctx, line, w / 2, h - 60, color, 0.94, 'center', readoutFont);
+  // the guidance line — what to do next, in prose
+  text(ctx, protocol.phrase, w / 2, h - 40, PIG.ivory, 0.66, 'center');
+  // provenance + inference + the door to the manual
+  const confidence = Math.round(protocol.confidence * 100);
+  text(ctx, `${status} · GRAMMAR ${HAND_GRAMMAR_VERSION} · INFERENCE ${confidence}% · ⌗ CODEX`,
+    w / 2, h - 23, status === 'OBSERVING' ? PIG.copper : PIG.amber, 0.6, 'center');
+  text(ctx, detail, w / 2, h - 10, PIG.ash, 0.52, 'center');
+}
+
+// ---- THE CODEX — the grammar dictionary as a manual plate ----
+// One tap away (contract §9). Reads the same GRAMMAR_CODEX the engine defines,
+// so the manual can never drift from the instrument. The row for whatever the
+// operator is doing right now glows amber — the manual points at itself.
+
+// the toggle tab, top-right of the aperture; its rect is hit-tested by the lens
+export function codexButtonRect(w) {
+  const bw = 96, bh = 22, pad = 14;
+  return { x: w - bw - pad, y: 12, w: bw, h: bh };
+}
+
+function drawCodexTab(ctx, w, open) {
+  const r = codexButtonRect(w);
+  ctx.fillStyle = wash(PIG.void, 0.85);
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.strokeStyle = wash(open ? PIG.amber : PIG.ash, open ? 0.85 : 0.45);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  text(ctx, open ? '⌗ CLOSE' : '⌗ CODEX', r.x + r.w / 2, r.y + 15,
+    open ? PIG.amber : PIG.ivoryDim, 0.9, 'center', '10px monospace');
+}
+
+// a small chevron pointing along (dx,dy)
+function arrowHead(ctx, x, y, dx, dy, s, color, alpha) {
+  const a = Math.atan2(dy, dx);
+  ctx.strokeStyle = wash(color, alpha);
+  ctx.beginPath();
+  ctx.moveTo(x - Math.cos(a - 0.5) * s, y - Math.sin(a - 0.5) * s);
+  ctx.lineTo(x, y);
+  ctx.lineTo(x - Math.cos(a + 0.5) * s, y - Math.sin(a + 0.5) * s);
+  ctx.stroke();
+}
+
+// the small schematic icon for one codex row — line art only, in the material
+function codexGlyph(ctx, kind, x, y, r, color, alpha) {
+  ctx.lineWidth = 1.2;
+  if (kind.startsWith('station:')) {
+    const st = STATIONS.find(s => s.id === kind.slice(8));
+    if (st) stationGlyph(ctx, st, x, y, r, alpha);
+    return;
+  }
+  switch (kind) {
+    case 'move':
+      line(ctx, x - r, y, x + r, y, color, alpha);
+      line(ctx, x, y - r, x, y + r, color, alpha);
+      arrowHead(ctx, x + r, y, 1, 0, 3, color, alpha);
+      arrowHead(ctx, x, y - r, 0, -1, 3, color, alpha);
+      break;
+    case 'size':
+      ring(ctx, x, y, r, color, alpha);
+      ring(ctx, x, y, r * 0.5, color, alpha * 0.8);
+      break;
+    case 'pinch':
+      ctx.strokeStyle = wash(color, alpha);
+      ctx.beginPath(); ctx.arc(x - 2, y, r * 0.7, -0.7, 0.7); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x + 2, y, r * 0.7, Math.PI - 0.7, Math.PI + 0.7); ctx.stroke();
+      star(ctx, x, y, 2, color, alpha);
+      break;
+    case 'twohand':
+      ring(ctx, x - r * 0.5, y, r * 0.55, color, alpha);
+      ring(ctx, x + r * 0.5, y, r * 0.55, color, alpha);
+      line(ctx, x - r * 0.1, y, x + r * 0.1, y, color, alpha);
+      break;
+    case 'motion':
+      line(ctx, x - r, y + r * 0.5, x + r * 0.6, y - r * 0.5, color, alpha);
+      star(ctx, x + r * 0.6, y - r * 0.5, 3, color, alpha);
+      break;
+    case 'pose':
+      star(ctx, x, y + r * 0.4, 2, color, alpha);
+      for (const dx of [-0.5, 0, 0.5]) line(ctx, x + dx * r, y + r * 0.3, x + dx * r, y - r * 0.7, color, alpha);
+      break;
+    case 'enter':
+      ring(ctx, x, y, r, color, alpha);
+      arrowHead(ctx, x, y - r * 0.15, 0, 1, 3.5, color, alpha);
+      break;
+    case 'fist':
+      ctx.fillStyle = wash(color, alpha * 0.55);
+      ctx.strokeStyle = wash(color, alpha);
+      ctx.beginPath(); ctx.arc(x, y, r * 0.72, 0, TAU); ctx.fill(); ctx.stroke();
+      break;
+    case 'swipe':
+      line(ctx, x - r, y, x + r, y, color, alpha);
+      arrowHead(ctx, x + r, y, 1, 0, 3.5, color, alpha);
+      break;
+    case 'home':
+      ring(ctx, x, y, r * 0.9, color, alpha);
+      line(ctx, x - 4, y, x + 4, y, color, alpha);
+      line(ctx, x, y - 4, x, y + 4, color, alpha);
+      break;
+    case 'm01':
+      star(ctx, x - r * 0.4, y, 2, color, alpha);
+      for (const dy of [-0.5, 0, 0.5]) line(ctx, x, y + dy * r, x + r, y + dy * r, color, alpha);
+      break;
+    case 'm02':
+      arrowHead(ctx, x - 1, y, 1, 0, 4, color, alpha);
+      arrowHead(ctx, x + 1, y, -1, 0, 4, color, alpha);
+      break;
+    default:
+      ring(ctx, x, y, r * 0.7, color, alpha);
+  }
+}
+
+// which codex rows are lit right now, from the live protocol state
+function activeCodexKeys(protocol) {
+  const keys = new Set();
+  if (protocol.station) keys.add(`station:${protocol.station.id}`);
+  const g = protocol.feedback && protocol.feedback.gesture;
+  if (g === 'MOVE') keys.add('move');
+  else if (g === 'ENTER') keys.add('enter');
+  else if (g === 'PINCH') keys.add('pinch');
+  else if (g === 'HOLD') keys.add('fist');
+  else if (g === 'RELEASE') keys.add('home');
+  if (protocol.focused) keys.add('m01');
+  if (protocol.united) keys.add('m02');
+  return keys;
+}
+
+const CODEX_ROW_STEP = 26;
+const CODEX_SECTION_HEAD = 36;
+function sectionHeight(sec) { return CODEX_SECTION_HEAD + sec.rows.length * CODEX_ROW_STEP; }
+
+function drawCodexSection(ctx, sec, x0, y, colW, active) {
+  text(ctx, sec.title, x0, y, PIG.amber, 0.85, 'left', '11px monospace');
+  text(ctx, sec.note, x0, y + 12, PIG.ash, 0.55);
+  line(ctx, x0, y + 19, x0 + colW, y + 19, PIG.ash, 0.14);
+  let ry = y + CODEX_SECTION_HEAD;
+  for (const row of sec.rows) {
+    const on = active.has(row.glyph);
+    codexGlyph(ctx, row.glyph, x0 + 12, ry - 2, 8, on ? PIG.amber : PIG.ivoryDim, on ? 0.95 : 0.6);
+    if (on) ring(ctx, x0 + 12, ry - 2, 12, PIG.amber, 0.4);
+    text(ctx, row.name, x0 + 30, ry, on ? PIG.amber : PIG.ivory, on ? 0.95 : 0.82, 'left', '10px monospace');
+    text(ctx, row.meaning, x0 + 30, ry + 11, PIG.ash, on ? 0.75 : 0.5, 'left');
+    ry += CODEX_ROW_STEP;
+  }
+  return ry;
+}
+
+function drawCodex(ctx, w, h, protocol) {
+  ctx.fillStyle = wash(PIG.void, 0.9);
+  ctx.fillRect(0, 0, w, h);
+  const active = activeCodexKeys(protocol);
+  const twoCol = w >= 720;
+  const columns = twoCol
+    ? [[GRAMMAR_CODEX[0], GRAMMAR_CODEX[1]], [GRAMMAR_CODEX[2], GRAMMAR_CODEX[3]]]
+    : [GRAMMAR_CODEX];
+  const plateW = Math.min(w - 48, twoCol ? 760 : 440);
+  const gap = 40;
+  const colW = twoCol ? (plateW - gap) / 2 : plateW;
+  const colHeights = columns.map(secs => secs.reduce((sum, sec) => sum + sectionHeight(sec) + 16, 0));
+  const bodyH = Math.max(...colHeights);
+  const titleH = 52;
+  const px = (w - plateW) / 2;
+  const top = Math.max(56, (h - (bodyH + titleH)) / 2 - 6);
+
+  // the plate — bolted to the void, a 1px rule, registration ticks at the corners
+  ctx.fillStyle = wash('#1c1922', 0.74);
+  ctx.fillRect(px - 22, top - 20, plateW + 44, bodyH + titleH + 24);
+  ctx.strokeStyle = wash(PIG.ash, 0.22);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(px - 22, top - 20, plateW + 44, bodyH + titleH + 24);
+  const bottom = top + bodyH + titleH + 4;
+  for (const [cx, cy] of [[px - 22, top - 20], [px + plateW + 22, top - 20], [px - 22, bottom], [px + plateW + 22, bottom]]) {
+    line(ctx, cx - 4, cy, cx + 4, cy, PIG.ash, 0.4);
+    line(ctx, cx, cy - 4, cx, cy + 4, PIG.ash, 0.4);
+  }
+
+  text(ctx, 'HAND GRAMMAR · CODEX', w / 2, top + 6, PIG.ivory, 0.95, 'center', BIG_FONT);
+  text(ctx, `v${HAND_GRAMMAR_VERSION} · the language the field answers to`, w / 2, top + 24, PIG.ash, 0.6, 'center');
+
+  columns.forEach((secs, ci) => {
+    let y = top + titleH;
+    const x0 = px + ci * (colW + gap);
+    for (const sec of secs) { y = drawCodexSection(ctx, sec, x0, y, colW, active); y += 16; }
+  });
+}
+
+export function renderHandmade(ctx, w, h, s, protocol, status, detail, codexOpen) {
   background(ctx, w, h, s);
   homeTarget(ctx, w, h, protocol);
   stateMarks(ctx, w, h, protocol);
@@ -309,5 +504,7 @@ export function renderHandmade(ctx, w, h, s, protocol, status, detail) {
   hands(ctx, w, h, protocol);
   header(ctx, w, protocol);
   footer(ctx, w, h, protocol, status, detail);
+  if (codexOpen) drawCodex(ctx, w, h, protocol);
+  drawCodexTab(ctx, w, codexOpen);
   ctx.textAlign = 'left';
 }

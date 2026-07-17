@@ -14,7 +14,7 @@ import {
   classifyHandPose,
   inferMudra,
 } from '../engine/hand-protocol.js';
-import { renderHandmade } from './handmade-visuals.js';
+import { renderHandmade, codexButtonRect } from './handmade-visuals.js';
 
 const MP_VERSION = '0.10.14';
 const MP_MODULE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
@@ -37,6 +37,7 @@ const handmade = {
   _stream: null,
   _lastVideoTime: -1,
   _request: 0,
+  _codexOpen: false,
 
   bind(audio, onChange) { handProtocol.bind(audio, onChange); },
   init() {},
@@ -113,6 +114,7 @@ const handmade = {
   deactivate() {
     this._request++;
     this._active = false;
+    this._codexOpen = false;
     this._status = 'IDLE';
     this._detail = 'PRESS INSIDE THE APERTURE TO OPEN THE LOCAL HAND SENSOR';
     this._stopStream();
@@ -125,8 +127,18 @@ const handmade = {
     if (this._video) this._video.srcObject = null;
   },
 
-  onPointer(type) {
-    if (type === 'down' && !this._active) void this.activate();
+  onPointer(type, x, y, w) {
+    if (type !== 'down') return true;
+    // the CODEX tab toggles the manual — reachable even before the sensor opens,
+    // so a newcomer can read the grammar first
+    const r = codexButtonRect(w);
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+      this._codexOpen = !this._codexOpen;
+      return true;
+    }
+    // with the codex open, a tap anywhere else simply closes it
+    if (this._codexOpen) { this._codexOpen = false; return true; }
+    if (!this._active) void this.activate();
     return true;
   },
 
@@ -144,7 +156,7 @@ const handmade = {
 
   render(ctx, w, h, s) {
     this._sense(performance.now(), w, h);
-    renderHandmade(ctx, w, h, s, handProtocol, this._status, this._detail);
+    renderHandmade(ctx, w, h, s, handProtocol, this._status, this._detail, this._codexOpen);
   },
 };
 
