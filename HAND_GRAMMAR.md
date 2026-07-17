@@ -1,6 +1,6 @@
 # SOMA.TONE Hand Grammar
 
-Version 2.5.0 - experimental practitioner protocol (hybrid)
+Version 2.6.0 - experimental practitioner protocol (hybrid)
 
 ## The eight laws
 
@@ -170,6 +170,23 @@ a rhythm game; it is motion notation - oscilloscope poetry, every line a force:
   the sound retraces with it (the recorded parameters re-drive the engine). Move
   your own hand, or press `■ STOP`, to take the field back.
 
+## RELATION - the second hand (law 7)
+
+The second hand is a relationship, not a second control. Its POSE names which of
+three - deliberately only three - and a bridge drawn between the hands shows it.
+The relation shapes the free bed at HOME:
+
+- **MIRROR** (second hand open) - a symmetric field: the span between the hands
+  opens the stereo width, the two hands poles of one thing.
+- **COUNTERPOINT** (second hand pinch) - an independent partner voice: the second
+  hand plays its own line (its horizontal is pitch, its height is level), a real
+  two-voice counterpoint over the primary's chord.
+- **BIND** (second hand fist) - the interval between the two is captured once,
+  then the partner LOCKS to the primary and both move in parallel: two states
+  evolving together. Opening the fist forgets the lock.
+
+Three relations, no more - enough to speak, small enough to keep the immediacy.
+
 ## FOLLOW - the phrase as an exercise
 
 `▷▷ FOLLOW PHRASE` turns replay into a challenge. A ghost leads along the phrase
@@ -191,14 +208,16 @@ answers *how does one action become a phrase, and one phrase transform into
 another?* Deliberately NOT more gestures (that would destroy the immediacy) -
 only:
 
-- **Three two-hand relations** - MIRROR (the second hand follows or opposes),
-  COUNTERPOINT (it shapes a second voice), BIND (two states evolve together).
-  This is what gives law 7 its syntax.
 - **FOLLOW, deeper** - hold-window matching (pinch and fist must land where the
   original did), phrase selection (follow any inscribed phrase, not only the
   last), and layered follows.
+- **RELATION, deeper** - MIRROR opposition (not only symmetry), COUNTERPOINT with
+  its own inscribed phrase, BIND across two saved states rather than two voices.
 - **AIR instrument** (deferred) - an invisible-keyboard performance mode that
   speaks MIDI/MPE/OSC to a DAW. Out of scope for now.
+
+With the second hand's three relations, the minimal complete grammar the strategy
+called for is whole: an alphabet learnable in minutes, a syntax to compose with.
 
 ## Mudra layer
 
@@ -225,6 +244,8 @@ traditional or sacred mudra.
 - Replay drives the sound only from recorded parameters; a live hand reclaims it.
 - FOLLOW never drives the sound - your own hand does; the ghost is only a target.
 - A phrase deepens only from an honest trace; a loose one costs nothing.
+- The second hand is a relationship (MIRROR / COUNTERPOINT / BIND), never a
+  duplicate of the first; its pose alone selects which, and only three exist.
 - Navigation, marks and phrases never erase the existing sound.
 - No random action is ever chosen to fill uncertainty.
 
@@ -252,7 +273,9 @@ engine limiter remains the final safety stage.
   phrase development, and GHOST mode (live trace, afterimage, replay).
 - 2.5 - FOLLOW: the phrase as a somatic exercise - chase the ghost, and a
   faithful trace deepens the phrase (law 8, earned).
-- 2.x - the three two-hand relations (MIRROR / COUNTERPOINT / BIND), hold-window
-  matching in FOLLOW, calibration profiles, handedness, mark recall.
+- 2.6 - the three two-hand relations (MIRROR / COUNTERPOINT / BIND): the second
+  hand's pose names a relationship, completing the minimal grammar.
+- 2.x - hold-window matching in FOLLOW, deeper relations, calibration profiles,
+  handedness, mark recall.
 - 3.x - practitioner-authored phrases, scored transitions, validated mudra names,
   and the AIR instrument (MIDI / MPE / OSC to a DAW).

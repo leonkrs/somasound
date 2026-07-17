@@ -267,6 +267,30 @@ function hands(ctx, w, h, protocol) {
   });
 }
 
+// the second hand's relationship, drawn as the bridge between the two hands
+// (law 7): MIRROR a symmetric span, COUNTERPOINT two lanes, BIND a locked link
+function relationBridge(ctx, w, h, protocol) {
+  if (protocol.relation === 'SOLO' || !protocol.relationHand || !protocol.primary) return;
+  const p = protocol.primary.m, o = protocol.relationHand.m;
+  const x1 = p.sx * w, y1 = p.py * h, x2 = o.sx * w, y2 = o.py * h;
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+  const col = protocol.relation === 'MIRROR' ? PIG.dust
+    : protocol.relation === 'COUNTERPOINT' ? PIG.sage : PIG.iron;
+  if (protocol.relation === 'MIRROR') {
+    line(ctx, x1, y1, x2, y2, col, 0.42);
+    line(ctx, x1, y1 - 5, x2, y2 - 5, col, 0.16);
+    line(ctx, x1, y1 + 5, x2, y2 + 5, col, 0.16);
+  } else if (protocol.relation === 'COUNTERPOINT') {
+    ctx.strokeStyle = wash(col, 0.42); ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(mx, my - 34, x2, y2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(mx, my + 34, x2, y2); ctx.stroke();
+  } else {
+    line(ctx, x1, y1, x2, y2, col, 0.55, 2);
+    ring(ctx, mx, my, 7, col, 0.72);
+  }
+  text(ctx, protocol.relation, mx, my - 12, col, 0.85, 'center', '10px monospace');
+}
+
 function header(ctx, w, protocol) {
   const station = protocol.station?.label || 'HOME';
   text(ctx, `L·13 / ${station}`, w / 2, 28, protocol.station ? COLORS[protocol.station.id] : PIG.ivory, 0.88, 'center');
@@ -399,6 +423,23 @@ function codexGlyph(ctx, kind, x, y, r, color, alpha) {
     case 'm02':
       arrowHead(ctx, x - 1, y, 1, 0, 4, color, alpha);
       arrowHead(ctx, x + 1, y, -1, 0, 4, color, alpha);
+      break;
+    case 'mirror':
+      line(ctx, x, y - r, x, y + r, color, alpha * 0.6);         // the axis
+      star(ctx, x - r * 0.7, y, 2, color, alpha);
+      star(ctx, x + r * 0.7, y, 2, color, alpha);
+      line(ctx, x - r * 0.7, y - r * 0.3, x - r * 0.3, y, color, alpha);
+      line(ctx, x + r * 0.7, y - r * 0.3, x + r * 0.3, y, color, alpha);  // symmetric
+      break;
+    case 'counterpoint':
+      ctx.strokeStyle = wash(color, alpha); ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(x - r, y + r * 0.5); ctx.quadraticCurveTo(x, y - r, x + r, y - r * 0.2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - r, y - r * 0.5); ctx.quadraticCurveTo(x, y + r, x + r, y + r * 0.2); ctx.stroke();
+      break;
+    case 'bind':
+      ring(ctx, x - r * 0.4, y, r * 0.5, color, alpha);
+      ring(ctx, x + r * 0.4, y, r * 0.5, color, alpha);         // two interlocked links
+      line(ctx, x - r * 0.4, y, x + r * 0.4, y, color, alpha);
       break;
     default:
       ring(ctx, x, y, r * 0.7, color, alpha);
@@ -785,6 +826,7 @@ export function renderHandmade(ctx, w, h, s, protocol, status, detail, ui = {}) 
   if (ghostOn && followFrame) drawFollow(ctx, w, h, protocol, followFrame);
   if (tutor && tutor.active) drawTutorScene(ctx, w, h, tutor, protocol);
   hands(ctx, w, h, protocol);
+  relationBridge(ctx, w, h, protocol);
   header(ctx, w, protocol);
   footer(ctx, w, h, protocol, status, detail);
   if (codexOpen) drawCodex(ctx, w, h, protocol);

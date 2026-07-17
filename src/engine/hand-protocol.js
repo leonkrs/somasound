@@ -20,7 +20,7 @@ const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2;
 
-export const HAND_GRAMMAR_VERSION = '2.5.0';
+export const HAND_GRAMMAR_VERSION = '2.6.0';
 
 export const STATIONS = Object.freeze([
   { id: 'aperture', label: 'APERTURE', x: 0.24, y: 0.28, hands: 1, depth: 'FOUNDATION', object: 'FILTER IRIS' },
@@ -101,10 +101,13 @@ export const GRAMMAR_CODEX = Object.freeze([
   },
   {
     title: 'RELATION · THE SECOND HAND',
-    note: 'not a second control — a relationship',
+    note: 'not a second control — a relationship; its pose names which',
     rows: [
-      { glyph: 'm01', name: 'M-01 · FOCUS', meaning: 'CONTACT + THREE FINGERS — QUANTIZED, PRECISE SHAPING' },
-      { glyph: 'm02', name: 'M-02 · UNION', meaning: 'TWO HANDS CONVERGE — THE FIELDS BIND, AND BINAURAL OPENS' },
+      { glyph: 'mirror',       name: 'MIRROR',       meaning: '2ND HAND OPEN — A SYMMETRIC FIELD, WIDENING AS THE HANDS PART' },
+      { glyph: 'counterpoint', name: 'COUNTERPOINT', meaning: '2ND HAND PINCH — AN INDEPENDENT PARTNER VOICE' },
+      { glyph: 'bind',         name: 'BIND',         meaning: '2ND HAND FIST — THE PARTNER LOCKS TO THE PRIMARY, MOVING TOGETHER' },
+      { glyph: 'm01',          name: 'M-01 · FOCUS', meaning: 'CONTACT + THREE FINGERS — QUANTIZED, PRECISE SHAPING' },
+      { glyph: 'm02',          name: 'M-02 · UNION', meaning: 'TWO HANDS CONVERGE — THE FIELDS BIND, AND BINAURAL OPENS' },
     ],
   },
 ]);
@@ -223,6 +226,11 @@ export class HandProtocol {
     this.sculpt = [1, 0.72, 0.48, 0.34, 0.25, 0.19, 0.14, 0.10, 0.08, 0.06, 0.04, 0.03];
     // the continuous, smoothed signals under everything
     this.signals = { pitch: 0.5, brightness: 0.5, intensity: 0.35, pinch: 0, span: 0.18, motion: 0, relation: 'SOLO' };
+    // the two-hand relation (law 7): the SECOND hand is a relationship, not a
+    // second control — MIRROR (open), COUNTERPOINT (pinch), BIND (fist)
+    this.relation = 'SOLO';
+    this.relationHand = null;
+    this._bindRatio = null;
     this.note = { midi: SCALE[Math.floor(SCALE.length / 2)], freq: midiToFreq(SCALE[Math.floor(SCALE.length / 2)]), word: 'FIELD' };
     this.values = {
       aperture: { cutoff: 2600, resonance: 1.4, drive: 1.15 },
@@ -300,6 +308,9 @@ export class HandProtocol {
     this._accentUntil = 0;
     this._accentPlayed = false;
     this._present = false;                 // a returning hand opens a fresh phrase
+    this.relation = 'SOLO';
+    this.relationHand = null;
+    this._bindRatio = null;
     this.signals.motion = 0;
     this.intention = this.phase === 'home' ? 'CHOOSE A STATION' : 'LISTEN';
     this.phrase = 'NO HAND - THE LAST STATE HOLDS';
@@ -322,6 +333,7 @@ export class HandProtocol {
     this._stabilizePose(primary.pose);
     this.mudra = inferMudra(this.observed);
     this._updateMudra();
+    this._readRelation();                             // the second hand's relationship
     this._readSignals(primary, this._now);
     this._applyContinuous();                          // the bed - always
     if (this.phase === 'home') this._updateHome(primary);
@@ -392,14 +404,37 @@ export class HandProtocol {
     }
   }
 
+  // LAW 7 — the second hand is a relationship, not a second control. Its POSE
+  // names which of three the field is in: MIRROR (open, symmetric field),
+  // COUNTERPOINT (pinch, an independent partner voice), BIND (fist, the partner
+  // locks to the primary and both evolve together).
+  _readRelation() {
+    if (this.observed.length < 2) {
+      this.relation = 'SOLO';
+      this.relationHand = null;
+      this._bindRatio = null;
+      return;
+    }
+    const other = this.observed[this.primaryIndex === 0 ? 1 : 0];
+    this.relationHand = other;
+    const next = other.pose === 'fist' ? 'BIND' : (other.m.pinch > 0.6 ? 'COUNTERPOINT' : 'MIRROR');
+    if (next !== 'BIND') this._bindRatio = null; // leaving BIND forgets the locked interval
+    this.relation = next;
+  }
+
   _applyContinuous() {
     const a = this.audio;
     if (!a) return;
     if (this.recorder.isReplaying) return; // a ghost is retracing - the bed yields to it
     if (this.pose === 'fist' || this.held) return; // a fist holds - the bed does not move
     const S = this.signals;
-    const spread = S.relation === 'EXPAND' ? 0.82 : S.relation === 'UNION' ? 0.08 : 0.38;
-    const space = S.relation === 'SOLO' ? clamp((S.span + 0.18) * 0.85) : S.span;
+    const twoHand = this.relation !== 'SOLO';
+    // the named relation shapes the width; a lone hand keeps the gentle default
+    const spread = !twoHand ? 0.38
+      : this.relation === 'MIRROR' ? clamp(0.12 + S.span * 1.3)       // apart opens the field symmetrically
+      : this.relation === 'COUNTERPOINT' ? 0.5                        // two voices, held apart
+      : 0.2;                                                          // BIND locks it narrow
+    const space = !twoHand ? clamp((S.span + 0.18) * 0.85) : S.span;
     a.setCutoff?.(Math.round(260 * Math.pow(28, S.brightness)));
     a.setResonance?.(round(0.75 + S.pinch * 5.2, 2));
     a.setDrive?.(round(1.04 + S.intensity * 0.72, 2));
@@ -426,6 +461,9 @@ export class HandProtocol {
         });
       }
       this.note = { midi, freq: midiToFreq(midi + (def.offsets[0] || 0)), word: def.word };
+      // the second hand's relation rides on the free bed: an independent partner
+      // voice (COUNTERPOINT) or a locked, parallel one (BIND)
+      if (this.phase === 'home') this._applyPartner(a);
     }
 
     // motion strikes an accent, once per gesture, only while sounding
@@ -433,6 +471,36 @@ export class HandProtocol {
       this._accentPlayed = true;
       const p = a.strike?.(this.note.freq, 0.22 + S.intensity * 0.40);
       if (p?.catch) p.catch(() => {});
+    }
+  }
+
+  // the partner voice the second hand drives. COUNTERPOINT: an independent line
+  // (its own pitch and level). BIND: the interval is captured once, then the
+  // partner tracks the primary in parallel — two states evolving together.
+  _applyPartner(a) {
+    const other = this.relationHand;
+    if (!other || !Array.isArray(a.voices) || a.voices.length < 2) return;
+    const idx = a.voices.length - 1;
+    if (this.relation === 'COUNTERPOINT') {
+      const si = clamp(Math.round(other.m.sx * (SCALE.length - 1)), 0, SCALE.length - 1);
+      a.setVoice?.(idx, {
+        on: true,
+        freq: round(midiToFreq(SCALE[si]), 2),
+        level: round(0.06 + clamp(1 - other.m.py) * 0.4, 3),
+        pan: round((other.m.sx - 0.5) * 1.4, 2),
+      });
+    } else if (this.relation === 'BIND') {
+      const pf = this.note?.freq || a.voices[0]?.freq || 220;
+      if (this._bindRatio == null) {
+        const si = clamp(Math.round(other.m.sx * (SCALE.length - 1)), 0, SCALE.length - 1);
+        this._bindRatio = clamp(midiToFreq(SCALE[si]) / pf, 0.25, 4);
+      }
+      a.setVoice?.(idx, {
+        on: true,
+        freq: round(pf * this._bindRatio, 2),
+        level: round(0.10 + this.signals.intensity * 0.30, 3),
+        pan: 0,
+      });
     }
   }
 
@@ -837,7 +905,9 @@ export class HandProtocol {
         if (this.grabConfidence > 0.30 && this.grabConfidence < 0.68) uncertain = true;
       }
     }
-    const modifier = this.focused ? 'FOCUS' : this.united ? 'UNION' : null;
+    // two hands name a relation; a single hand may carry a mudra modifier
+    const modifier = this.relation !== 'SOLO' ? this.relation
+      : this.focused ? 'FOCUS' : this.united ? 'UNION' : null;
     this.feedback = { hands, gesture, confidence: this.confidence, object, param, modifier, uncertain };
   }
 

@@ -259,6 +259,59 @@ test('a lost hand keeps the readout line — it never disappears', () => {
   assert.equal(p.readout(), 'NO HAND — THE LAST STATE HOLDS');
 });
 
+// ---- law 7: two-hand relations (MIRROR / COUNTERPOINT / BIND) ----
+
+test('the second hand\'s pose names the relation', () => {
+  const p = new HandProtocol();
+  p.primaryIndex = 0;
+  const mk = (pose, pinch) => ({ m: { sx: 0.6, py: 0.5, pinch }, ext: [], lm: null, pose });
+  // primary is index 0, the relation hand is index 1
+  p.observed = [mk('open', 0.1), mk('open', 0.1)];
+  p._readRelation();
+  assert.equal(p.relation, 'MIRROR', 'an open second hand is a mirror');
+  p.observed = [mk('open', 0.1), mk('open', 0.8)];
+  p._readRelation();
+  assert.equal(p.relation, 'COUNTERPOINT', 'a pinched second hand is counterpoint');
+  p.observed = [mk('open', 0.1), mk('fist', 0.1)];
+  p._readRelation();
+  assert.equal(p.relation, 'BIND', 'a fisted second hand binds');
+  p.observed = [mk('open', 0.1)];
+  p._readRelation();
+  assert.equal(p.relation, 'SOLO', 'one hand is solo');
+});
+
+test('COUNTERPOINT drives an independent partner voice from the second hand', () => {
+  const audio = audioDouble();
+  const p = new HandProtocol();
+  p.bind(audio);
+  p.note = { midi: 57, freq: 220, word: 'VOICE' };
+  p.relation = 'COUNTERPOINT';
+  p.relationHand = { m: { sx: 0.9, py: 0.2, pinch: 0.8 } }; // high + bright
+  p._applyPartner(audio);
+  const partner = audio.calls.filter(c => c[0] === 'setVoice' && c[1] === audio.voices.length - 1);
+  assert.ok(partner.length, 'the last voice is driven as the partner');
+  assert.ok(partner[0][2].freq > 0 && partner[0][2].on === true);
+});
+
+test('BIND captures the interval once, then tracks the primary in parallel', () => {
+  const audio = audioDouble();
+  const p = new HandProtocol();
+  p.bind(audio);
+  p.relation = 'BIND';
+  p.relationHand = { m: { sx: 0.7, py: 0.3, pinch: 0.1 } };
+  p.note = { midi: 57, freq: 200, word: 'VOICE' };
+  p._applyPartner(audio);
+  const ratio = p._bindRatio;
+  assert.ok(ratio > 0, 'an interval ratio is captured');
+  // the primary moves; the partner should follow at the SAME ratio
+  p.note = { midi: 60, freq: 400, word: 'VOICE' };
+  audio.calls.length = 0;
+  p._applyPartner(audio);
+  assert.equal(p._bindRatio, ratio, 'the ratio is not recaptured while bound');
+  const partner = audio.calls.find(c => c[0] === 'setVoice' && c[1] === audio.voices.length - 1);
+  assert.ok(Math.abs(partner[2].freq - 400 * ratio) < 1, 'the partner tracks the primary in parallel');
+});
+
 // ---- the grammar dictionary (codex) ----
 
 test('the codex documents every station and stays well-formed', () => {
