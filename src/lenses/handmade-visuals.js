@@ -422,7 +422,56 @@ function arrowHead(ctx, x, y, dx, dy, s, color, alpha) {
   ctx.stroke();
 }
 
-// the small schematic icon for one codex row — line art only, in the material
+// ---- the codex draws HANDS, not only symbols — "make this shape" ----
+// A pinch to a chosen finger, generated from the open pose by drawing the thumb
+// and that fingertip together.
+function pinchPose(tip) {
+  const pose = GHOST_OPEN.map(p => p.slice());
+  const thumb = pose[4], ftip = pose[tip];
+  const mx = (thumb[0] + ftip[0]) / 2, my = (thumb[1] + ftip[1]) / 2;
+  pose[4] = [lerp(thumb[0], mx, 0.9), lerp(thumb[1], my, 0.9)];
+  pose[tip] = [lerp(ftip[0], mx, 0.9), lerp(ftip[1], my, 0.9)];
+  const dip = tip - 1;
+  pose[dip] = [lerp(pose[dip][0], mx, 0.5), lerp(pose[dip][1], my, 0.5)];
+  return pose;
+}
+const FINGER_TIP = { index: 8, middle: 12, ring: 16, pinky: 20 };
+function handPointsFor(pose) {
+  if (pose === 'fist') return GHOST_FIST;
+  if (pose === 'pinch' || pose === 'm01') return GHOST_PINCH;
+  if (FINGER_TIP[pose] !== undefined) return pinchPose(FINGER_TIP[pose]);
+  return GHOST_OPEN;
+}
+function drawMiniHand(ctx, cx, cy, size, pose, color, alpha) {
+  const pts = handPointsFor(pose).map(([x, y]) => [cx + (x - 0.5) * size, cy + (y - 0.5) * size]);
+  ctx.strokeStyle = wash(color, alpha * 0.85);
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  for (const [a, b] of HAND_CONNECTIONS) { ctx.moveTo(pts[a][0], pts[a][1]); ctx.lineTo(pts[b][0], pts[b][1]); }
+  ctx.stroke();
+  const tip = pose === 'm01' ? 8 : FINGER_TIP[pose];
+  if (tip !== undefined || pose === 'pinch') {
+    const t = pts[tip ?? 8], th = pts[4];
+    star(ctx, (t[0] + th[0]) / 2, (t[1] + th[1]) / 2, 2, PIG.amber, alpha);
+  }
+}
+// two-hand relations: [left pose, right pose]
+const CODEX_TWO = { mirror: ['open', 'open'], counterpoint: ['open', 'pinch'], bind: ['open', 'fist'], m02: ['open', 'open'], twohand: ['open', 'open'] };
+// single-hand shapes
+const CODEX_ONE = { pinch: 'pinch', fist: 'fist', home: 'open', m01: 'm01' };
+function codexHand(ctx, cx, cy, size, kind, color, alpha) {
+  if (CODEX_TWO[kind]) {
+    const [l, r] = CODEX_TWO[kind];
+    drawMiniHand(ctx, cx - size * 0.32, cy, size * 0.6, l, color, alpha);
+    drawMiniHand(ctx, cx + size * 0.32, cy, size * 0.6, r, color, alpha);
+    return;
+  }
+  drawMiniHand(ctx, cx, cy, size, CODEX_ONE[kind] || 'open', color, alpha);
+}
+const CODEX_HAND = new Set(['pinch', 'fist', 'home', 'm01', 'mirror', 'counterpoint', 'bind', 'm02', 'twohand']);
+
+// the small icon for one codex row — a HAND where the shape is the gesture, a
+// schematic mark where the motion is the gesture
 function codexGlyph(ctx, kind, x, y, r, color, alpha) {
   ctx.lineWidth = 1.2;
   if (kind.startsWith('station:')) {
@@ -430,6 +479,7 @@ function codexGlyph(ctx, kind, x, y, r, color, alpha) {
     if (st) stationGlyph(ctx, st, x, y, r, alpha);
     return;
   }
+  if (CODEX_HAND.has(kind)) { codexHand(ctx, x, y, r * 2.6, kind, color, alpha); return; }
   switch (kind) {
     case 'move':
       line(ctx, x - r, y, x + r, y, color, alpha);
