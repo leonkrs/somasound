@@ -64,27 +64,6 @@ function background(ctx, w, h, s) {
   line(ctx, 0, h * 0.5 + phase * 0.05, w, h * 0.5 - phase * 0.05, PIG.amber, 0.07 + s.amp * 0.12);
 }
 
-function protocolSpine(ctx, w, h, protocol) {
-  if (w < 720) return;
-  const x = 24;
-  const y = h * 0.35;
-  text(ctx, `GRAMMAR ${HAND_GRAMMAR_VERSION}`, x, y - 18, PIG.ash, 0.62);
-  const rows = [
-    ['MOVE', 'PITCH / BRIGHT / BODY'],
-    ['PINCH', 'SHAPE ONE OBJECT'],
-    ['FIST', 'HOLD -> MARK STATE'],
-    ['SWIPE', 'PREVIOUS / NEXT'],
-    ['OPEN @ HOME', 'RELEASE'],
-    ['M-01 / M-02', 'FOCUS / UNION'],
-  ];
-  rows.forEach((row, index) => {
-    const yy = y + index * 24;
-    const active = (row[0] === 'M-01' && protocol.focused) || (row[0] === 'M-02' && protocol.united);
-    text(ctx, row[0], x, yy, active ? PIG.amber : PIG.ivory, active ? 0.92 : 0.66);
-    text(ctx, row[1], x + 92, yy, PIG.ash, 0.52);
-  });
-}
-
 function homeTarget(ctx, w, h, protocol) {
   const x = w * 0.085;
   const y = h * 0.105;
@@ -308,16 +287,18 @@ function footer(ctx, w, h, protocol, status, detail) {
   const strong = f && !uncertain && f.confidence >= 0.68 && f.gesture !== 'NO HAND';
   // LAYER 2–4: the canonical readout — believed gesture · selected object ·
   // changing parameter. The tracked hand (layer 1) is the skeleton above.
+  // The stack sits ABOVE the DOM truth chips (bottom 34px) and the lens caption
+  // (bottom 24px) — canvas ink and shell ink never overlap.
   const color = uncertain ? PIG.iron : strong ? PIG.copper : PIG.amber;
   const readoutFont = fitFont(ctx, line, w - 48);
-  text(ctx, line, w / 2, h - 60, color, 0.94, 'center', readoutFont);
+  text(ctx, line, w / 2, h - 102, color, 0.94, 'center', readoutFont);
   // the guidance line — what to do next, in prose
-  text(ctx, protocol.phrase, w / 2, h - 40, PIG.ivory, 0.66, 'center');
+  text(ctx, protocol.phrase, w / 2, h - 82, PIG.ivory, 0.66, 'center');
   // provenance + inference + the door to the manual
   const confidence = Math.round(protocol.confidence * 100);
-  text(ctx, `${status} · GRAMMAR ${HAND_GRAMMAR_VERSION} · INFERENCE ${confidence}% · ⌗ CODEX`,
-    w / 2, h - 23, status === 'OBSERVING' ? PIG.copper : PIG.amber, 0.6, 'center');
-  text(ctx, detail, w / 2, h - 10, PIG.ash, 0.52, 'center');
+  text(ctx, `${status} · GRAMMAR ${HAND_GRAMMAR_VERSION} · INFERENCE ${confidence}%`,
+    w / 2, h - 66, status === 'OBSERVING' ? PIG.copper : PIG.amber, 0.6, 'center');
+  text(ctx, detail, w / 2, h - 52, PIG.ash, 0.52, 'center');
 }
 
 // ---- THE CODEX — the grammar dictionary as a manual plate ----
@@ -559,6 +540,25 @@ export function tutorButtonRect(w) {
   return { x: codex.x - gap - bw, y: 12, w: bw, h: bh };
 }
 
+// the full-screen door: the aperture becomes the whole glass — the grammar,
+// the codex and the tutor all remain consultable inside it
+export function fullButtonRect(w) {
+  const bw = 74, bh = 22, gap = 8;
+  const tutor = tutorButtonRect(w);
+  return { x: tutor.x - gap - bw, y: 12, w: bw, h: bh };
+}
+
+function drawFullTab(ctx, w, on) {
+  const r = fullButtonRect(w);
+  ctx.fillStyle = wash(PIG.void, 0.85);
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.strokeStyle = wash(on ? PIG.amber : PIG.ash, on ? 0.85 : 0.45);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  text(ctx, on ? '⛶ EXIT' : '⛶ FULL', r.x + r.w / 2, r.y + 15,
+    on ? PIG.amber : PIG.ivoryDim, 0.9, 'center', '10px monospace');
+}
+
 function drawTutorTab(ctx, w, active) {
   const r = tutorButtonRect(w);
   ctx.fillStyle = wash(PIG.void, 0.85);
@@ -612,18 +612,18 @@ function drawTutorScene(ctx, w, h, tutor, protocol) {
   });
 }
 
-export function renderHandmade(ctx, w, h, s, protocol, status, detail, codexOpen, tutor) {
+export function renderHandmade(ctx, w, h, s, protocol, status, detail, codexOpen, tutor, fullscreen) {
   background(ctx, w, h, s);
   homeTarget(ctx, w, h, protocol);
   stateMarks(ctx, w, h, protocol);
   if (protocol.phase === 'home') stationHome(ctx, w, h, protocol);
   else activeObject(ctx, w, h, protocol, s);
-  protocolSpine(ctx, w, h, protocol);
   if (tutor && tutor.active) drawTutorScene(ctx, w, h, tutor, protocol);
   hands(ctx, w, h, protocol);
   header(ctx, w, protocol);
   footer(ctx, w, h, protocol, status, detail);
   if (codexOpen) drawCodex(ctx, w, h, protocol);
+  drawFullTab(ctx, w, !!fullscreen);
   drawTutorTab(ctx, w, !!(tutor && tutor.active));
   drawCodexTab(ctx, w, codexOpen);
   ctx.textAlign = 'left';

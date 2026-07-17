@@ -15,7 +15,7 @@ import {
   inferMudra,
 } from '../engine/hand-protocol.js';
 import { HandTutor } from '../engine/hand-tutor.js';
-import { renderHandmade, codexButtonRect, tutorButtonRect } from './handmade-visuals.js';
+import { renderHandmade, codexButtonRect, tutorButtonRect, fullButtonRect } from './handmade-visuals.js';
 
 const MP_VERSION = '0.10.14';
 const MP_MODULE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
@@ -42,7 +42,23 @@ const handmade = {
   _codexOpen: false,
 
   bind(audio, onChange) { handProtocol.bind(audio, onChange); },
-  init() {},
+  init() {
+    // the aperture re-measures itself when full screen comes and goes
+    document.addEventListener('fullscreenchange', () => {
+      window.dispatchEvent(new Event('resize'));
+    });
+  },
+
+  get _fullscreen() { return !!document.fullscreenElement; },
+
+  _toggleFullscreen() {
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch?.(() => {});
+    } else {
+      const frame = document.getElementById('aperture-frame');
+      frame?.requestFullscreen?.().catch?.(() => {});
+    }
+  },
 
   async activate() {
     if (this._active || this._status === 'CALIBRATING') return;
@@ -133,6 +149,9 @@ const handmade = {
   onPointer(type, x, y, w) {
     if (type !== 'down') return true;
     const inside = (rect) => x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+    // the FULL tab makes the aperture the whole glass — grammar, tutor and
+    // codex all remain consultable inside it
+    if (inside(fullButtonRect(w))) { this._toggleFullscreen(); return true; }
     // the TUTOR tab starts/stops the guided études — the ghost hand teaches, and
     // the sensor opens with it so you can practice straight away
     if (inside(tutorButtonRect(w))) {
@@ -167,7 +186,7 @@ const handmade = {
   render(ctx, w, h, s) {
     this._sense(performance.now(), w, h);
     handTutor.update(handProtocol, performance.now() / 1000);
-    renderHandmade(ctx, w, h, s, handProtocol, this._status, this._detail, this._codexOpen, handTutor);
+    renderHandmade(ctx, w, h, s, handProtocol, this._status, this._detail, this._codexOpen, handTutor, this._fullscreen);
   },
 };
 
