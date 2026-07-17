@@ -1,6 +1,6 @@
 # SOMA.TONE Hand Grammar
 
-Version 2.2.0 - experimental practitioner protocol (hybrid)
+Version 2.3.0 - experimental practitioner protocol (hybrid)
 
 HANDMADE is a control mode for the existing instrument. It is two layers at
 once:
@@ -103,6 +103,25 @@ from the same table the engine acts on (`GRAMMAR_CODEX` in `hand-protocol.js`),
 so the manual can never drift from the instrument, and the row for whatever the
 operator is doing right now is lit - the manual points at itself.
 
+## The tutor
+
+The grammar teaches itself, on the `△ TUTOR` tab. It runs three études for the
+load-bearing gestures - PINCH, FIST, OPEN - each the same loop: a ghost hand
+DEMONSTRATES the gesture (a drawn skeleton, never the camera image), then it is
+YOUR TURN to copy it, SOMA confirms via the four-layer readout, and one small
+EXERCISE closes the étude:
+
+| Étude | Glyph | Exercise |
+|---|---|---|
+| É-01 | PINCH | enter APERTURE, pinch, and hold the iris near 2600 Hz / Q 1.4 |
+| É-02 | FIST | close a fist to hold the sound and file a state mark |
+| É-03 | OPEN | enter a station, then open a palm over HOME to release |
+
+A newcomer can complete all three unassisted. The tutor only *reads* the field -
+your own hand shapes the sound through the ordinary grammar; the loop never
+mutates state itself. Progress is kept locally (a future migration reports it via
+`intent` for the store to persist - the tutor never writes storage).
+
 ## Mudra layer
 
 Mudras are higher-order phrases, recognised from contact, extension, symmetry
@@ -143,6 +162,8 @@ engine limiter remains the final safety stage.
 - 2.2 - the canonical four-layer readout (gesture · object · parameter, with an
   honest UNCERTAIN and NO-HAND state), and the in-lens codex: the grammar
   dictionary as a manual plate, one tap away, lit at the live row.
+- 2.3 - the tutor: ghost-hand demonstration and the PINCH / FIST / OPEN études,
+  a guided loop a newcomer can finish unassisted.
 - 2.x - calibration profiles, handedness, gesture rehearsal, mark recall,
   explicit node creation and removal.
 - 3.x - practitioner-authored phrases, scored transitions, validated mudra names.

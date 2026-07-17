@@ -18,7 +18,7 @@ const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2;
 
-export const HAND_GRAMMAR_VERSION = '2.2.0';
+export const HAND_GRAMMAR_VERSION = '2.3.0';
 
 export const STATIONS = Object.freeze([
   { id: 'aperture', label: 'APERTURE', x: 0.24, y: 0.28, hands: 1, depth: 'FOUNDATION', object: 'FILTER IRIS' },

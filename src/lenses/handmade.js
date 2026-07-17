@@ -14,7 +14,8 @@ import {
   classifyHandPose,
   inferMudra,
 } from '../engine/hand-protocol.js';
-import { renderHandmade, codexButtonRect } from './handmade-visuals.js';
+import { HandTutor } from '../engine/hand-tutor.js';
+import { renderHandmade, codexButtonRect, tutorButtonRect } from './handmade-visuals.js';
 
 const MP_VERSION = '0.10.14';
 const MP_MODULE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
@@ -22,6 +23,7 @@ const MP_WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSI
 const MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
 export const handProtocol = new HandProtocol();
+export const handTutor = new HandTutor();
 export { HandProtocol as HandGrammar, STATIONS, classifyHandPose, inferMudra };
 
 const handmade = {
@@ -115,6 +117,7 @@ const handmade = {
     this._request++;
     this._active = false;
     this._codexOpen = false;
+    handTutor.stop();
     this._status = 'IDLE';
     this._detail = 'PRESS INSIDE THE APERTURE TO OPEN THE LOCAL HAND SENSOR';
     this._stopStream();
@@ -129,10 +132,17 @@ const handmade = {
 
   onPointer(type, x, y, w) {
     if (type !== 'down') return true;
+    const inside = (rect) => x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+    // the TUTOR tab starts/stops the guided études — the ghost hand teaches, and
+    // the sensor opens with it so you can practice straight away
+    if (inside(tutorButtonRect(w))) {
+      handTutor.toggle(performance.now() / 1000);
+      if (handTutor.active) { this._codexOpen = false; if (!this._active) void this.activate(); }
+      return true;
+    }
     // the CODEX tab toggles the manual — reachable even before the sensor opens,
     // so a newcomer can read the grammar first
-    const r = codexButtonRect(w);
-    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+    if (inside(codexButtonRect(w))) {
       this._codexOpen = !this._codexOpen;
       return true;
     }
@@ -156,7 +166,8 @@ const handmade = {
 
   render(ctx, w, h, s) {
     this._sense(performance.now(), w, h);
-    renderHandmade(ctx, w, h, s, handProtocol, this._status, this._detail, this._codexOpen);
+    handTutor.update(handProtocol, performance.now() / 1000);
+    renderHandmade(ctx, w, h, s, handProtocol, this._status, this._detail, this._codexOpen, handTutor);
   },
 };
 

@@ -9,8 +9,10 @@ import {
   STATIONS,
   TAU,
   clamp,
+  lerp,
   handMetrics,
 } from '../engine/hand-protocol.js';
+import { ETUDES } from '../engine/hand-tutor.js';
 
 const COLORS = {
   aperture: PIG.amber,
@@ -494,17 +496,135 @@ function drawCodex(ctx, w, h, protocol) {
   });
 }
 
-export function renderHandmade(ctx, w, h, s, protocol, status, detail, codexOpen) {
+// ---- THE TUTOR — a ghost hand teaches the grammar (contract §9 progression) ----
+// The ghost is a drawn hand skeleton (the camera image is never shown). Three
+// canonical poses; the demonstration interpolates open → gesture → open so the
+// ghost visibly performs. The student's own hand draws over it, and the
+// four-layer readout confirms each stage.
+
+const GHOST_OPEN = [
+  [0.50, 0.95],
+  [0.38, 0.85], [0.30, 0.75], [0.25, 0.66], [0.21, 0.58], // thumb
+  [0.44, 0.62], [0.43, 0.48], [0.42, 0.38], [0.42, 0.30], // index
+  [0.52, 0.60], [0.53, 0.44], [0.53, 0.33], [0.53, 0.25], // middle
+  [0.60, 0.62], [0.62, 0.47], [0.63, 0.37], [0.63, 0.30], // ring
+  [0.67, 0.66], [0.70, 0.54], [0.72, 0.46], [0.73, 0.40], // pinky
+];
+const GHOST_FIST = [
+  [0.50, 0.95],
+  [0.40, 0.84], [0.36, 0.76], [0.40, 0.70], [0.46, 0.66],
+  [0.44, 0.62], [0.45, 0.54], [0.47, 0.60], [0.47, 0.66],
+  [0.52, 0.60], [0.53, 0.52], [0.54, 0.60], [0.53, 0.67],
+  [0.60, 0.62], [0.61, 0.54], [0.60, 0.61], [0.59, 0.67],
+  [0.66, 0.65], [0.68, 0.58], [0.66, 0.63], [0.64, 0.68],
+];
+const GHOST_PINCH = [
+  [0.50, 0.95],
+  [0.40, 0.85], [0.34, 0.76], [0.34, 0.66], [0.40, 0.56],
+  [0.46, 0.62], [0.44, 0.52], [0.42, 0.46], [0.40, 0.55],
+  [0.54, 0.60], [0.55, 0.44], [0.55, 0.33], [0.55, 0.26],
+  [0.61, 0.62], [0.63, 0.47], [0.64, 0.37], [0.64, 0.30],
+  [0.67, 0.66], [0.70, 0.54], [0.72, 0.46], [0.73, 0.40],
+];
+
+function ghostPose(kind, amt) {
+  const target = kind === 'fist' ? GHOST_FIST : kind === 'pinch' ? GHOST_PINCH : GHOST_OPEN;
+  return GHOST_OPEN.map((p, i) => [lerp(p[0], target[i][0], amt), lerp(p[1], target[i][1], amt)]);
+}
+
+function drawGhostHand(ctx, cx, cy, size, kind, amt, alpha) {
+  const pts = ghostPose(kind, amt).map(([x, y]) => [cx + (x - 0.5) * size, cy + (y - 0.55) * size]);
+  ctx.strokeStyle = wash(PIG.ivory, alpha * 0.7);
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  for (const [a, b] of HAND_CONNECTIONS) { ctx.moveTo(pts[a][0], pts[a][1]); ctx.lineTo(pts[b][0], pts[b][1]); }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  for (const p of pts) star(ctx, p[0], p[1], 2, PIG.ivory, alpha * 0.55);
+  if (kind === 'pinch') {
+    const mx = (pts[4][0] + pts[8][0]) / 2, my = (pts[4][1] + pts[8][1]) / 2;
+    star(ctx, mx, my, 4, PIG.amber, alpha);
+  } else if (kind === 'home') {
+    ring(ctx, cx, cy - size * 0.55, 10, PIG.ivory, alpha * 0.6);   // the HOME mark the palm opens over
+  }
+  text(ctx, 'GHOST', cx, cy - size * 0.5 - 8, PIG.ash, alpha * 0.7, 'center');
+}
+
+const TUTOR_STAGE = { demonstrate: 'WATCH', practice: 'YOUR TURN', exercise: 'EXERCISE', done: 'DONE', complete: 'COMPLETE' };
+
+export function tutorButtonRect(w) {
+  const bw = 86, bh = 22, gap = 8;
+  const codex = codexButtonRect(w);
+  return { x: codex.x - gap - bw, y: 12, w: bw, h: bh };
+}
+
+function drawTutorTab(ctx, w, active) {
+  const r = tutorButtonRect(w);
+  ctx.fillStyle = wash(PIG.void, 0.85);
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.strokeStyle = wash(active ? PIG.amber : PIG.ash, active ? 0.85 : 0.45);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  text(ctx, active ? '△ EXIT' : '△ TUTOR', r.x + r.w / 2, r.y + 15,
+    active ? PIG.amber : PIG.ivoryDim, 0.9, 'center', '10px monospace');
+}
+
+function drawTutorScene(ctx, w, h, tutor, protocol) {
+  ctx.fillStyle = wash(PIG.void, 0.45);
+  ctx.fillRect(0, 0, w, h);
+  const e = tutor.etude;
+  if (e && (tutor.stage === 'demonstrate' || tutor.stage === 'practice')) {
+    const alpha = tutor.stage === 'demonstrate' ? 0.72 : 0.20;
+    drawGhostHand(ctx, w * 0.5, h * 0.48, Math.min(w, h) * 0.32, e.glyph, tutor.demoAmt, alpha);
+  }
+
+  const pw = Math.min(w - 120, 560);
+  const px = (w - pw) / 2, py = 52, ph = 96;
+  ctx.fillStyle = wash('#1c1922', 0.82);
+  ctx.fillRect(px, py, pw, ph);
+  ctx.strokeStyle = wash(PIG.amber, 0.42);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(px, py, pw, ph);
+
+  if (tutor.stage === 'complete') {
+    text(ctx, 'TUTOR', px + pw / 2, py + 38, PIG.amber, 0.92, 'center', BIG_FONT);
+    text(ctx, tutor.instruction, px + pw / 2, py + 60, PIG.ivory, 0.8, 'center');
+  } else if (e) {
+    codexGlyph(ctx, e.glyph, px + 22, py + 24, 9, PIG.amber, 0.95);
+    text(ctx, `ÉTUDE ${String(tutor.index + 1).padStart(2, '0')} / ${String(tutor.total).padStart(2, '0')} · ${e.name}`,
+      px + 42, py + 20, PIG.ivory, 0.92, 'left', '11px monospace');
+    text(ctx, e.title, px + 42, py + 34, PIG.ash, 0.6, 'left');
+    text(ctx, TUTOR_STAGE[tutor.stage] || '', px + pw - 14, py + 20, PIG.copper, 0.8, 'right', '10px monospace');
+    text(ctx, tutor.instruction, px + pw / 2, py + 60, PIG.ivory, 0.82, 'center');
+    const bx = px + 22, by = py + 78, bw = pw - 44;
+    line(ctx, bx, by, bx + bw, by, PIG.ash, 0.2, 2);
+    line(ctx, bx, by, bx + bw * clamp(tutor.progress), by, PIG.amber, 0.85, 2);
+  }
+
+  // the three-étude spine: a filled star for done, a ring for the current one
+  ETUDES.forEach((et, i) => {
+    const dx = px + pw / 2 + (i - (ETUDES.length - 1) / 2) * 26;
+    const dy = py + ph + 16;
+    const done = tutor.completed.has(et.id);
+    if (done) star(ctx, dx, dy, 4, PIG.amber, 0.9);
+    else ring(ctx, dx, dy, 4, i === tutor.index ? PIG.amber : PIG.ash, i === tutor.index ? 0.8 : 0.4);
+  });
+}
+
+export function renderHandmade(ctx, w, h, s, protocol, status, detail, codexOpen, tutor) {
   background(ctx, w, h, s);
   homeTarget(ctx, w, h, protocol);
   stateMarks(ctx, w, h, protocol);
   if (protocol.phase === 'home') stationHome(ctx, w, h, protocol);
   else activeObject(ctx, w, h, protocol, s);
   protocolSpine(ctx, w, h, protocol);
+  if (tutor && tutor.active) drawTutorScene(ctx, w, h, tutor, protocol);
   hands(ctx, w, h, protocol);
   header(ctx, w, protocol);
   footer(ctx, w, h, protocol, status, detail);
   if (codexOpen) drawCodex(ctx, w, h, protocol);
+  drawTutorTab(ctx, w, !!(tutor && tutor.active));
   drawCodexTab(ctx, w, codexOpen);
   ctx.textAlign = 'left';
 }
