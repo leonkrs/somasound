@@ -1,6 +1,27 @@
 # SOMA.TONE Hand Grammar
 
-Version 2.6.0 - experimental practitioner protocol (hybrid)
+Version 2.7.0 - experimental practitioner protocol (hybrid)
+
+## The instrument, not a menu — finger-addressable facets
+
+Depth lives in the hand, not in the UI. You do not travel to a station; you
+ADDRESS a facet by which finger meets the thumb:
+
+- **index → APERTURE** (the filter iris)
+- **middle → SPACE** (the room — two hands to shape)
+- **ring → SPECTRUM** (the partial comb)
+- **pinky → NODES** (the voice constellation)
+
+Open hand is the general instrument playing; a finger-pinch grips that one facet
+and shapes it precisely; opening the hand lets it go. General → precise is one
+continuous gesture, not a mode you enter. BINAURAL and MASTER remain the two-hand,
+relational/guarded facets. The spatial constellation stays as a legend (and a
+fallback), each facet marked with the finger that addresses it.
+
+The camera is a threshold with a visible onset: entering HANDMADE opens an iris,
+asks you to present your hand, and locks a TRACKING lamp when it sees one — never
+a silent activation. And the codex draws HANDS, not symbols, for every shape.
+
 
 ## The eight laws
 
@@ -275,6 +296,9 @@ engine limiter remains the final safety stage.
   faithful trace deepens the phrase (law 8, earned).
 - 2.6 - the three two-hand relations (MIRROR / COUNTERPOINT / BIND): the second
   hand's pose names a relationship, completing the minimal grammar.
+- 2.7 - the instrument reframe: finger-addressable facets (index/middle/ring/
+  pinky grip a facet — depth in the hand, not the UI), the camera onset ritual
+  with a persistent TRACKING lamp, and a codex that draws hands, not symbols.
 - 2.x - hold-window matching in FOLLOW, deeper relations, calibration profiles,
   handedness, mark recall.
 - 3.x - practitioner-authored phrases, scored transitions, validated mudra names,

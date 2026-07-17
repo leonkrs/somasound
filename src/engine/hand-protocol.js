@@ -20,7 +20,7 @@ const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2;
 
-export const HAND_GRAMMAR_VERSION = '2.6.0';
+export const HAND_GRAMMAR_VERSION = '2.7.0';
 
 export const STATIONS = Object.freeze([
   { id: 'aperture', label: 'APERTURE', x: 0.24, y: 0.28, hands: 1, depth: 'FOUNDATION', object: 'FILTER IRIS' },
@@ -34,6 +34,13 @@ export const STATIONS = Object.freeze([
 // stations whose object OWNS the voices; while one of these is grabbed, the
 // continuous bed leaves the voices to the station (but still shapes timbre)
 const VOICE_STATIONS = new Set(['nodes', 'binaural', 'master']);
+
+// FINGER-ADDRESSABLE FACETS — the instrument, not a menu. Which finger meets the
+// thumb selects which facet you grip; open hand is the general bed. Depth lives
+// in the hand, not in the UI. (BINAURAL/MASTER stay two-hand/relational.)
+const FINGER_FACET = Object.freeze({ index: 'aperture', middle: 'space', ring: 'spectrum', pinky: 'nodes' });
+const FINGER_TIP = Object.freeze({ index: 8, middle: 12, ring: 16, pinky: 20 });
+export const STATION_FINGER = Object.freeze({ aperture: 'INDEX', space: 'MIDDLE', spectrum: 'RING', nodes: 'PINKY' });
 
 const PALM = [0, 5, 9, 13, 17];
 const TIPS = [8, 12, 16, 20];
@@ -91,12 +98,12 @@ export const GRAMMAR_CODEX = Object.freeze([
     ],
   },
   {
-    title: 'STATIONS · ONE ADDRESS, ONE THING',
-    note: 'one hand enters · relational needs two to shape',
+    title: 'STATIONS · PINCH A FINGER TO ADDRESS ONE',
+    note: 'index · middle · ring · pinky — two hands for the relational',
     rows: STATIONS.map(st => ({
       glyph: `station:${st.id}`,
       name: st.label,
-      meaning: `${st.object} · ${st.hands}H · ${st.depth}`,
+      meaning: `${STATION_FINGER[st.id] ? STATION_FINGER[st.id] + ' · ' : '2 HANDS · '}${st.object} · ${st.depth}`,
     })),
   },
   {
@@ -231,6 +238,10 @@ export class HandProtocol {
     this.relation = 'SOLO';
     this.relationHand = null;
     this._bindRatio = null;
+    // the finger-addressable facet grip (index/middle/ring/pinky -> a facet)
+    this._fingerLatch = false;
+    this._fingerGripping = false;
+    this._gripFinger = null;
     this.note = { midi: SCALE[Math.floor(SCALE.length / 2)], freq: midiToFreq(SCALE[Math.floor(SCALE.length / 2)]), word: 'FIELD' };
     this.values = {
       aperture: { cutoff: 2600, resonance: 1.4, drive: 1.15 },
@@ -311,6 +322,9 @@ export class HandProtocol {
     this.relation = 'SOLO';
     this.relationHand = null;
     this._bindRatio = null;
+    this._fingerLatch = false;
+    this._fingerGripping = false;
+    this._gripFinger = null;
     this.signals.motion = 0;
     this.intention = this.phase === 'home' ? 'CHOOSE A STATION' : 'LISTEN';
     this.phrase = 'NO HAND - THE LAST STATE HOLDS';
@@ -336,8 +350,12 @@ export class HandProtocol {
     this._readRelation();                             // the second hand's relationship
     this._readSignals(primary, this._now);
     this._applyContinuous();                          // the bed - always
-    if (this.phase === 'home') this._updateHome(primary);
-    else this._updatePlaying(primary);                 // stations refine on top
+    // the hand IS the instrument: a finger-pinch grips a facet directly. When no
+    // finger is gripping, the spatial constellation still works as a fallback.
+    if (!this._updateFingerFacet(primary)) {
+      if (this.phase === 'home') this._updateHome(primary);
+      else this._updatePlaying(primary);               // stations refine on top
+    }
     this._composeFeedback();                           // the four-layer readout, from the frame just resolved
     if (!this.recorder.isReplaying) this._recordTrace(primary);  // the handprint — one sample per frame
     this._lastPalm = { x: primary.m.sx, y: primary.m.py, t: this._now };
@@ -585,7 +603,51 @@ export class HandProtocol {
     this.selectedNode = -1;
     this.recorder.markSegment(this._now);  // releasing opens a fresh phrase segment
     this.intention = 'RELEASE - HOME';
-    this.phrase = 'THE SOUND HOLDS - CHOOSE A STATION';
+    this.phrase = 'THE SOUND HOLDS - PINCH A FINGER TO ADDRESS A FACET';
+  }
+
+  // which finger meets the thumb, and how firmly (0..1). Needs real landmarks —
+  // a hand with no lm (a test stub, a lost hand) reports no finger, so the
+  // spatial fallback and the unit tests keep their meaning.
+  _readFinger(primary) {
+    const lm = primary && primary.lm;
+    if (!lm || primary.pose === 'fist') return { finger: null, contact: 0 };
+    const size = (primary.m && primary.m.size) || 0.16;
+    let best = null, bestC = 0;
+    for (const f in FINGER_TIP) {
+      const t = FINGER_TIP[f];
+      const d = Math.hypot(lm[4].x - lm[t].x, lm[4].y - lm[t].y) / size;
+      const c = clamp((0.50 - d) / 0.34);
+      if (c > bestC) { bestC = c; best = f; }
+    }
+    return { finger: best, contact: bestC };
+  }
+
+  // a finger-pinch grips its facet (enter + grab in one gesture); opening the
+  // hand releases it. Returns true when it owns the frame.
+  _updateFingerFacet(primary) {
+    const grip = this._readFinger(primary);
+    if (!this._fingerLatch && grip.contact >= 0.68) this._fingerLatch = true;
+    else if (this._fingerLatch && grip.contact < 0.55) this._fingerLatch = false;
+    const gripping = this._fingerLatch && !!grip.finger;
+    if (!gripping) {
+      if (this._fingerGripping) { this._fingerGripping = false; this._gripFinger = null; this.releaseHome(); }
+      return false;                       // hand open — let the fallback flow run
+    }
+    const facet = FINGER_FACET[grip.finger];
+    const idx = STATIONS.findIndex(s => s.id === facet);
+    if (idx < 0) return false;
+    if (this.phase !== 'playing' || this.stationIndex !== idx) this.enterStation(idx, 'PINCH');
+    this._fingerGripping = true;
+    this._gripFinger = grip.finger;
+    this.grabbed = true;
+    this._grabLatch = true;
+    this._wasGrabbed = true;
+    this.grabConfidence = grip.contact;
+    this.confidence = grip.contact;
+    this.intention = `SHAPE ${this.station.object}`;
+    this._applyStation(primary);
+    return true;
   }
 
   _updatePlaying(primary) {
@@ -905,8 +967,9 @@ export class HandProtocol {
         if (this.grabConfidence > 0.30 && this.grabConfidence < 0.68) uncertain = true;
       }
     }
-    // two hands name a relation; a single hand may carry a mudra modifier
+    // two hands name a relation; a finger-grip names its finger; else a mudra
     const modifier = this.relation !== 'SOLO' ? this.relation
+      : this._gripFinger ? this._gripFinger.toUpperCase()
       : this.focused ? 'FOCUS' : this.united ? 'UNION' : null;
     this.feedback = { hands, gesture, confidence: this.confidence, object, param, modifier, uncertain };
   }

@@ -7,6 +7,7 @@ import {
   HAND_CONNECTIONS,
   HAND_GRAMMAR_VERSION,
   STATIONS,
+  STATION_FINGER,
   TAU,
   clamp,
   lerp,
@@ -179,17 +180,23 @@ function stationGlyph(ctx, station, x, y, radius, alpha) {
 function stationHome(ctx, w, h, protocol) {
   const mobile = w < 650;
   text(ctx, 'HAND GRAMMAR', w / 2, mobile ? 52 : 66, PIG.ivory, 0.92, 'center', BIG_FONT);
-  text(ctx, 'YOUR HAND ALREADY PLAYS - ENTER A STATION TO SHAPE ONE THING', w / 2, mobile ? 72 : 88, PIG.ash, 0.66, 'center');
+  text(ctx, 'YOUR HAND ALREADY PLAYS — PINCH A FINGER TO ADDRESS A FACET', w / 2, mobile ? 72 : 88, PIG.ash, 0.66, 'center');
   STATIONS.forEach((station, index) => {
     const x = w * station.x;
     const y = h * station.y;
     const hover = index === protocol.hoverIndex;
+    const gripped = protocol.phase === 'playing' && protocol.stationIndex === index;
+    const lit = hover || gripped;
     const radius = mobile ? 28 : 36;
-    stationGlyph(ctx, station, x, y, radius * 0.62, hover ? 0.86 : 0.34);
-    ring(ctx, x, y, radius, COLORS[station.id], hover ? 0.62 : 0.16, hover ? 1.5 : 1);
+    stationGlyph(ctx, station, x, y, radius * 0.62, lit ? 0.86 : 0.34);
+    ring(ctx, x, y, radius, COLORS[station.id], lit ? 0.62 : 0.16, lit ? 1.5 : 1);
     if (hover) ring(ctx, x, y, radius + 6, COLORS[station.id], 0.92, 2, -Math.PI / 2, -Math.PI / 2 + TAU * protocol.hoverProgress);
-    text(ctx, station.label, x, y + radius + 17, hover ? COLORS[station.id] : PIG.ivory, hover ? 0.95 : 0.62, 'center');
-    if (!mobile) text(ctx, `${station.hands}H / ${station.depth}`, x, y + radius + 31, PIG.ash, 0.46, 'center');
+    text(ctx, station.label, x, y + radius + 17, lit ? COLORS[station.id] : PIG.ivory, lit ? 0.95 : 0.62, 'center');
+    // the finger that addresses this facet — engraved plainly, the legend for
+    // the instrument (an abstraction, never an emoji)
+    const finger = STATION_FINGER[station.id];
+    if (finger) text(ctx, finger, x, y + radius + 31, lit ? COLORS[station.id] : PIG.amber, lit ? 0.8 : 0.52, 'center');
+    else if (!mobile) text(ctx, `${station.hands} HANDS · ${station.depth}`, x, y + radius + 31, PIG.ash, 0.46, 'center');
   });
 }
 

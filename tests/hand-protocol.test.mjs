@@ -29,6 +29,20 @@ function hand({ x = 0.5, y = 0.5, pinch = 0, openness = 1.2, size = 0.16 } = {})
 
 const baseSignals = () => ({ pitch: 0.5, brightness: 0.5, intensity: 0.5, pinch: 0, span: 0.18, motion: 0, relation: 'SOLO' });
 
+// build real 21-point landmarks with the thumb tip near a chosen fingertip, so
+// _readFinger detects that finger (index 8 / middle 12 / ring 16 / pinky 20)
+const FTIP = { index: 8, middle: 12, ring: 16, pinky: 20 };
+function lmPinch(tip) {
+  const lm = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }));
+  const spots = { 8: [0.40, 0.30], 12: [0.50, 0.28], 16: [0.60, 0.30], 20: [0.68, 0.34] };
+  for (const t of [8, 12, 16, 20]) lm[t] = { x: spots[t][0], y: spots[t][1] };
+  lm[4] = { x: spots[tip][0] + 0.01, y: spots[tip][1] + 0.01 };   // thumb meets that finger
+  return lm;
+}
+function fingerHand(finger, x = 0.5, y = 0.5) {
+  return { m: { sx: x, py: y, pinch: 0.9, size: 0.16, openness: 1.2 }, ext: [], lm: lmPinch(FTIP[finger]), pose: 'open' };
+}
+
 test('a present hand plays the field continuously, before any station or pinch', () => {
   const audio = audioDouble();
   const p = new HandProtocol();
@@ -257,6 +271,47 @@ test('a lost hand keeps the readout line — it never disappears', () => {
   p._composeFeedback();
   assert.equal(p.feedback.gesture, 'NO HAND');
   assert.equal(p.readout(), 'NO HAND — THE LAST STATE HOLDS');
+});
+
+// ---- finger-addressable facets (the instrument reframe) ----
+
+test('a finger-pinch addresses its facet: index/middle/ring/pinky', () => {
+  // space is relational (two hands to shape), so a solo pinch selects it but
+  // cannot grip it — the other three grip one-handed
+  for (const [finger, facet, oneHand] of [['index', 'aperture', true], ['middle', 'space', false], ['ring', 'spectrum', true], ['pinky', 'nodes', true]]) {
+    const audio = audioDouble();
+    const p = new HandProtocol();
+    p.bind(audio);
+    const h = fingerHand(finger);
+    p.observed = [h]; p.primaryIndex = 0; p._now = 1;
+    const owned = p._updateFingerFacet(h);
+    assert.equal(owned, true, `${finger} owns the frame`);
+    assert.equal(p.station.id, facet, `${finger} addresses ${facet}`);
+    assert.equal(p._gripFinger, finger, `${finger} is the grip finger`);
+    assert.equal(p.phase, 'playing', `${facet} is entered`);
+    if (oneHand) assert.equal(p.grabbed, true, `${facet} grips one-handed`);
+  }
+});
+
+test('opening the hand releases the finger-gripped facet to the general bed', () => {
+  const audio = audioDouble();
+  const p = new HandProtocol();
+  p.bind(audio);
+  const h = fingerHand('index');
+  p.observed = [h]; p.primaryIndex = 0; p._now = 1;
+  p._updateFingerFacet(h);
+  assert.equal(p.phase, 'playing', 'a finger-pinch entered the facet');
+  const open = { m: { sx: 0.5, py: 0.5, pinch: 0, size: 0.16 }, lm: lmPinch(8), pose: 'open' };
+  open.lm[4] = { x: 0.15, y: 0.62 };                 // thumb far from every fingertip
+  const owned = p._updateFingerFacet(open);
+  assert.equal(owned, false, 'an open hand yields the frame to the bed');
+  assert.equal(p.phase, 'home', 'released to the general bed');
+});
+
+test('a test stub with no landmarks never triggers a finger grip', () => {
+  const p = new HandProtocol();
+  const owned = p._updateFingerFacet(hand({ pinch: 0.9 }));  // lm: null
+  assert.equal(owned, false, 'no landmarks -> the spatial fallback still owns it');
 });
 
 // ---- law 7: two-hand relations (MIRROR / COUNTERPOINT / BIND) ----
