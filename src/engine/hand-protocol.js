@@ -14,11 +14,13 @@
 // Nothing here claims a fist makes an independent sounding layer: a fist holds
 // the current sound and files a state mark you can read back.
 
+import { PhraseRecorder } from './hand-phrase.js';
+
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2;
 
-export const HAND_GRAMMAR_VERSION = '2.3.0';
+export const HAND_GRAMMAR_VERSION = '2.4.0';
 
 export const STATIONS = Object.freeze([
   { id: 'aperture', label: 'APERTURE', x: 0.24, y: 0.28, hands: 1, depth: 'FOUNDATION', object: 'FILTER IRIS' },
@@ -62,32 +64,34 @@ const CHORDS = Object.freeze({
 // glyph kind (drawn by the visuals), a name, and a one-line meaning; station
 // rows derive straight from STATIONS so the manual can never drift from the
 // instrument it documents.
+// The codex is written as a GRAMMAR, not a control map: each row says what kind
+// of musical sentence the gesture makes, not merely which knob it turns.
 export const GRAMMAR_CODEX = Object.freeze([
   {
     title: 'CONTINUOUS · A HAND ALREADY PLAYS',
     note: 'smoothed, immediate — before any station',
     rows: [
-      { glyph: 'move',    name: 'MOVE',      meaning: 'HORIZONTAL PITCH · VERTICAL BRIGHTNESS' },
-      { glyph: 'size',    name: 'NEAR / FAR', meaning: 'HAND SIZE — INTENSITY, DRIVE' },
-      { glyph: 'pinch',   name: 'PINCH',     meaning: 'FOCUS — RESONANCE' },
-      { glyph: 'twohand', name: 'TWO HANDS', meaning: 'SPACE — CHAMBER, ECHO, WIDTH' },
-      { glyph: 'motion',  name: 'MOTION',    meaning: 'STRIKES ONE ACCENT' },
-      { glyph: 'pose',    name: 'POSE',      meaning: 'VOICE · FIFTH · TRIAD · FIELD · LIFT · SUSPEND · WIDE' },
+      { glyph: 'move',    name: 'MOVE',      meaning: 'THE HAND SOUNDS AS IT GOES — PITCH RISES, LIGHT OPENS' },
+      { glyph: 'size',    name: 'NEAR / FAR', meaning: 'COMING CLOSER PRESSES HARDER — SCALE AND INTENSITY' },
+      { glyph: 'pinch',   name: 'PINCH',     meaning: 'ISOLATES A REGION MOVEMENT REVEALED — FOCUS' },
+      { glyph: 'twohand', name: 'TWO HANDS', meaning: 'ESTABLISHES A RELATION — DISTANCE, ORBIT, UNION' },
+      { glyph: 'motion',  name: 'MOTION',    meaning: 'A FAST PASS STRIKES ONE ACCENT' },
+      { glyph: 'pose',    name: 'POSE',      meaning: 'NAMES THE CHORD — VOICE · FIFTH · TRIAD · FIELD · SUSPEND' },
     ],
   },
   {
-    title: 'GRAMMAR · SHAPE ONE THING',
-    note: 'a visible verb over the bed',
+    title: 'GRAMMAR · MOVEMENT BECOMES A SENTENCE',
+    note: 'movement changes continuously; gesture gives it meaning',
     rows: [
-      { glyph: 'enter', name: 'ENTER',        meaning: 'ONE HAND HELD IN A STATION · 700MS' },
-      { glyph: 'pinch', name: 'PINCH / SHAPE', meaning: 'ENGAGE 68% · RELEASE 55%' },
-      { glyph: 'fist',  name: 'FIST',         meaning: 'HOLDS THE SOUND · 650MS FILES A MARK' },
-      { glyph: 'swipe', name: 'SWIPE',        meaning: 'PREVIOUS / NEXT STATION' },
-      { glyph: 'home',  name: 'OPEN @ HOME',  meaning: 'RELEASE · 800MS' },
+      { glyph: 'enter', name: 'ENTER',        meaning: 'AN INTENTIONAL ACT — ADDRESS ONE STATION, HOLD 700MS' },
+      { glyph: 'pinch', name: 'PINCH / SHAPE', meaning: 'PRECISE LOCAL SHAPING OF WHAT YOU ENTERED' },
+      { glyph: 'fist',  name: 'FIST',         meaning: 'INSCRIBES — A SHORT HOLD MARKS THE STATE, A LONG HOLD WRITES THE TRAJECTORY' },
+      { glyph: 'swipe', name: 'SWIPE',        meaning: 'TRAVERSAL — MOVE TO ANOTHER STATION' },
+      { glyph: 'home',  name: 'OPEN @ HOME',  meaning: 'RELEASE — LEAVES THE SOUND WHERE YOU PLACED IT' },
     ],
   },
   {
-    title: 'STATIONS',
+    title: 'STATIONS · ONE ADDRESS, ONE THING',
     note: 'one hand enters · relational needs two to shape',
     rows: STATIONS.map(st => ({
       glyph: `station:${st.id}`,
@@ -96,11 +100,11 @@ export const GRAMMAR_CODEX = Object.freeze([
     })),
   },
   {
-    title: 'MUDRA · HIGHER-ORDER PHRASES',
-    note: 'neutral provisional codes — not a claim on a tradition',
+    title: 'RELATION · THE SECOND HAND',
+    note: 'not a second control — a relationship',
     rows: [
-      { glyph: 'm01', name: 'M-01 · FOCUS', meaning: 'CONTACT + THREE FINGERS — QUANTIZED SHAPING' },
-      { glyph: 'm02', name: 'M-02 · UNION', meaning: 'TWO HANDS CONVERGE — RELATIONAL, BINAURAL' },
+      { glyph: 'm01', name: 'M-01 · FOCUS', meaning: 'CONTACT + THREE FINGERS — QUANTIZED, PRECISE SHAPING' },
+      { glyph: 'm02', name: 'M-02 · UNION', meaning: 'TWO HANDS CONVERGE — THE FIELDS BIND, AND BINAURAL OPENS' },
     ],
   },
 ]);
@@ -210,6 +214,10 @@ export class HandProtocol {
     this.focusUntil = 0;
     this.unionUntil = 0;
     this.marks = [];
+    // the compositional layer: a rolling trace of the sounding hand, and the
+    // phrases the fist inscribes from it (STATE -> PHRASE -> RELATION)
+    this.recorder = new PhraseRecorder();
+    this._present = false;
     this.nodes = [];
     this.selectedNode = -1;
     this.sculpt = [1, 0.72, 0.48, 0.34, 0.25, 0.19, 0.14, 0.10, 0.08, 0.06, 0.04, 0.03];
@@ -230,6 +238,7 @@ export class HandProtocol {
     this._pendingSince = 0;
     this._fistSince = 0;
     this._fistLatched = false;
+    this._fistPhraseLatched = false;
     this._homeSince = 0;
     this._releasing = false;
     this._mudraSince = 0;
@@ -281,6 +290,7 @@ export class HandProtocol {
     this._pendingSince = 0;
     this._fistSince = 0;
     this._fistLatched = false;
+    this._fistPhraseLatched = false;
     this._homeSince = 0;
     this._releasing = false;
     this._mudraSince = 0;
@@ -289,6 +299,7 @@ export class HandProtocol {
     this.mudraProgress = 0;
     this._accentUntil = 0;
     this._accentPlayed = false;
+    this._present = false;                 // a returning hand opens a fresh phrase
     this.signals.motion = 0;
     this.intention = this.phase === 'home' ? 'CHOOSE A STATION' : 'LISTEN';
     this.phrase = 'NO HAND - THE LAST STATE HOLDS';
@@ -306,6 +317,7 @@ export class HandProtocol {
     }).sort((a, b) => a.m.sx - b.m.sx);
     this.hands = this.observed.map(hand => hand.lm);
     this._selectPrimary();
+    if (!this._present) { this.recorder.markSegment(this._now); this._present = true; }
     const primary = this.primary;
     this._stabilizePose(primary.pose);
     this.mudra = inferMudra(this.observed);
@@ -315,6 +327,7 @@ export class HandProtocol {
     if (this.phase === 'home') this._updateHome(primary);
     else this._updatePlaying(primary);                 // stations refine on top
     this._composeFeedback();                           // the four-layer readout, from the frame just resolved
+    if (!this.recorder.isReplaying) this._recordTrace(primary);  // the handprint — one sample per frame
     this._lastPalm = { x: primary.m.sx, y: primary.m.py, t: this._now };
     if (this.onChange && this._now - this._lastNotify > 0.12) {
       this._lastNotify = this._now;
@@ -382,6 +395,7 @@ export class HandProtocol {
   _applyContinuous() {
     const a = this.audio;
     if (!a) return;
+    if (this.recorder.isReplaying) return; // a ghost is retracing - the bed yields to it
     if (this.pose === 'fist' || this.held) return; // a fist holds - the bed does not move
     const S = this.signals;
     const spread = S.relation === 'EXPAND' ? 0.82 : S.relation === 'UNION' ? 0.08 : 0.38;
@@ -490,6 +504,7 @@ export class HandProtocol {
       this._masterBase = this.audio.voices.map(v => v.level);
       this.values.master.armed = false;
     }
+    this.recorder.markSegment(this._now);  // a new phrase segment begins here
     this.intention = `${via} - ${this.station.label}`;
     this.phrase = `${this.station.object} APPEARS - PINCH TO SHAPE, FIST TO HOLD`;
   }
@@ -500,6 +515,7 @@ export class HandProtocol {
     this.grabbed = false;
     this._grabLatch = false;
     this.selectedNode = -1;
+    this.recorder.markSegment(this._now);  // releasing opens a fresh phrase segment
     this.intention = 'RELEASE - HOME';
     this.phrase = 'THE SOUND HOLDS - CHOOSE A STATION';
   }
@@ -544,25 +560,53 @@ export class HandProtocol {
     return true;
   }
 
-  // a fist HOLDS the current sound immediately; keeping it closed files a mark
+  // a fist HOLDS the current sound immediately; then two thresholds — a short
+  // hold MARKS the state (the point), a longer hold INSCRIBES the trajectory
+  // that reached it (the phrase). State vs trajectory, in one gesture.
   _updateFreeze(primary) {
     if (this.pose !== 'fist') {
       this._fistSince = 0;
       this._fistLatched = false;
+      this._fistPhraseLatched = false;
       this.held = false;
       return false;
     }
     this.held = true; // the continuous bed stops moving the sound
     if (!this._fistSince) this._fistSince = this._now;
-    const progress = clamp((this._now - this._fistSince) / 0.65);
-    this.intention = `HOLD ${Math.round(progress * 100)}%`;
-    this.phrase = 'THE FIST HOLDS THE SOUND - KEEP IT CLOSED TO MARK THIS STATE';
-    this.confidence = 0.72 + progress * 0.28;
-    if (progress >= 1 && !this._fistLatched) {
+    const markProg = clamp((this._now - this._fistSince) / 0.65);
+    const phraseProg = clamp((this._now - this._fistSince) / 1.5);
+    this.confidence = 0.72 + markProg * 0.28;
+    if (markProg >= 1 && !this._fistLatched) {
       this._fistLatched = true;
       this._mark(primary);
     }
+    if (phraseProg >= 1 && !this._fistPhraseLatched) {
+      this._fistPhraseLatched = true;
+      this._inscribePhrase();
+    } else if (this._fistLatched && !this._fistPhraseLatched && phraseProg > 0.55) {
+      // the mark's confirmation shows first; then the trajectory prompt takes over
+      this.intention = `INSCRIBE ${Math.round(phraseProg * 100)}%`;
+      this.phrase = 'KEEP THE FIST CLOSED TO WRITE THE TRAJECTORY AS A PHRASE';
+    } else if (!this._fistLatched) {
+      this.intention = `HOLD ${Math.round(markProg * 100)}%`;
+      this.phrase = 'THE FIST HOLDS THE SOUND - KEEP IT CLOSED TO MARK THIS STATE';
+    }
     return true;
+  }
+
+  // inscribe the preceding trajectory into a phrase (law 6, trajectory arm).
+  // Law 8: returning to a station DEVELOPS its phrase, it does not reset it.
+  _inscribePhrase() {
+    const station = this.station ? this.station.id : 'home';
+    const ph = this.recorder.inscribe(this._now, station);
+    if (!ph) {
+      this.phrase = 'TOO SHORT TO INSCRIBE - MOVE FIRST, THEN HOLD THE FIST';
+      return;
+    }
+    this.intention = ph.generations > 1
+      ? `PHRASE DEVELOPED - ${station.toUpperCase()} · GEN ${ph.generations}`
+      : `PHRASE INSCRIBED - ${station.toUpperCase()}`;
+    this.phrase = 'THE TRAJECTORY IS WRITTEN - OPEN TO RELEASE, GHOST TO REPLAY';
   }
 
   _mark(primary) {
@@ -806,6 +850,53 @@ export class HandProtocol {
     if (f.uncertain) return `UNCERTAIN ${c}% — HOLD THE SHAPE`;
     const mod = f.modifier ? ` · ${f.modifier}` : '';
     return `${f.gesture} ${c}% — ${f.object} — ${f.param}${mod}`;
+  }
+
+  // ---- the compositional layer (STATE -> PHRASE -> RELATION) ----
+
+  // one handprint sample: where the hand is, how hard, what it is shaping, and
+  // the param snapshot needed to retrace the sound later
+  _recordTrace(primary) {
+    const a = this.audio;
+    const params = {
+      cutoff: a?.cutoff ?? this.values.aperture.cutoff,
+      resonance: a?.resonance ?? this.values.aperture.resonance,
+      drive: a?.drive ?? this.values.aperture.drive,
+      chamber: a?.chamber ?? this.values.space.chamber,
+      echo: a?.echo ?? this.values.space.echo,
+      spread: a?.suiteSpread ?? this.values.space.spread,
+    };
+    this.recorder.sample({
+      t: this._now,
+      x: primary.m.sx,
+      y: primary.m.py,
+      pinch: clamp(primary.m.pinch ?? 0),
+      intensity: this.signals.intensity,
+      pose: this.pose,
+      station: this.station ? this.station.id : null,
+      held: this.held,
+      note: this.note ? this.note.midi : null,
+      event: this.grabbed ? 'shape' : null,
+      params,
+    });
+  }
+
+  // drive the sound from a replaying phrase — the ghost retraces itself. Called
+  // every frame by the lens, even with no hand present. Returns the replay
+  // frame (for the ghost visuals) or null when the ghost has finished.
+  driveReplay(now) {
+    const rs = this.recorder.replayState(now);
+    if (!rs) return null;
+    const a = this.audio;
+    if (a && a.engaged) {
+      a.setCutoff?.(rs.params.cutoff);
+      a.setResonance?.(rs.params.resonance);
+      a.setDrive?.(rs.params.drive);
+      a.setChamber?.(rs.params.chamber);
+      a.setEcho?.(rs.params.echo);
+      a.setSuiteSpread?.(rs.params.spread);
+    }
+    return rs;
   }
 }
 

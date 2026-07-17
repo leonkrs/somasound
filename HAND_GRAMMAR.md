@@ -1,6 +1,25 @@
 # SOMA.TONE Hand Grammar
 
-Version 2.3.0 - experimental practitioner protocol (hybrid)
+Version 2.4.0 - experimental practitioner protocol (hybrid)
+
+## The eight laws
+
+An alphabet small enough to learn in minutes, a syntax deep enough to compose
+with. The whole grammar reduces to eight sentences:
+
+1. A hand already plays.
+2. Enter a station to shape one thing.
+3. Movement changes continuously; gesture gives the movement meaning.
+4. Release leaves the sound where you placed it.
+5. No hand lets the last state live.
+6. A fist writes the state or the movement into memory.
+7. Two hands create a relationship, not merely two controls.
+8. Returning to something develops it; it does not reset it.
+
+The eighth law is what makes SOMA a compositional instrument rather than an
+expressive controller: the field persists, so returning to a station operates on
+the transformed field, and inscribing a station's phrase again DEEPENS it (a new
+generation) rather than replaying the same automation.
 
 HANDMADE is a control mode for the existing instrument. It is two layers at
 once:
@@ -122,6 +141,49 @@ your own hand shapes the sound through the ordinary grammar; the loop never
 mutates state itself. Progress is kept locally (a future migration reports it via
 `intent` for the store to persist - the tutor never writes storage).
 
+## State, phrase, and the two thresholds of the fist
+
+A state is where you left the field: `SPACE · ROOM 20 · ECHO 30`. A PHRASE is the
+trajectory that reached it - the movement, focus and commitment read as one
+musical object. The fist inscribes both, at two thresholds of one gesture:
+
+- a **short** hold (0.65 s) MARKS the state - the point you can return to;
+- a **longer** hold (1.5 s) INSCRIBES the trajectory since you entered - the
+  phrase. Both are previewed with a percentage as the fist is held.
+
+The recorder (`hand-phrase.js`) keeps a rolling trace of the sounding hand - the
+handprint - and freezes the preceding segment on inscription. Law 8 lives here:
+inscribing over a station's existing phrase develops it (`GEN 2`, `GEN 3`) rather
+than filing a duplicate.
+
+## GHOST mode
+
+`◈ GHOST` makes the invisible performance a visible, replayable score. It is not
+a rhythm game; it is motion notation - oscilloscope poetry, every line a force:
+
+- **LIVE TRACE** - the hand's recent path glows and fades like phosphor. NEAR/FAR
+  scales the line, PINCH tightens it, the FIST plants a seal. Station colour
+  follows wherever the hand is addressing.
+- **AFTERIMAGE** - the phrases you inscribed persist faintly, a memory field; a
+  developed phrase carries its generation count.
+- **REPLAY** - `▷ REPLAY PHRASE` sends a ghost to retrace the last phrase, and
+  the sound retraces with it (the recorded parameters re-drive the engine). Move
+  your own hand, or press `■ STOP`, to take the field back.
+
+## Roadmap - toward the full compositional language
+
+The present grammar answers *how do I alter the present sound?* The next layer
+answers *how does one action become a phrase, and one phrase transform into
+another?* Deliberately NOT more gestures (that would destroy the immediacy) -
+only:
+
+- **FOLLOW / challenge mode** - replay a phrase as an exercise: trace it back,
+  match its holds, and it deepens as you reproduce it.
+- **Three two-hand relations** - MIRROR (the second hand follows or opposes),
+  COUNTERPOINT (it shapes a second voice), BIND (two states evolve together).
+- **AIR instrument** (deferred) - an invisible-keyboard performance mode that
+  speaks MIDI/MPE/OSC to a DAW. Out of scope for now.
+
 ## Mudra layer
 
 Mudras are higher-order phrases, recognised from contact, extension, symmetry
@@ -139,10 +201,13 @@ traditional or sacred mudra.
 
 - A present hand always shapes the field continuously and smoothly.
 - A station may sharpen only the parameters its object owns.
-- The grab, the hold and the mark are all previewed with a visible percentage.
+- The grab, the hold, the mark and the inscription are previewed with a percentage.
 - The last sound holds when tracking is lost, and transient timers reset.
-- A fist holds and marks; it never claims an independent sounding layer.
-- Navigation and marks never erase the existing sound.
+- A fist holds, marks the state, and inscribes the trajectory; it never claims an
+  independent sounding layer.
+- A phrase is inscribed from the sounding hand's own trace - never fabricated.
+- Replay drives the sound only from recorded parameters; a live hand reclaims it.
+- Navigation, marks and phrases never erase the existing sound.
 - No random action is ever chosen to fill uncertainty.
 
 ## Camera and safety
@@ -164,6 +229,10 @@ engine limiter remains the final safety stage.
   dictionary as a manual plate, one tap away, lit at the live row.
 - 2.3 - the tutor: ghost-hand demonstration and the PINCH / FIST / OPEN études,
   a guided loop a newcomer can finish unassisted.
-- 2.x - calibration profiles, handedness, gesture rehearsal, mark recall,
-  explicit node creation and removal.
-- 3.x - practitioner-authored phrases, scored transitions, validated mudra names.
+- 2.4 - the compositional layer (STATE -> PHRASE -> RELATION): the eight laws,
+  the fist's two thresholds (mark the state, inscribe the trajectory), law-8
+  phrase development, and GHOST mode (live trace, afterimage, replay).
+- 2.x - FOLLOW / challenge mode, the three two-hand relations (MIRROR /
+  COUNTERPOINT / BIND), calibration profiles, handedness, mark recall.
+- 3.x - practitioner-authored phrases, scored transitions, validated mudra names,
+  and the AIR instrument (MIDI / MPE / OSC to a DAW).

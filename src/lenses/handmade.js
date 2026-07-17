@@ -15,7 +15,14 @@ import {
   inferMudra,
 } from '../engine/hand-protocol.js';
 import { HandTutor } from '../engine/hand-tutor.js';
-import { renderHandmade, codexButtonRect, tutorButtonRect, fullButtonRect } from './handmade-visuals.js';
+import {
+  renderHandmade,
+  codexButtonRect,
+  tutorButtonRect,
+  fullButtonRect,
+  ghostButtonRect,
+  replayButtonRect,
+} from './handmade-visuals.js';
 
 const MP_VERSION = '0.10.14';
 const MP_MODULE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
@@ -40,6 +47,7 @@ const handmade = {
   _lastVideoTime: -1,
   _request: 0,
   _codexOpen: false,
+  _ghostOn: false,
 
   bind(audio, onChange) { handProtocol.bind(audio, onChange); },
   init() {
@@ -133,7 +141,9 @@ const handmade = {
     this._request++;
     this._active = false;
     this._codexOpen = false;
+    this._ghostOn = false;
     handTutor.stop();
+    handProtocol.recorder.stopReplay();
     this._status = 'IDLE';
     this._detail = 'PRESS INSIDE THE APERTURE TO OPEN THE LOCAL HAND SENSOR';
     this._stopStream();
@@ -149,6 +159,22 @@ const handmade = {
   onPointer(type, x, y, w) {
     if (type !== 'down') return true;
     const inside = (rect) => x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+    // the REPLAY control (only live in GHOST mode with a phrase inscribed):
+    // a ghost retraces the last phrase and the sound retraces with it
+    if (this._ghostOn && handProtocol.recorder.lastPhrase && inside(replayButtonRect(w))) {
+      const rec = handProtocol.recorder;
+      if (rec.isReplaying) rec.stopReplay();
+      else rec.startReplay(rec.lastPhrase, performance.now() / 1000);
+      return true;
+    }
+    // the GHOST tab reveals the visible score — the handprint, the inscribed
+    // phrases, and replay. The sensor opens with it so there is a hand to trace
+    if (inside(ghostButtonRect(w))) {
+      this._ghostOn = !this._ghostOn;
+      if (this._ghostOn) { this._codexOpen = false; if (!this._active) void this.activate(); }
+      else handProtocol.recorder.stopReplay();
+      return true;
+    }
     // the FULL tab makes the aperture the whole glass — grammar, tutor and
     // codex all remain consultable inside it
     if (inside(fullButtonRect(w))) { this._toggleFullscreen(); return true; }
@@ -184,9 +210,19 @@ const handmade = {
   },
 
   render(ctx, w, h, s) {
-    this._sense(performance.now(), w, h);
-    handTutor.update(handProtocol, performance.now() / 1000);
-    renderHandmade(ctx, w, h, s, handProtocol, this._status, this._detail, this._codexOpen, handTutor, this._fullscreen);
+    const now = performance.now();
+    this._sense(now, w, h);
+    handTutor.update(handProtocol, now / 1000);
+    // a replaying phrase retraces the sound itself — driven every frame, even
+    // with no hand present; the returned frame draws the ghost
+    const replayFrame = handProtocol.driveReplay(now / 1000);
+    renderHandmade(ctx, w, h, s, handProtocol, this._status, this._detail, {
+      codexOpen: this._codexOpen,
+      tutor: handTutor,
+      fullscreen: this._fullscreen,
+      ghostOn: this._ghostOn,
+      replayFrame,
+    });
   },
 };
 

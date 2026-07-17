@@ -263,7 +263,7 @@ test('a lost hand keeps the readout line — it never disappears', () => {
 
 test('the codex documents every station and stays well-formed', () => {
   assert.ok(Array.isArray(GRAMMAR_CODEX) && GRAMMAR_CODEX.length >= 3);
-  const stationSection = GRAMMAR_CODEX.find(s => s.title === 'STATIONS');
+  const stationSection = GRAMMAR_CODEX.find(s => s.title.startsWith('STATIONS'));
   assert.ok(stationSection, 'the codex has a STATIONS section');
   const glyphs = stationSection.rows.map(r => r.glyph);
   for (const st of STATIONS) assert.ok(glyphs.includes(`station:${st.id}`), `${st.id} is in the codex`);

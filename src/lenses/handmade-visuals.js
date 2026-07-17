@@ -612,19 +612,126 @@ function drawTutorScene(ctx, w, h, tutor, protocol) {
   });
 }
 
-export function renderHandmade(ctx, w, h, s, protocol, status, detail, codexOpen, tutor, fullscreen) {
+// ---- GHOST MODE — the performance becomes a visible, replayable score ----
+// The invisible hand leaves an inscription: MOVE draws the trajectory, NEAR/FAR
+// scales it, PINCH tightens it, the FIST plants a seal. A held fist writes the
+// trajectory as a phrase; the afterimage keeps the phrases you inscribed; REPLAY
+// lets a ghost retrace one — the sound retraces itself. Ritual notation, not a
+// rhythm game: every line is a force.
+
+function stationColor(id) { return COLORS[id] || PIG.amber; }
+
+// the live handprint — the recent trajectory, fading like phosphor
+function drawTrace(ctx, w, h, protocol) {
+  const rec = protocol.recorder;
+  const pts = rec.trace;
+  if (pts.length < 2) return;
+  const now = pts[pts.length - 1].t;
+  const span = rec.maxSeconds;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const fade = clamp(1 - (now - b.t) / span);          // dissipation, never a hard clear
+    const col = stationColor(b.station);
+    const tight = b.pinch > 0.55;                          // a pinch constricts the line
+    const wgt = tight ? Math.max(1, 0.9 + b.intensity * 1.2) : 0.9 + (b.intensity || 0) * 2.6;
+    line(ctx, a.x * w, a.y * h, b.x * w, b.y * h, col, 0.08 + fade * 0.5, wgt);
+    if (tight && i % 4 === 0) star(ctx, b.x * w, b.y * h, 2, col, fade * 0.55);
+  }
+  // the live head, and the seals the fist planted
+  const head = pts[pts.length - 1];
+  star(ctx, head.x * w, head.y * h, 4, stationColor(head.station), 0.9);
+  for (const m of protocol.marks) star(ctx, m.x * w, m.y * h, 5, PIG.iron, 0.5);
+}
+
+// the afterimage — the phrases already inscribed, held faint as a memory field
+function drawAfterimage(ctx, w, h, protocol) {
+  for (const [idx, ph] of protocol.recorder.phrases.entries()) {
+    if (!ph.points.length) continue;
+    const col = stationColor(ph.station);
+    const a = idx === 0 ? 0.2 : 0.11;
+    ctx.strokeStyle = wash(col, a);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ph.points.forEach((p, i) => { const X = p.x * w, Y = p.y * h; if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); });
+    ctx.stroke();
+    const s0 = ph.points[0], e0 = ph.points[ph.points.length - 1];
+    star(ctx, s0.x * w, s0.y * h, 2, col, a * 2.4);
+    star(ctx, e0.x * w, e0.y * h, 3, PIG.iron, a * 2.4);
+    if (ph.generations > 1) text(ctx, `×${ph.generations}`, e0.x * w + 9, e0.y * h + 3, col, 0.5);
+  }
+}
+
+// a ghost retracing an inscribed phrase — the sound retraces with it
+function drawReplay(ctx, w, h, protocol, frame) {
+  const ph = protocol.recorder.replaying && protocol.recorder.replaying.phrase;
+  if (!ph) return;
+  const col = stationColor(ph.station);
+  ctx.strokeStyle = wash(col, 0.42);
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ph.points.forEach((p, i) => { const X = p.x * w, Y = p.y * h; if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); });
+  ctx.stroke();
+  const gx = frame.x * w, gy = frame.y * h;
+  ring(ctx, gx, gy, 10 + (frame.intensity || 0) * 22, PIG.ivory, 0.5);
+  star(ctx, gx, gy, 5, PIG.ivory, 0.92);
+  text(ctx, `GHOST · RETRACING ${Math.round(frame.progress * 100)}%`, w / 2, 46, PIG.ivory, 0.82, 'center');
+}
+
+export function ghostButtonRect(w) {
+  const bw = 80, gap = 8;
+  const full = fullButtonRect(w);
+  return { x: full.x - gap - bw, y: 12, w: bw, h: 22 };
+}
+
+function drawGhostTab(ctx, w, on) {
+  const r = ghostButtonRect(w);
+  ctx.fillStyle = wash(PIG.void, 0.85);
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.strokeStyle = wash(on ? PIG.amber : PIG.ash, on ? 0.85 : 0.45);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  text(ctx, on ? '◈ GHOST' : '◈ GHOST', r.x + r.w / 2, r.y + 15, on ? PIG.amber : PIG.ivoryDim, 0.9, 'center', '10px monospace');
+}
+
+// the REPLAY control, shown under the tab row while a phrase exists in GHOST mode
+export function replayButtonRect(w) {
+  const g = ghostButtonRect(w);
+  return { x: g.x - 44, y: g.y + g.h + 8, w: 124, h: 22 };
+}
+
+function drawReplayButton(ctx, w, protocol) {
+  const has = !!protocol.recorder.lastPhrase;
+  if (!has) return;
+  const r = replayButtonRect(w);
+  const replaying = protocol.recorder.isReplaying;
+  ctx.fillStyle = wash(PIG.void, 0.85);
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.strokeStyle = wash(replaying ? PIG.iron : PIG.amber, 0.7);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  text(ctx, replaying ? '■ STOP GHOST' : '▷ REPLAY PHRASE', r.x + r.w / 2, r.y + 15,
+    replaying ? PIG.iron : PIG.amber, 0.9, 'center', '10px monospace');
+}
+
+export function renderHandmade(ctx, w, h, s, protocol, status, detail, ui = {}) {
+  const { codexOpen, tutor, fullscreen, ghostOn, replayFrame } = ui;
   background(ctx, w, h, s);
   homeTarget(ctx, w, h, protocol);
   stateMarks(ctx, w, h, protocol);
+  if (ghostOn) drawAfterimage(ctx, w, h, protocol);
   if (protocol.phase === 'home') stationHome(ctx, w, h, protocol);
   else activeObject(ctx, w, h, protocol, s);
+  if (ghostOn) drawTrace(ctx, w, h, protocol);
+  if (ghostOn && replayFrame) drawReplay(ctx, w, h, protocol, replayFrame);
   if (tutor && tutor.active) drawTutorScene(ctx, w, h, tutor, protocol);
   hands(ctx, w, h, protocol);
   header(ctx, w, protocol);
   footer(ctx, w, h, protocol, status, detail);
   if (codexOpen) drawCodex(ctx, w, h, protocol);
+  drawGhostTab(ctx, w, !!ghostOn);
   drawFullTab(ctx, w, !!fullscreen);
   drawTutorTab(ctx, w, !!(tutor && tutor.active));
   drawCodexTab(ctx, w, codexOpen);
+  if (ghostOn) drawReplayButton(ctx, w, protocol);
   ctx.textAlign = 'left';
 }
