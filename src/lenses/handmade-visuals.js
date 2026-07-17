@@ -50,6 +50,68 @@ function ring(ctx, x, y, radius, color, alpha = 0.35, width = 1, start = 0, end 
   ctx.stroke();
 }
 
+// ---- the camera onset — a threshold you cross, never a silent activation ----
+// The sensor has a clear ritual (open the iris, present your hand, the reticle
+// locks) and a persistent lamp so you always know the eye is on.
+function sensorState(status, hasHand) {
+  if (status === 'OBSERVING') return hasHand
+    ? { label: 'TRACKING', color: PIG.copper, live: true }
+    : { label: 'SEARCHING', color: PIG.amber, live: false };
+  if (status === 'CALIBRATING') return { label: 'OPENING', color: PIG.amber, live: false };
+  if (status === 'UNAVAILABLE') return { label: 'NO CAMERA', color: PIG.iron, live: false };
+  if (status === 'CAMERA CLOSED') return { label: 'CLOSED', color: PIG.iron, live: false };
+  return { label: 'OFF', color: PIG.ash, live: false };
+}
+
+function drawSensorLamp(ctx, w, status, hasHand, t) {
+  const st = sensorState(status, hasHand);
+  const x = 24, y = 26;
+  const pulse = (st.label === 'OPENING' || st.label === 'SEARCHING') ? 0.5 + 0.5 * Math.sin(t * 4) : 1;
+  star(ctx, x, y, 3, st.color, (st.live ? 0.95 : 0.6) * pulse);
+  ring(ctx, x, y, 6, st.color, 0.3 * pulse);
+  text(ctx, `SENSOR · ${st.label}`, x + 14, y + 3, st.color, 0.82, 'left', '9px monospace');
+}
+
+function drawSensorOnset(ctx, w, h, status, hasHand, t) {
+  const observing = status === 'OBSERVING';
+  if (observing && hasHand) return;                       // playing — the field is the feedback
+  const idle = status === 'IDLE';
+  const calibrating = status === 'CALIBRATING';
+  const searching = observing && !hasHand;
+  const closed = status === 'UNAVAILABLE' || status === 'CAMERA CLOSED';
+  ctx.fillStyle = wash(PIG.void, (idle || closed) ? 0.6 : 0.32);
+  ctx.fillRect(0, 0, w, h);
+  const cx = w / 2, cy = h * 0.44;
+  const R = Math.min(w, h) * 0.13;
+  // the iris — closed at idle, breathing open while calibrating, wide when searching
+  const open = idle ? 0.1
+    : calibrating ? 0.1 + 0.5 * (0.5 + 0.5 * Math.sin(t * 3))
+    : searching ? 0.6 : 0.3;
+  ring(ctx, cx, cy, R, PIG.amber, 0.5);
+  const blades = 8;
+  for (let i = 0; i < blades; i++) {
+    const a = i * TAU / blades + t * 0.05;
+    const inner = R * (0.2 + open * 0.6);
+    line(ctx, cx + Math.cos(a) * inner, cy + Math.sin(a) * inner,
+      cx + Math.cos(a + 0.5) * R, cy + Math.sin(a + 0.5) * R, PIG.amber, 0.32);
+  }
+  ring(ctx, cx, cy, R * (0.2 + open * 0.6), PIG.amber, 0.72);
+  if (searching) {
+    line(ctx, cx - R * 0.4, cy, cx + R * 0.4, cy, PIG.copper, 0.5);
+    line(ctx, cx, cy - R * 0.4, cx, cy + R * 0.4, PIG.copper, 0.5);
+  }
+  const title = idle ? 'OPEN THE HAND SENSOR'
+    : calibrating ? 'OPENING THE LENS'
+    : searching ? 'PRESENT YOUR HAND'
+    : status === 'UNAVAILABLE' ? 'NO CAMERA ON THIS DEVICE' : 'THE SENSOR IS CLOSED';
+  text(ctx, title, cx, cy + R + 36, PIG.ivory, 0.92, 'center', BIG_FONT);
+  const sub = idle ? 'A LOCAL SENSOR · FRAMES NEVER LEAVE THIS MACHINE · TAP TO OPEN'
+    : calibrating ? 'THE CAMERA STAYS ON THIS DEVICE'
+    : searching ? 'HOLD A HAND IN VIEW — THE FIELD WILL ANSWER'
+    : closed ? 'TAP TO TRY AGAIN' : '';
+  text(ctx, sub, cx, cy + R + 54, PIG.ash, 0.62, 'center');
+}
+
 function background(ctx, w, h, s) {
   ctx.fillStyle = PIG.void;
   ctx.fillRect(0, 0, w, h);
@@ -829,6 +891,10 @@ export function renderHandmade(ctx, w, h, s, protocol, status, detail, ui = {}) 
   relationBridge(ctx, w, h, protocol);
   header(ctx, w, protocol);
   footer(ctx, w, h, protocol, status, detail);
+  // the camera ritual: a clear onset overlay when not yet tracking, and a
+  // persistent lamp so the operator always knows the eye is open
+  drawSensorOnset(ctx, w, h, status, protocol.observed.length > 0, s.t);
+  drawSensorLamp(ctx, w, status, protocol.observed.length > 0, s.t);
   if (codexOpen) drawCodex(ctx, w, h, protocol);
   drawGhostTab(ctx, w, !!ghostOn);
   drawFullTab(ctx, w, !!fullscreen);
