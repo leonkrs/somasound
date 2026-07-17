@@ -1,6 +1,6 @@
 # SOMA.TONE Hand Grammar
 
-Version 2.4.0 - experimental practitioner protocol (hybrid)
+Version 2.5.0 - experimental practitioner protocol (hybrid)
 
 ## The eight laws
 
@@ -170,6 +170,20 @@ a rhythm game; it is motion notation - oscilloscope poetry, every line a force:
   the sound retraces with it (the recorded parameters re-drive the engine). Move
   your own hand, or press `■ STOP`, to take the field back.
 
+## FOLLOW - the phrase as an exercise
+
+`▷▷ FOLLOW PHRASE` turns replay into a challenge. A ghost leads along the phrase
+at its recorded tempo; you chase it with your hand. Here the ghost does NOT drive
+the sound - your own hand plays the bed, so following the ghost RECREATES the
+phrase's sound. A lock line brightens as you close on the moving target, and an
+accuracy meter reads how much of the phrase you traced on-path.
+
+It is a somatic exercise, not a rhythm game: no misses, no combos - a calm meter
+and a quiet verdict. A faithful trace reads `TRACED - THE PHRASE DEEPENS` and
+earns the phrase a generation (law 8, now something you can practise toward); a
+loose one reads `DRIFTED - FOLLOW AGAIN` and costs nothing. The verdict lingers a
+moment, then the field is yours again.
+
 ## Roadmap - toward the full compositional language
 
 The present grammar answers *how do I alter the present sound?* The next layer
@@ -177,10 +191,12 @@ answers *how does one action become a phrase, and one phrase transform into
 another?* Deliberately NOT more gestures (that would destroy the immediacy) -
 only:
 
-- **FOLLOW / challenge mode** - replay a phrase as an exercise: trace it back,
-  match its holds, and it deepens as you reproduce it.
 - **Three two-hand relations** - MIRROR (the second hand follows or opposes),
   COUNTERPOINT (it shapes a second voice), BIND (two states evolve together).
+  This is what gives law 7 its syntax.
+- **FOLLOW, deeper** - hold-window matching (pinch and fist must land where the
+  original did), phrase selection (follow any inscribed phrase, not only the
+  last), and layered follows.
 - **AIR instrument** (deferred) - an invisible-keyboard performance mode that
   speaks MIDI/MPE/OSC to a DAW. Out of scope for now.
 
@@ -207,6 +223,8 @@ traditional or sacred mudra.
   independent sounding layer.
 - A phrase is inscribed from the sounding hand's own trace - never fabricated.
 - Replay drives the sound only from recorded parameters; a live hand reclaims it.
+- FOLLOW never drives the sound - your own hand does; the ghost is only a target.
+- A phrase deepens only from an honest trace; a loose one costs nothing.
 - Navigation, marks and phrases never erase the existing sound.
 - No random action is ever chosen to fill uncertainty.
 
@@ -232,7 +250,9 @@ engine limiter remains the final safety stage.
 - 2.4 - the compositional layer (STATE -> PHRASE -> RELATION): the eight laws,
   the fist's two thresholds (mark the state, inscribe the trajectory), law-8
   phrase development, and GHOST mode (live trace, afterimage, replay).
-- 2.x - FOLLOW / challenge mode, the three two-hand relations (MIRROR /
-  COUNTERPOINT / BIND), calibration profiles, handedness, mark recall.
+- 2.5 - FOLLOW: the phrase as a somatic exercise - chase the ghost, and a
+  faithful trace deepens the phrase (law 8, earned).
+- 2.x - the three two-hand relations (MIRROR / COUNTERPOINT / BIND), hold-window
+  matching in FOLLOW, calibration profiles, handedness, mark recall.
 - 3.x - practitioner-authored phrases, scored transitions, validated mudra names,
   and the AIR instrument (MIDI / MPE / OSC to a DAW).

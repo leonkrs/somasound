@@ -102,6 +102,14 @@ export class PhraseRecorder {
     return phrase;
   }
 
+  // law 8, earned: following a phrase well deepens it a generation
+  develop(phrase) {
+    if (!phrase) return null;
+    phrase.generations = (phrase.generations || 1) + 1;
+    this.phrases = [phrase, ...this.phrases.filter(p => p !== phrase)];
+    return phrase;
+  }
+
   startReplay(phrase, now) {
     if (!phrase || !phrase.points.length) return false;
     this.replaying = { phrase, startedAt: now };

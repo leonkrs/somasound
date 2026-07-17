@@ -15,6 +15,7 @@ import {
   inferMudra,
 } from '../engine/hand-protocol.js';
 import { HandTutor } from '../engine/hand-tutor.js';
+import { HandFollow } from '../engine/hand-follow.js';
 import {
   renderHandmade,
   codexButtonRect,
@@ -22,6 +23,7 @@ import {
   fullButtonRect,
   ghostButtonRect,
   replayButtonRect,
+  followButtonRect,
 } from './handmade-visuals.js';
 
 const MP_VERSION = '0.10.14';
@@ -31,6 +33,7 @@ const MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarke
 
 export const handProtocol = new HandProtocol();
 export const handTutor = new HandTutor();
+export const handFollow = new HandFollow();
 export { HandProtocol as HandGrammar, STATIONS, classifyHandPose, inferMudra };
 
 const handmade = {
@@ -143,6 +146,7 @@ const handmade = {
     this._codexOpen = false;
     this._ghostOn = false;
     handTutor.stop();
+    handFollow.stop();
     handProtocol.recorder.stopReplay();
     this._status = 'IDLE';
     this._detail = 'PRESS INSIDE THE APERTURE TO OPEN THE LOCAL HAND SENSOR';
@@ -169,8 +173,17 @@ const handmade = {
     // a ghost retraces the last phrase and the sound retraces with it
     if (this._ghostOn && handProtocol.recorder.lastPhrase && inside(replayButtonRect(w))) {
       const rec = handProtocol.recorder;
+      handFollow.stop();                               // replay and follow are exclusive
       if (rec.isReplaying) rec.stopReplay();
       else rec.startReplay(rec.lastPhrase, performance.now() / 1000);
+      return true;
+    }
+    // the FOLLOW control: a ghost leads the phrase and you chase it — following
+    // well recreates the sound and deepens the phrase
+    if (this._ghostOn && handProtocol.recorder.lastPhrase && inside(followButtonRect(w))) {
+      handProtocol.recorder.stopReplay();
+      if (handFollow.running) handFollow.stop();
+      else { handFollow.start(handProtocol.recorder.lastPhrase, performance.now() / 1000); if (!this._active) void this.activate(); }
       return true;
     }
     // the GHOST tab reveals the visible score — the handprint, the inscribed
@@ -222,12 +235,20 @@ const handmade = {
     // a replaying phrase retraces the sound itself — driven every frame, even
     // with no hand present; the returned frame draws the ghost
     const replayFrame = handProtocol.driveReplay(now / 1000);
+    // FOLLOW: the ghost leads and the player chases (their own hand plays the
+    // bed); a good trace earns a generation
+    const followFrame = handFollow.update(handProtocol, now / 1000);
+    if (handFollow.pendingReward) {
+      handProtocol.recorder.develop(handFollow.phrase);
+      handFollow.pendingReward = false;
+    }
     renderHandmade(ctx, w, h, s, handProtocol, this._status, this._detail, {
       codexOpen: this._codexOpen,
       tutor: handTutor,
       fullscreen: this._fullscreen,
       ghostOn: this._ghostOn,
       replayFrame,
+      followFrame,
     });
   },
 };

@@ -715,8 +715,65 @@ function drawReplayButton(ctx, w, protocol) {
     replaying ? PIG.iron : PIG.amber, 0.9, 'center', '10px monospace');
 }
 
+// FOLLOW — chase the ghost. Stacked under REPLAY, live only with a phrase.
+export function followButtonRect(w) {
+  const r = replayButtonRect(w);
+  return { x: r.x, y: r.y + r.h + 8, w: r.w, h: r.h };
+}
+
+function drawFollowButton(ctx, w, protocol, following) {
+  if (!protocol.recorder.lastPhrase) return;
+  const r = followButtonRect(w);
+  ctx.fillStyle = wash(PIG.void, 0.85);
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.strokeStyle = wash(following ? PIG.iron : PIG.sage, 0.7);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  text(ctx, following ? '■ STOP FOLLOW' : '▷▷ FOLLOW PHRASE', r.x + r.w / 2, r.y + 15,
+    following ? PIG.iron : PIG.sage, 0.9, 'center', '10px monospace');
+}
+
+// the exercise scene: the path to trace, the moving target you chase, a lock
+// line from your hand that brightens as you close, an accuracy meter, a verdict
+function drawFollow(ctx, w, h, protocol, frame) {
+  const ph = frame && frame.phrase;
+  if (!ph || !ph.points.length) return;
+  const col = stationColor(ph.station);
+
+  // the score — the path to trace, drawn steady
+  ctx.strokeStyle = wash(col, 0.3);
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ph.points.forEach((p, i) => { const X = p.x * w, Y = p.y * h; if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); });
+  ctx.stroke();
+
+  if (frame.active) {
+    const tx = frame.target.x * w, ty = frame.target.y * h;
+    const glow = 0.35 + frame.closeness * 0.55;
+    // the moving target — a tightening ring as you close on it
+    ring(ctx, tx, ty, 20 - frame.closeness * 8, PIG.ivory, glow);
+    star(ctx, tx, ty, 5, col, glow);
+    // the lock line from the hand — every line is a force
+    const p = protocol.primary;
+    if (p) line(ctx, p.m.sx * w, p.m.py * h, tx, ty, frame.closeness > 0.5 ? col : PIG.ash, 0.14 + frame.closeness * 0.6, 1);
+    // header + accuracy meter
+    text(ctx, `FOLLOW · ${ph.station.toUpperCase()} · TRACE ${Math.round(frame.accuracy * 100)}%`,
+      w / 2, 46, frame.closeness > 0.5 ? col : PIG.amber, 0.85, 'center');
+    const bx = w / 2 - 120, by = 62, bw = 240;
+    line(ctx, bx, by, bx + bw, by, PIG.ash, 0.18, 2);                    // the track
+    line(ctx, bx, by, bx + bw * frame.progress, by, PIG.ash, 0.3, 2);    // how far through
+    line(ctx, bx, by, bx + bw * frame.accuracy, by, col, 0.85, 2);       // how well traced
+  } else if (frame.verdict) {
+    const traced = frame.verdict === 'traced';
+    text(ctx, traced ? 'TRACED · THE PHRASE DEEPENS' : 'DRIFTED · FOLLOW AGAIN',
+      w / 2, h * 0.5, traced ? col : PIG.iron, 0.92, 'center', BIG_FONT);
+    text(ctx, `TRACE ${Math.round(frame.accuracy * 100)}%`, w / 2, h * 0.5 + 20, PIG.ash, 0.6, 'center');
+  }
+}
+
 export function renderHandmade(ctx, w, h, s, protocol, status, detail, ui = {}) {
-  const { codexOpen, tutor, fullscreen, ghostOn, replayFrame } = ui;
+  const { codexOpen, tutor, fullscreen, ghostOn, replayFrame, followFrame } = ui;
+  const following = !!(followFrame && followFrame.active);
   background(ctx, w, h, s);
   homeTarget(ctx, w, h, protocol);
   stateMarks(ctx, w, h, protocol);
@@ -725,6 +782,7 @@ export function renderHandmade(ctx, w, h, s, protocol, status, detail, ui = {}) 
   else activeObject(ctx, w, h, protocol, s);
   if (ghostOn) drawTrace(ctx, w, h, protocol);
   if (ghostOn && replayFrame) drawReplay(ctx, w, h, protocol, replayFrame);
+  if (ghostOn && followFrame) drawFollow(ctx, w, h, protocol, followFrame);
   if (tutor && tutor.active) drawTutorScene(ctx, w, h, tutor, protocol);
   hands(ctx, w, h, protocol);
   header(ctx, w, protocol);
@@ -734,6 +792,6 @@ export function renderHandmade(ctx, w, h, s, protocol, status, detail, ui = {}) 
   drawFullTab(ctx, w, !!fullscreen);
   drawTutorTab(ctx, w, !!(tutor && tutor.active));
   drawCodexTab(ctx, w, codexOpen);
-  if (ghostOn) drawReplayButton(ctx, w, protocol);
+  if (ghostOn) { drawReplayButton(ctx, w, protocol); drawFollowButton(ctx, w, protocol, following); }
   ctx.textAlign = 'left';
 }
