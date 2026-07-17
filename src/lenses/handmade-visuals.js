@@ -72,6 +72,8 @@ function homeTarget(ctx, w, h, protocol) {
   line(ctx, x - 7, y, x + 7, y, PIG.ivory, active ? 0.42 : 0.18);
   line(ctx, x, y - 7, x, y + 7, PIG.ivory, active ? 0.42 : 0.18);
   text(ctx, 'HOME', x, y + 34, PIG.ash, active ? 0.64 : 0.28, 'center');
+  // in the play, the HOME mark is the door back to the menu — say so
+  if (active) text(ctx, 'TAP → MENU', x, y + 46, PIG.amber, 0.5, 'center');
 }
 
 function stationGlyph(ctx, station, x, y, radius, alpha) {

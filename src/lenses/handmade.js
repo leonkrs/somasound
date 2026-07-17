@@ -156,9 +156,15 @@ const handmade = {
     if (this._video) this._video.srcObject = null;
   },
 
-  onPointer(type, x, y, w) {
+  onPointer(type, x, y, w, h) {
     if (type !== 'down') return true;
     const inside = (rect) => x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+    // tapping the HOME mark returns to the menu (the station constellation) —
+    // an easy way back from the play without holding an open palm in the air
+    if (handProtocol.phase === 'playing' && Math.hypot(x - w * 0.085, y - h * 0.105) < 30) {
+      handProtocol.releaseHome();
+      return true;
+    }
     // the REPLAY control (only live in GHOST mode with a phrase inscribed):
     // a ghost retraces the last phrase and the sound retraces with it
     if (this._ghostOn && handProtocol.recorder.lastPhrase && inside(replayButtonRect(w))) {
