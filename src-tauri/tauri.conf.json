@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SOMA Studio",
+  "version": "0.1.0",
+  "identifier": "com.echofield.somastudio",
+  "build": {
+    "beforeDevCommand": "npm run desktop:serve",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run desktop:prepare",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "SOMA.TONE · SM-01",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 720,
+        "center": true,
+        "resizable": true,
+        "fullscreen": false,
+        "useHttpsScheme": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "shortDescription": "An instrument for composing acoustic environments.",
+    "longDescription": "SOMA Studio is a local-first instrument for observing, shaping and sharing acoustic environments."
+  }
+}
