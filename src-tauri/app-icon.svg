@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="SOMA Studio development icon">
+  <defs>
+    <radialGradient id="field" cx="50%" cy="42%" r="72%">
+      <stop offset="0" stop-color="#f2ead8"/>
+      <stop offset="1" stop-color="#d8c8aa"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="224" fill="#171714"/>
+  <circle cx="512" cy="512" r="340" fill="url(#field)"/>
+  <g fill="none" stroke="#171714" stroke-width="34" stroke-linecap="round">
+    <path d="M306 430c74-130 338-130 412 0"/>
+    <path d="M350 512c54-82 270-82 324 0"/>
+    <path d="M397 594c36-38 194-38 230 0"/>
+  </g>
+  <circle cx="512" cy="692" r="30" fill="#171714"/>
+</svg>
