@@ -5,10 +5,15 @@
   "type": "module",
   "scripts": {
     "desktop:prepare": "node scripts/desktop-prepare.mjs",
+    "desktop:icons": "tauri icon src-tauri/app-icon.svg",
     "desktop:serve": "http-server . -a 127.0.0.1 -p 1420 -c-1",
+    "predesktop:dev": "npm run desktop:icons",
     "desktop:dev": "tauri dev",
+    "predesktop:build": "npm run desktop:icons",
     "desktop:build": "tauri build",
+    "predesktop:build:windows": "npm run desktop:icons",
     "desktop:build:windows": "tauri build --bundles nsis",
+    "predesktop:build:macos": "npm run desktop:icons",
     "desktop:build:macos": "tauri build --bundles app,dmg",
     "tauri": "tauri"
   },
