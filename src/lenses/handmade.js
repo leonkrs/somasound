@@ -28,10 +28,11 @@ import {
   crumbHasBack,
 } from './handmade-visuals.js';
 
-const MP_VERSION = '0.10.14';
-const MP_MODULE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
-const MP_WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`;
-const MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+// Pinned MediaPipe 0.10.14 runtime and float16 hand model, bundled so the
+// on-device hand sensor never needs a network after installation.
+const MP_MODULE = new URL('../../assets/mediapipe/vision_bundle.mjs', import.meta.url).href;
+const MP_WASM = new URL('../../assets/mediapipe/wasm/', import.meta.url).href;
+const MP_MODEL = new URL('../../assets/mediapipe/hand_landmarker.task', import.meta.url).href;
 
 export const handProtocol = new HandProtocol();
 export const handTutor = new HandTutor();

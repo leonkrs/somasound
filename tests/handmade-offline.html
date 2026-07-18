@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset='utf-8'>
+<title>SOMA HANDMADE offline smoke</title>
+<output id='status'>RUNNING</output>
+<script type='module'>
+const status = document.getElementById('status');
+try {
+  const { FilesetResolver, HandLandmarker } =
+    await import('/assets/mediapipe/vision_bundle.mjs');
+  const vision = await FilesetResolver.forVisionTasks('/assets/mediapipe/wasm/');
+  const landmarker = await HandLandmarker.createFromOptions(vision, {
+    baseOptions: {
+      modelAssetPath: '/assets/mediapipe/hand_landmarker.task',
+      delegate: 'CPU',
+    },
+    runningMode: 'VIDEO',
+    numHands: 2,
+  });
+  landmarker.close();
+  status.textContent = 'PASS · LOCAL MODULE · LOCAL WASM · LOCAL MODEL';
+} catch (error) {
+  status.textContent = 'FAIL · ' + (error?.message || error);
+}
+</script>
