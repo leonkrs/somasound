@@ -3,6 +3,8 @@ node_modules/
 .vercel
 dist/
 src-tauri/target/
+src-tauri/gen/
+src-tauri/icons/
 .DS_Store
 Thumbs.db
 *.log
