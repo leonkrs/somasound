@@ -1,0 +1,19 @@
+{
+  "name": "soma-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "desktop:prepare": "node scripts/desktop-prepare.mjs",
+    "desktop:serve": "http-server . -a 127.0.0.1 -p 1420 -c-1",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build",
+    "desktop:build:windows": "tauri build --bundles nsis",
+    "desktop:build:macos": "tauri build --bundles app,dmg",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.0",
+    "http-server": "^14.1.1"
+  }
+}
