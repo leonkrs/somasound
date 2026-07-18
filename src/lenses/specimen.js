@@ -12,7 +12,18 @@
 import { PIG, wash, visualHz } from './common.js';
 
 const FRAMES = 60;
-const BANDS = 44; // jelly resolution
+// Fixed across machines and captures: SPECIMEN never changes its truth-bearing
+// geometry in response to frame time. This is the budget the Windows beta must
+// hold, not an adaptive quality tier.
+export const SPECIMEN_RENDER_BUDGET = Object.freeze({
+  bands: 32,
+  voices: 4,
+  ghosts: 2,
+});
+
+export function specimenTintKey(formDirectory, frameIndex, amplitude) {
+  return [formDirectory, frameIndex, amplitude > 0.85 ? 'iron' : 'amber'].join(':');
+}
 
 // two forged forms: the METAMORPH flows through harmonic mixtures
 // (constant movement — never twice the same silhouette); the
@@ -31,6 +42,7 @@ export default {
   _form: 0,
   _sets: {}, // dir → { frames, loaded, missing }
   _tint: null,
+  _tintKey: null,
   // physics state
   _rot: 0,
   _rotV: 0,
@@ -114,12 +126,16 @@ export default {
     const tc = this._tint;
     if (tc.width !== img.width) { tc.width = img.width; tc.height = img.height; }
     const tctx = tc.getContext('2d');
-    tctx.clearRect(0, 0, tc.width, tc.height);
-    tctx.globalCompositeOperation = 'source-over';
-    tctx.drawImage(img, 0, 0);
-    tctx.globalCompositeOperation = 'source-atop';
-    tctx.fillStyle = s.amp > 0.85 ? wash(PIG.iron, 0.45) : wash(PIG.amber, 0.38);
-    tctx.fillRect(0, 0, tc.width, tc.height);
+    const tintKey = specimenTintKey(form.dir, idx, s.amp);
+    if (tintKey !== this._tintKey) {
+      tctx.clearRect(0, 0, tc.width, tc.height);
+      tctx.globalCompositeOperation = 'source-over';
+      tctx.drawImage(img, 0, 0);
+      tctx.globalCompositeOperation = 'source-atop';
+      tctx.fillStyle = s.amp > 0.85 ? wash(PIG.iron, 0.45) : wash(PIG.amber, 0.38);
+      tctx.fillRect(0, 0, tc.width, tc.height);
+      this._tintKey = tintKey;
+    }
 
     const cx = w / 2, cy = h / 2;
 
@@ -136,7 +152,8 @@ export default {
     // ---- resonance ghosts: the creature shivers when the field is loud ----
     const ghost = Math.min(0.3, s.amp * 0.35);
     if (ghost > 0.03) {
-      for (const dir of [-1, 1]) {
+      for (let ghostIndex = 0; ghostIndex < SPECIMEN_RENDER_BUDGET.ghosts; ghostIndex++) {
+        const dir = ghostIndex === 0 ? -1 : 1;
         ctx.save();
         ctx.rotate(dir * (0.02 + 0.03 * Math.sin(s.t * visualHz(carrier) * Math.PI * 2)));
         ctx.globalAlpha = ghost;
@@ -147,12 +164,12 @@ export default {
 
     // ---- the body, in jelly bands: each voice sends a wave through it ----
     ctx.globalAlpha = 0.5 + 0.45 * s.amp + 0.05 * breath;
-    const bandH = size / BANDS;
-    const srcBandH = img.height / BANDS;
-    for (let b = 0; b < BANDS; b++) {
-      const yf = b / BANDS;
+    const bandH = size / SPECIMEN_RENDER_BUDGET.bands;
+    const srcBandH = img.height / SPECIMEN_RENDER_BUDGET.bands;
+    for (let b = 0; b < SPECIMEN_RENDER_BUDGET.bands; b++) {
+      const yf = b / SPECIMEN_RENDER_BUDGET.bands;
       let off = 0;
-      for (let vi = 0; vi < Math.min(4, voices.length); vi++) {
+      for (let vi = 0; vi < Math.min(SPECIMEN_RENDER_BUDGET.voices, voices.length); vi++) {
         const v = voices[vi];
         off += Math.sin(yf * (2.5 + vi * 1.5) * Math.PI * 2
                         - s.t * visualHz(v.freq) * Math.PI * 2 + vi * 1.3)
