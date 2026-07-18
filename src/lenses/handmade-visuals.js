@@ -64,6 +64,29 @@ function sensorState(status, hasHand) {
   return { label: 'OFF', color: PIG.ash, live: false };
 }
 
+// the breadcrumb — always states where you are, and is the consistent way back:
+// tapping it steps out one level. One rule everywhere, no per-mode escape.
+export function breadcrumbRect() { return { x: 14, y: 38, w: 280, h: 16 }; }
+function crumbPath(protocol, ui) {
+  const parts = ['HANDMADE'];
+  if (ui.fullscreen) parts.push('FULL');
+  if (ui.ghostOn) parts.push('GHOST');
+  if (ui.tutor && ui.tutor.active) parts.push('TUTOR');
+  if (ui.codexOpen) parts.push('CODEX');
+  if (protocol.phase === 'playing' && protocol.station) {
+    parts.push(protocol.station.label + (protocol._gripFinger ? ` · ${protocol._gripFinger.toUpperCase()}` : ''));
+  }
+  return parts;
+}
+function drawBreadcrumb(ctx, w, protocol, ui) {
+  const parts = crumbPath(protocol, ui);
+  const hasBack = parts.length > 1;
+  text(ctx, (hasBack ? '‹ ' : '') + parts.join(' › '), 24, 47,
+    hasBack ? PIG.ivory : PIG.ash, hasBack ? 0.82 : 0.45, 'left', '9px monospace');
+  if (hasBack) text(ctx, 'TAP TO STEP BACK', 24, 57, PIG.amber, 0.42, 'left', '9px monospace');
+}
+export function crumbHasBack(protocol, ui) { return crumbPath(protocol, ui).length > 1; }
+
 function drawSensorLamp(ctx, w, status, hasHand, t) {
   const st = sensorState(status, hasHand);
   const x = 24, y = 26;
@@ -717,7 +740,7 @@ function drawFullTab(ctx, w, on) {
   ctx.strokeStyle = wash(on ? PIG.amber : PIG.ash, on ? 0.85 : 0.45);
   ctx.lineWidth = 1;
   ctx.strokeRect(r.x, r.y, r.w, r.h);
-  text(ctx, on ? '⛶ EXIT' : '⛶ FULL', r.x + r.w / 2, r.y + 15,
+  text(ctx, on ? '□ EXIT' : '□ FULL', r.x + r.w / 2, r.y + 15,
     on ? PIG.amber : PIG.ivoryDim, 0.9, 'center', '10px monospace');
 }
 
@@ -952,6 +975,7 @@ export function renderHandmade(ctx, w, h, s, protocol, status, detail, ui = {}) 
   // persistent lamp so the operator always knows the eye is open
   drawSensorOnset(ctx, w, h, status, protocol.observed.length > 0, s.t);
   drawSensorLamp(ctx, w, status, protocol.observed.length > 0, s.t);
+  drawBreadcrumb(ctx, w, protocol, ui);
   if (codexOpen) drawCodex(ctx, w, h, protocol);
   drawGhostTab(ctx, w, !!ghostOn);
   drawFullTab(ctx, w, !!fullscreen);

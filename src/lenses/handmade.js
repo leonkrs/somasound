@@ -24,6 +24,8 @@ import {
   ghostButtonRect,
   replayButtonRect,
   followButtonRect,
+  breadcrumbRect,
+  crumbHasBack,
 } from './handmade-visuals.js';
 
 const MP_VERSION = '0.10.14';
@@ -69,6 +71,18 @@ const handmade = {
       const frame = document.getElementById('aperture-frame');
       frame?.requestFullscreen?.().catch?.(() => {});
     }
+  },
+
+  // step out one level — the consistent BACK. Overlays first (most modal), then
+  // modes, then fullscreen, then the gripped facet. One rule everywhere.
+  _backStep() {
+    if (this._codexOpen) { this._codexOpen = false; return; }
+    if (handTutor.active) { handTutor.stop(); return; }
+    if (handProtocol.recorder.isReplaying) { handProtocol.recorder.stopReplay(); return; }
+    if (handFollow.running) { handFollow.stop(); return; }
+    if (this._ghostOn) { this._ghostOn = false; handProtocol.recorder.stopReplay(); return; }
+    if (this._fullscreen) { this._toggleFullscreen(); return; }
+    if (handProtocol.phase === 'playing') { handProtocol.releaseHome(); return; }
   },
 
   async activate() {
@@ -163,6 +177,9 @@ const handmade = {
   onPointer(type, x, y, w, h) {
     if (type !== 'down') return true;
     const inside = (rect) => x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+    // the breadcrumb is the consistent way back: one tap steps out one level
+    const ui = { codexOpen: this._codexOpen, tutor: handTutor, ghostOn: this._ghostOn, fullscreen: this._fullscreen };
+    if (inside(breadcrumbRect(w)) && crumbHasBack(handProtocol, ui)) { this._backStep(); return true; }
     // tapping the HOME mark returns to the menu (the station constellation) —
     // an easy way back from the play without holding an open palm in the air
     if (handProtocol.phase === 'playing' && Math.hypot(x - w * 0.085, y - h * 0.105) < 30) {

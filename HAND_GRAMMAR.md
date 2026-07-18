@@ -22,6 +22,12 @@ The camera is a threshold with a visible onset: entering HANDMADE opens an iris,
 asks you to present your hand, and locks a TRACKING lamp when it sees one — never
 a silent activation. And the codex draws HANDS, not symbols, for every shape.
 
+Navigation is one rule: a breadcrumb always states where you are (HANDMADE › the
+overlays and modes you have open › the facet you grip), and a single tap on it
+steps out one level — overlays first, then modes, then the gripped facet, back to
+the general bed. No per-mode escape to remember. (The instrument speaks in
+engraved abstractions and drawn line-art — never emoji.)
+
 
 ## The eight laws
 
