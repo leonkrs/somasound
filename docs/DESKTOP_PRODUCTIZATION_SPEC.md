@@ -398,7 +398,22 @@ dead on desktop.
    but false for HANDMADE. This is the single largest gap against product law.
 2. **Nothing is signed.** Windows SmartScreen will warn; macOS Gatekeeper will
    block without right-click → Open.
-3. **`.soma` association is declared, not proven.** Needs an installed-build test.
+3. **`.soma` association: native half proven, round-trip not.** An installed
+   build resolves a double-clicked `.soma`, and single-instance correctly
+   refuses to open a second instrument. The *frontend* does not yet listen for
+   `soma://open-document` or call `get_launch_document`, so the document is
+   accepted and then ignored. Codex task 3 closes this.
+7. **Uninstall leaves one empty registry key.** `HKCU\Software\Classes\.soma`
+   survives with an empty default value and an empty `SOMA Document_backup`
+   value. The association itself is correctly cleared — `.soma` reverts to an
+   unknown type — so this is cosmetic residue from Tauri's upstream
+   `FileAssociation.nsh` macro, not a broken association. Removing it would
+   need a custom NSIS `installerHooks`; not worth it yet.
+8. **The single-instance plugin creates a visible helper window**
+   (`com.echofield.somastudio-siw`). It renders nothing, but it is the first
+   window enumerated for the process, so `Process.MainWindowTitle` reports it
+   instead of the instrument. Cosmetic; noted so it is not mistaken for a bug
+   later.
 4. **Binary IPC is base64** — ~33% overhead. Acceptable for takes; revisit if
    very long recordings become normal.
 5. **No updater.** Installing a new version over an old one is untested.
@@ -438,19 +453,35 @@ Native, verified on this machine:
 - [x] `npm run desktop:dev` launches; window renders the real instrument
 - [x] No Rust panic; no missing local assets; only external requests are MediaPipe
 
-Requires a physical Windows pass on an **installed** build:
+Windows, verified against an **installed** build on this machine:
 
-- [ ] Installer runs without elevation; Start Menu entry present
-- [ ] Launch → close → launch again
-- [ ] Uninstall leaves no orphan files; reinstall works
+- [x] NSIS installer runs silently, per-user, **no elevation**
+- [x] Installs to `%LOCALAPPDATA%\SOMA Studio`; Start Menu entry created
+- [x] Version metadata correct (SOMA Studio · echofield · © echofield · 0.1.0)
+- [x] Launches from the bundled asset protocol — no dev server, all local
+      assets resolve
+- [x] Native setup creates all six `Documents/SOMA` folders on first run
+- [x] `.soma` association registers under HKCU and resolves on double-click
+- [x] Single instance: double-clicking `.soma` while running does **not**
+      open a second instrument
+- [x] Launch → graceful close → cold start via the document
+- [x] Uninstall removes binary, shortcut, ProgID and uninstall entry;
+      user data in `Documents/SOMA` correctly preserved (one empty registry
+      key remains — limitation 7)
+- [x] Reinstall works; association restored
+
+Windows, still requiring a **manual** pass (cannot be automated from here):
+
 - [ ] Drag a `.soma` onto the window — the frontend `drop` handler fires
-- [ ] Double-click a `.soma` — cold start and while running
+      (config is correct; the gesture itself is untested)
 - [ ] Camera permission prompt; HANDMADE tracks hands
 - [ ] Microphone permission prompt; input reaches the engine
-- [ ] Save/load/stems/tape land in the right SOMA folders
+- [ ] Save/load/stems/tape land in the right SOMA folders — **blocked until
+      Codex task 1**, since the frontend still uses browser downloads
 - [ ] `localStorage` survives restart
 - [ ] Sustained audio: no clicks, dropouts or suspension
-- [ ] Upgrade: install over a previous version
+- [ ] True upgrade: install 0.1.1 over an installed 0.1.0 (only same-version
+      reinstall has been exercised)
 
 Requires a real Mac:
 

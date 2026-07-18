@@ -1,5 +1,8 @@
 # SOMA Studio — Desktop shell
 
+> Native API, `.soma` lifecycle, sound-input architecture and the frontend
+> work assigned to Codex live in [DESKTOP_PRODUCTIZATION_SPEC.md](DESKTOP_PRODUCTIZATION_SPEC.md).
+
 This branch wraps the existing SOMA.TONE instrument in **Tauri v2** without redesigning the interface or replacing the acoustic engine.
 
 ## What this first translation does
