@@ -5,11 +5,18 @@
 
 This branch wraps the existing SOMA.TONE instrument in **Tauri v2** without redesigning the interface or replacing the acoustic engine.
 
-## What this first translation does
+## What this desktop pass does
 
 - keeps the current static HTML/CSS/JavaScript application intact;
 - runs it inside a native Windows/macOS desktop shell;
-- preserves the current Web Audio, canvas, local storage, camera and `.soma` browser workflows;
+- preserves the current Web Audio, canvas, local storage and camera workflows;
+- connects native and browser file delivery through one platform adapter;
+- opens, validates, migrates and saves versioned `.soma` documents;
+- handles cold-start and running-instance `.soma` launches;
+- maintains bounded recent sessions and debounced local recovery;
+- routes SAVE, STEMS, TAPE, FILE PLATE and processed-input WAV files through native shelves;
+- vendors HANDMADE's MediaPipe module, WASM and hand-landmarker model for offline use;
+- extends the existing PCM tape path with input-device choice, explicit monitoring and processed WAV recording;
 - creates an NSIS Windows installer target;
 - creates macOS `.app` and `.dmg` targets;
 - declares macOS camera and microphone permission descriptions;
@@ -60,15 +67,19 @@ The branch is not release-ready until the following are exercised on physical ma
 8. Windows NSIS installation and uninstall are clean;
 9. macOS `.app` and `.dmg` open correctly before signing/notarization work begins.
 
-## Deliberately not included in this translation
+## Deliberately not included in this pass
 
 - no interface redesign;
 - no rewrite of the audio engine in Rust;
-- no new microphone/guitar input path;
-- no native `.soma` file association or double-click handler yet;
 - no updater, licensing or account system;
 - no final branding/icon/signing/notarization.
 
-## Known offline blocker
+## Runtime assets and recording
 
-`src/lenses/handmade.js` currently downloads MediaPipe Tasks Vision, its WASM files and the hand-landmarker model from external URLs. The desktop shell itself is local, but HANDMADE is not yet fully offline. The next offline pass should vendor those exact assets and change only their loading paths, preserving the current hand protocol and behavior.
+HANDMADE uses the pinned MediaPipe Tasks Vision 0.10.14 module, WASM files and
+hand-landmarker model under `assets/mediapipe/`. Its runtime loader contains no
+external URL.
+
+Live input reuses the instrument's existing `AudioContext`, input node and
+post-limiter `tapeDest`. Recording remains lossless PCM encoded by the existing
+`encodeWav()` path; this pass does not add `MediaRecorder`, WebM or Opus.
