@@ -16,7 +16,7 @@ const FRAMES = 60;
 // geometry in response to frame time. This is the budget the Windows beta must
 // hold, not an adaptive quality tier.
 export const SPECIMEN_RENDER_BUDGET = Object.freeze({
-  bands: 32,
+  bands: 44,
   voices: 4,
   ghosts: 2,
 });
@@ -42,7 +42,12 @@ export default {
   _form: 0,
   _sets: {}, // dir → { frames, loaded, missing }
   _tint: null,
+  _tintCtx: null,
   _tintKey: null,
+  _bloom: null,
+  _bloomCtx: null,
+  _bloomKey: null,
+  _pokeOffsets: new Float32Array(44),
   // physics state
   _rot: 0,
   _rotV: 0,
@@ -73,7 +78,14 @@ export default {
       img.src = path(i);
       set.frames[i] = img;
     }
-    if (!this._tint) this._tint = document.createElement('canvas');
+    if (!this._tint) {
+      this._tint = document.createElement('canvas');
+      this._tintCtx = this._tint.getContext('2d');
+    }
+    if (!this._bloom) {
+      this._bloom = document.createElement('canvas');
+      this._bloomCtx = this._bloom.getContext('2d');
+    }
     this._sets[dir] = set;
     return set;
   },
@@ -124,8 +136,12 @@ export default {
     // ---- pigment wash, off-screen ----
     const size = Math.min(w, h) * (0.60 + 0.05 * breath);
     const tc = this._tint;
-    if (tc.width !== img.width) { tc.width = img.width; tc.height = img.height; }
-    const tctx = tc.getContext('2d');
+    if (tc.width !== img.width || tc.height !== img.height) {
+      tc.width = img.width;
+      tc.height = img.height;
+      this._tintKey = null;
+    }
+    const tctx = this._tintCtx;
     const tintKey = specimenTintKey(form.dir, idx, s.amp);
     if (tintKey !== this._tintKey) {
       tctx.clearRect(0, 0, tc.width, tc.height);
@@ -137,6 +153,25 @@ export default {
       this._tintKey = tintKey;
     }
 
+    // The canvas filter is the dominant SPECIMEN cost. Rebuild its source only
+    // when the observed frame or pigment changes, then composite it cheaply at
+    // display rate with amplitude controlling only the final opacity.
+    const bloom = this._bloom;
+    if (bloom.width !== img.width || bloom.height !== img.height) {
+      bloom.width = img.width;
+      bloom.height = img.height;
+      this._bloomKey = null;
+    }
+    if (tintKey !== this._bloomKey) {
+      const bctx = this._bloomCtx;
+      bctx.clearRect(0, 0, bloom.width, bloom.height);
+      bctx.globalAlpha = 1;
+      bctx.filter = 'blur(10px)';
+      bctx.drawImage(tc, 0, 0);
+      bctx.filter = 'none';
+      this._bloomKey = tintKey;
+    }
+
     const cx = w / 2, cy = h / 2;
 
     ctx.save();
@@ -144,10 +179,8 @@ export default {
     ctx.scale(sx, sy);
 
     // ---- phosphor bloom: amplitude is light ----
-    ctx.filter = 'blur(10px)';
     ctx.globalAlpha = 0.14 + 0.5 * s.amp;
-    ctx.drawImage(tc, -size / 2, -size / 2, size, size);
-    ctx.filter = 'none';
+    ctx.drawImage(bloom, -size / 2, -size / 2, size, size);
 
     // ---- resonance ghosts: the creature shivers when the field is loud ----
     const ghost = Math.min(0.3, s.amp * 0.35);
@@ -166,6 +199,15 @@ export default {
     ctx.globalAlpha = 0.5 + 0.45 * s.amp + 0.05 * breath;
     const bandH = size / SPECIMEN_RENDER_BUDGET.bands;
     const srcBandH = img.height / SPECIMEN_RENDER_BUDGET.bands;
+    const pokeOffsets = this._pokeOffsets;
+    pokeOffsets.fill(0);
+    for (const k of s.pokes) {
+      const strength = Math.exp(-k.age * 2.2) * size * 0.01;
+      for (let b = 0; b < SPECIMEN_RENDER_BUDGET.bands; b++) {
+        const dy = b / SPECIMEN_RENDER_BUDGET.bands - 0.5;
+        pokeOffsets[b] += Math.sin(dy * 22 - k.age * 9) * strength;
+      }
+    }
     for (let b = 0; b < SPECIMEN_RENDER_BUDGET.bands; b++) {
       const yf = b / SPECIMEN_RENDER_BUDGET.bands;
       let off = 0;
@@ -178,10 +220,7 @@ export default {
       // waves ride the amplitude; a silent specimen holds still
       off *= size * 0.016 * s.amp;
       // pokes send a sharper ripple down the body
-      for (const k of s.pokes) {
-        const dy = yf - 0.5;
-        off += Math.sin(dy * 22 - k.age * 9) * Math.exp(-k.age * 2.2) * size * 0.01;
-      }
+      off += pokeOffsets[b];
       ctx.drawImage(tc,
         0, b * srcBandH, img.width, srcBandH,
         -size / 2 + off, -size / 2 + b * bandH, size, bandH + 0.6);

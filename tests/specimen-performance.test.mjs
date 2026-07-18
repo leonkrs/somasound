@@ -6,7 +6,7 @@ import {
 } from '../src/lenses/specimen.js';
 
 test('SPECIMEN uses one fixed render budget rather than load-dependent detail', () => {
-  assert.deepEqual(SPECIMEN_RENDER_BUDGET, { bands: 32, voices: 4, ghosts: 2 });
+  assert.deepEqual(SPECIMEN_RENDER_BUDGET, { bands: 44, voices: 4, ghosts: 2 });
   assert.equal(Object.isFrozen(SPECIMEN_RENDER_BUDGET), true);
   assert.equal('frameTime' in SPECIMEN_RENDER_BUDGET, false);
 });
