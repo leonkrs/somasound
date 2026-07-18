@@ -14,6 +14,9 @@ on:
       - "src/**"
       - ".github/workflows/tauri-desktop.yml"
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: ${{ matrix.name }}
@@ -24,11 +27,11 @@ jobs:
         include:
           - name: Windows NSIS
             os: windows-latest
-            bundles: nsis
+            script: desktop:build:windows
             artifact: soma-studio-windows
           - name: macOS app and DMG
             os: macos-latest
-            bundles: app,dmg
+            script: desktop:build:macos
             artifact: soma-studio-macos
 
     steps:
@@ -52,7 +55,7 @@ jobs:
         run: npm install
 
       - name: Build desktop bundle
-        run: npm run tauri build -- --bundles ${{ matrix.bundles }}
+        run: npm run ${{ matrix.script }}
 
       - name: Upload desktop bundle
         uses: actions/upload-artifact@v4
