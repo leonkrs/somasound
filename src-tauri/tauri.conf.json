@@ -40,6 +40,18 @@
       "icons/icon.ico"
     ],
     "shortDescription": "An instrument for composing acoustic environments.",
-    "longDescription": "SOMA Studio is a local-first instrument for observing, shaping and sharing acoustic environments."
+    "longDescription": "SOMA Studio is a local-first instrument for observing, shaping and sharing acoustic environments.",
+    "publisher": "echofield",
+    "copyright": "© echofield",
+    "category": "Music",
+    "fileAssociations": [
+      {
+        "ext": ["soma"],
+        "name": "SOMA Document",
+        "description": "SOMA session document",
+        "role": "Editor",
+        "mimeType": "application/x-soma"
+      }
+    ]
   }
 }
