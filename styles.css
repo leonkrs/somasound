@@ -167,6 +167,25 @@ body {
   letter-spacing: 0.06em;
   color: var(--ash);
 }
+.desktop-status {
+  position: fixed;
+  z-index: 120;
+  top: 62px;
+  right: 18px;
+  max-width: min(440px, calc(100vw - 36px));
+  padding: 9px 12px;
+  border: 1px solid var(--rule);
+  background: var(--plate);
+  color: var(--ivory-dim);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+.desktop-status[data-kind='error'] { border-color: var(--iron); color: var(--ivory); }
+.desktop-status[data-kind='ok'] { border-color: var(--amber); }
+.recent-sessions { display: grid; gap: 4px; margin: 12px 0 6px; }
+.recent-session { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.recent-session .plate-btn { flex: 1; text-align: left; }
+.recent-session[data-missing='true'] { opacity: 0.55; }
 
 /* ---- aperture ---- */
 
@@ -378,6 +397,18 @@ body {
 }
 
 /* the input meter */
+.input-device {
+  width: 100%;
+  margin: 7px 0 5px;
+  padding: 7px 8px;
+  border: 1px solid var(--rule);
+  background: var(--plate);
+  color: var(--ivory-dim);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.07em;
+}
+.input-device:disabled { color: var(--ash); }
 .in-meter {
   position: relative;
   height: 8px;

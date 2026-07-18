@@ -54,7 +54,10 @@ const BEAT_BANDS = [
   { label: 'γ 40.00',  beat: 40 },
 ];
 
-export function buildControls(root, audio, breathClock, suiteEngine, arranger, seanceCtl, startExperience, onCarrierChange) {
+export function buildControls(
+  root, audio, breathClock, suiteEngine, arranger, seanceCtl,
+  startExperience, onCarrierChange, inputController,
+) {
   // the panel rebuilds on every experience start — retire any meter loop
   // from the previous build so intervals never stack up on detached nodes
   if (audio._meterTimer) { clearInterval(audio._meterTimer); audio._meterTimer = null; }
@@ -693,21 +696,67 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
     audio._meterTimer = setInterval(paintMeter, 60);
   };
 
+  const deviceSelect = el('select', 'input-device');
+  deviceSelect.setAttribute('aria-label', 'Audio input device');
   const lineRow = el('div', 'plate-actions');
   const lineBtn = el('button', 'plate-btn');
+  const monitorBtn = el('button', 'plate-btn');
+  const recordBtn = el('button', 'plate-btn');
+  const stopBtn = el('button', 'plate-btn');
   const capBtn = el('button', 'plate-btn confirm');
-  const syncLine = () => {
-    lineBtn.textContent = audio.inputOpen ? 'CLOSE LINE IN' : 'OPEN LINE IN';
-    lineBtn.classList.toggle('confirm', audio.inputOpen);
-    if (audio.inputOpen) startMeter(); else stopMeter();
+  const syncLine = state => {
+    const current = state || inputController.snapshot();
+    const selected = current.selectedDeviceId;
+    deviceSelect.innerHTML = '';
+    const fallback = el('option');
+    fallback.value = '';
+    fallback.textContent = current.devices.length ? 'SYSTEM DEFAULT INPUT' : 'ARM TO READ INPUT DEVICES';
+    deviceSelect.appendChild(fallback);
+    current.devices.forEach((device, index) => {
+      const option = el('option');
+      option.value = device.deviceId;
+      option.textContent = device.label || `INPUT ${index + 1}`;
+      deviceSelect.appendChild(option);
+    });
+    deviceSelect.value = current.devices.some(device => device.deviceId === selected) ? selected : '';
+    deviceSelect.disabled = current.busy || current.recording;
+    lineBtn.textContent = current.armed ? 'DISARM' : 'ARM';
+    lineBtn.classList.toggle('confirm', current.armed);
+    lineBtn.disabled = current.busy || current.recording;
+    monitorBtn.textContent = current.monitoring ? 'MONITOR · ON' : 'MONITOR · OFF';
+    monitorBtn.classList.toggle('confirm', current.monitoring);
+    monitorBtn.disabled = !current.armed || current.recording || current.busy;
+    recordBtn.textContent = current.recording ? 'RECORDING' : 'RECORD';
+    recordBtn.classList.toggle('taping', current.recording);
+    recordBtn.disabled = !current.armed || current.recording || current.busy;
+    stopBtn.disabled = !current.recording || current.busy;
+    setStatus(current.status);
+    if (current.armed) startMeter(); else stopMeter();
   };
-  lineBtn.title = 'the live input, processed through the whole chain — headphones, or feedback';
+  inputController.setListener(syncLine);
+  deviceSelect.addEventListener('change', () => {
+    void inputController.selectDevice(deviceSelect.value).catch(() =>
+      setStatus('INPUT DEVICE COULD NOT OPEN'));
+  });
+  lineBtn.title = 'arm the chosen input through the whole SOMA chain';
   lineBtn.addEventListener('click', async () => {
     try {
-      if (audio.inputOpen) { audio.closeInput(); setStatus('line closed'); }
-      else { await audio.openInput(); setStatus('LINE OPEN — raw signal, no browser processing'); }
-    } catch { setStatus('INPUT REFUSED — no device or permission'); }
-    syncLine();
+      if (inputController.armed) inputController.disarm();
+      else await inputController.arm();
+    } catch { /* the controller supplies the visible error */ }
+  });
+  monitorBtn.title = 'headphones required — live monitoring can feed back';
+  monitorBtn.addEventListener('click', () => {
+    try { inputController.toggleMonitor(); }
+    catch (error) { setStatus(error.message); }
+  });
+  recordBtn.addEventListener('click', () => {
+    try { inputController.record(); }
+    catch (error) { setStatus(error.message); }
+  });
+  stopBtn.textContent = 'STOP';
+  stopBtn.addEventListener('click', () => {
+    void inputController.stop().catch(() => setStatus('WAV DELIVERY FAILED'));
   });
 
   // CAPTURE — the visible recording button. Record a few seconds of the
@@ -718,6 +767,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
     if (capBtn.disabled) return;
     capBtn.disabled = true;
     try {
+      if (!inputController.armed) await inputController.arm();
       setStatus('CAPTURING 3s — hold the sound…');
       startMeter();
       let left = 3; capBtn.textContent = `● ${left}…`;
@@ -730,11 +780,15 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
     capBtn.disabled = false;
     syncLine();
   });
-  lineRow.append(lineBtn, capBtn);
+  lineRow.append(lineBtn, monitorBtn, recordBtn, stopBtn, capBtn);
+  src.appendChild(deviceSelect);
   src.appendChild(lineRow);
   src.appendChild(meterWrap);
   sliderRow(src, 'INPUT', 0, 150, Math.round(audio.inputLevel * 100),
-            v => audio.setInputLevel(v / 100), v => (v / 100).toFixed(2));
+            v => {
+              inputController.monitorLevel = v / 100;
+              if (inputController.monitoring) audio.setInputLevel(v / 100);
+            }, v => (v / 100).toFixed(2));
   sliderRow(src, 'BED', 0, 100, Math.round(audio.bedLevel * 100),
             v => audio.setBedLevel(v / 100), v => (v / 100).toFixed(2));
 

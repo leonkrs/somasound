@@ -64,6 +64,7 @@
   </div>
   <div class="doc-ref">LABORATORY FOR SOMATIC ACOUSTICS · SM-01/A</div>
 </header>
+<div id='desktop-status' class='desktop-status' hidden role='status' aria-live='polite'></div>
 
 <main id="rack">
 
@@ -158,9 +159,25 @@
     <input id="session-name" type="text" spellcheck="false" autocomplete="off" placeholder="NAME">
     <div class="plate-actions">
       <button id="session-save-ok" class="plate-btn">SAVE</button>
+      <button id='session-save-as' class='plate-btn'>SAVE AS</button>
+      <button id='session-open' class='plate-btn'>OPEN</button>
+      <button id='session-reveal' class='plate-btn' hidden>SHOW IN FOLDER</button>
       <button id="session-save-cancel" class="plate-btn">DISMISS</button>
     </div>
+    <div id='recent-sessions' class='recent-sessions'></div>
     <div id="session-save-status" class="annotation"></div>
+  </div>
+</div>
+
+<div id='recovery-drawer' hidden>
+  <div class='plate-panel'>
+    <div class='ctl-section-label'>RECOVERED FIELD</div>
+    <p class='annotation'>A newer local recovery was found. Restore it before continuing?</p>
+    <div class='plate-actions'>
+      <button id='recovery-restore' class='plate-btn confirm'>RESTORE</button>
+      <button id='recovery-dismiss' class='plate-btn'>DISMISS</button>
+    </div>
+    <div id='recovery-status' class='annotation'></div>
   </div>
 </div>
 

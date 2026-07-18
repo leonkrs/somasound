@@ -4,6 +4,7 @@
 // mid-flight (Manifesto §05, Law 5).
 
 import { AudioEngine } from './engine/audio.js';
+import { AudioInputController } from './audio-input.js';
 import { BreathClock } from './engine/breath.js';
 import { SuiteEngine, SUITES } from './engine/suites.js';
 import { Arranger } from './engine/arrange.js';
@@ -15,7 +16,7 @@ import { EXPERIENCES } from './experiences.js';
 import { PROVENANCE } from './provenance.js';
 import { encodeWav } from './util/wav.js';
 import { makeZip } from './util/zip.js';
-import { decodeToken, filePlate, downloadPlate } from './engine/record.js';
+import { decodeToken, filePlate } from './engine/record.js';
 import { sealMoment, openMoment, EngineMismatch, momentLink, momentTokenFromURL, ENGINE } from './engine/moment.js';
 import { BANKS as PANDORA_BANKS, derive as pandoraDerive, resolve as pandoraResolve, mintSeed as pandoraSeed } from './engine/pandora.js';
 import { BREATH_PLANS } from './engine/breathplans.js';
@@ -42,6 +43,13 @@ import { bus, WRITERS } from './core/bus.js';
 import { FieldStore } from './core/store.js';
 import { mountFooter } from './ui/truth/footer.js';
 import { mountEntrance } from './entrance/entrance.js';
+import {
+  deliver, getLaunchDocument, isDesktop, listenForOpenDocument,
+  normaliseNativeError, revealInFileManager,
+} from './platform.js';
+import { LaunchDocumentDeduper, SomaDocumentService } from './documents.js';
+import { RecentSessions } from './recent.js';
+import { RecoveryService, recoveryDecision } from './recovery.js';
 
 const LENSES = [
   field, topology, orbital, cymatics, neural, magnetic, breathlens,
@@ -50,6 +58,7 @@ const LENSES = [
 
 // ---------- state ----------
 const audio = new AudioEngine();
+const inputController = new AudioInputController(audio);
 const breath = new BreathClock();
 const suite = new SuiteEngine(audio);
 const arranger = new Arranger(audio, suite);
@@ -57,6 +66,25 @@ const seance = new SeanceEngine({ audio, suite, arranger, breath });
 const cycle = new CycleEngine(audio, suite);
 const stateEngine = new StateEngine(); // the closed loop — off until ADAPTIVE
 const pokes = []; // { x, y, age } in aperture pixels
+const recentSessions = new RecentSessions();
+const launchDeduper = new LaunchDocumentDeduper();
+let documentService = null;
+let recoveryService = null;
+
+function showDesktopStatus(message, kind = 'info', hold = 4200) {
+  const status = document.getElementById('desktop-status');
+  if (!status) return;
+  status.textContent = message;
+  status.dataset.kind = kind;
+  status.hidden = false;
+  clearTimeout(showDesktopStatus.timer);
+  if (hold) showDesktopStatus.timer = setTimeout(() => { status.hidden = true; }, hold);
+}
+
+function showOperationError(error, fallback) {
+  const normal = normaliseNativeError(error, fallback);
+  showDesktopStatus(normal.message || fallback, 'error', 7000);
+}
 
 // ---------- the FieldState store: single writer, the contract's spine ----------
 // The store owns FieldState; anything that would shape a parameter publishes an
@@ -625,28 +653,121 @@ const sessionNameInput = document.getElementById('session-name');
 const sessionSaveStatus = document.getElementById('session-save-status');
 document.getElementById('save-session').addEventListener('click', () => {
   sessionSaveStatus.textContent = '';
-  sessionNameInput.value = '';
+  sessionNameInput.value = documentService?.current?.title || '';
   sessionDrawer.hidden = false;
+  renderRecentSessions();
   sessionNameInput.focus();
 });
 document.getElementById('session-save-cancel').addEventListener('click', () => {
   sessionDrawer.hidden = true;
 });
-function doSaveSession() {
+async function doSaveSession(saveAs = false) {
   const name = sessionNameInput.value.trim();
   if (!name) { sessionSaveStatus.textContent = 'a session needs a name'; return; }
-  saveSession({
-    id: `usr-${Date.now()}`, kind: 'recipe', name,
-    tier: 'operator', template: 'operator state', meta: '',
-    note: '', recipe: captureRecipe(), created: new Date().toISOString(),
-  });
-  sessionDrawer.hidden = true;
-  sessionSaveStatus.textContent = '';
+  sessionSaveStatus.textContent = 'filing the session…';
+  try {
+    const result = saveAs ? await documentService.saveAs(name) : await documentService.save(name);
+    if (result.cancelled) {
+      sessionSaveStatus.textContent = 'SAVE DISMISSED';
+      return;
+    }
+    const libraryId = `usr-${Date.now()}`;
+    saveSession({
+      id: libraryId, kind: 'recipe', name,
+      tier: 'operator', template: 'operator state', meta: '',
+      note: '', recipe: captureRecipe(), created: new Date().toISOString(),
+    });
+    recoveryService.successfulSave(documentService.lastExplicitSavedAt);
+    const actual = result.saved.name || name;
+    if (!isDesktop()) {
+      recentSessions.remove(actual);
+      recentSessions.record({
+        title: name, reference: `library:${libraryId}`, name: actual,
+        lastOpened: Date.now(), lastSaved: documentService.lastExplicitSavedAt,
+      });
+    }
+    showDesktopStatus(result.saved.renamed ? `FILED AS ${actual} — THE NAME WAS ALREADY IN USE` : `FILED · ${actual}`, 'ok');
+    sessionDrawer.hidden = true;
+    sessionSaveStatus.textContent = '';
+  } catch (error) {
+    sessionSaveStatus.textContent = normaliseNativeError(error, 'The session could not be saved.').message;
+    showOperationError(error, 'The session could not be saved.');
+  }
 }
-document.getElementById('session-save-ok').addEventListener('click', doSaveSession);
+document.getElementById('session-save-ok').addEventListener('click', () => void doSaveSession(false));
+document.getElementById('session-save-as').addEventListener('click', () => void doSaveSession(true));
 sessionNameInput.addEventListener('keydown', e => {
-  if (e.key === 'Enter') doSaveSession();
+  if (e.key === 'Enter') void doSaveSession(false);
   e.stopPropagation();
+});
+
+function renderRecentSessions() {
+  const root = document.getElementById('recent-sessions');
+  root.innerHTML = '';
+  for (const item of recentSessions.list()) {
+    const row = document.createElement('div');
+    row.className = 'recent-session';
+    row.dataset.missing = String(!!item.missing);
+    const open = document.createElement('button');
+    open.className = 'plate-btn';
+    open.textContent = item.missing ? `${item.title} · MISSING` : item.title;
+    open.addEventListener('click', async () => {
+      try {
+        if (item.reference?.startsWith('library:')) {
+          const session = getSession(item.reference.slice(8));
+          if (!session?.recipe) throw { code: 'not-found', message: 'This local session is no longer available.' };
+          applyRecipe(session.recipe);
+        } else if (item.reference) {
+          await documentService.loadSource(item.reference, { shelf: true });
+        } else {
+          throw { code: 'not-found', message: 'This browser session has no reusable file reference.' };
+        }
+        sessionDrawer.hidden = true;
+        showDesktopStatus(`OPENED · ${item.title}`, 'ok');
+      } catch (error) {
+        recentSessions.markMissing(item.reference || item.name);
+        sessionSaveStatus.textContent = normaliseNativeError(error, 'The recent session is missing.').message;
+        renderRecentSessions();
+      }
+    });
+    row.appendChild(open);
+    if (item.missing) {
+      const forget = document.createElement('button');
+      forget.className = 'plate-btn';
+      forget.textContent = 'FORGET';
+      forget.addEventListener('click', () => {
+        if (forget.dataset.confirm !== '1') {
+          forget.dataset.confirm = '1';
+          forget.textContent = 'CONFIRM';
+          return;
+        }
+        recentSessions.remove(item.reference || item.name);
+        renderRecentSessions();
+      });
+      row.appendChild(forget);
+    }
+    root.appendChild(row);
+  }
+  const reveal = document.getElementById('session-reveal');
+  reveal.hidden = !isDesktop() || !documentService?.current?.reference;
+}
+
+document.getElementById('session-open').addEventListener('click', async () => {
+  sessionSaveStatus.textContent = 'opening…';
+  try {
+    const result = await documentService.open();
+    if (result.cancelled) { sessionSaveStatus.textContent = 'OPEN DISMISSED'; return; }
+    sessionDrawer.hidden = true;
+    showDesktopStatus(`OPENED · ${documentService.current.title}`, 'ok');
+  } catch (error) {
+    sessionSaveStatus.textContent = normaliseNativeError(error, 'The SOMA document could not be opened.').message;
+    showOperationError(error, 'The SOMA document could not be opened.');
+  }
+});
+
+document.getElementById('session-reveal').addEventListener('click', async () => {
+  try { await revealInFileManager(documentService.current.reference); }
+  catch (error) { showOperationError(error, 'The file could not be shown in its folder.'); }
 });
 
 // ---------- THE BANK — marked fields as reproducible tracks ----------
@@ -695,14 +816,15 @@ function recallMoment(token) {
       : 'unreadable track';
   }
 }
-function exportSoma(entry) {
+async function exportSoma(entry) {
   const doc = { format: 'soma.moment', v: 1, name: entry.name, sealed: entry.at, engine: ENGINE, token: entry.token };
-  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `${String(entry.name).replace(/[^\w-]+/g, '_')}-${entry.id}.soma`;
-  a.click();
-  URL.revokeObjectURL(a.href);
+  const name = `${String(entry.name).replace(/[^\w-]+/g, '_')}-${entry.id}.soma`;
+  try {
+    const saved = await deliver(JSON.stringify(doc, null, 2), name, 'application/x-soma', 'banks');
+    bankStatus.textContent = saved.renamed ? `FILED AS ${saved.name}` : `FILED · ${saved.name}`;
+  } catch (error) {
+    bankStatus.textContent = normaliseNativeError(error, 'The moment could not be filed.').message;
+  }
 }
 function extractToken(text) {
   text = text.trim();
@@ -739,7 +861,7 @@ function renderBank() {
     const play = document.createElement('button'); play.className = 'plate-btn'; play.textContent = 'RECALL';
     play.onclick = () => recallMoment(e.token);
     const exp = document.createElement('button'); exp.className = 'plate-btn'; exp.textContent = '.SOMA';
-    exp.onclick = () => exportSoma(e);
+    exp.onclick = () => void exportSoma(e);
     const del = document.createElement('button'); del.className = 'plate-btn'; del.textContent = '✕';
     del.onclick = () => { writeBank(readBank().filter(x => x.id !== e.id)); renderBank(); };
     acts.append(play, exp, del);
@@ -898,7 +1020,17 @@ window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', async e => {
   e.preventDefault();
   const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-  if (!f || !f.type.startsWith('audio')) return;
+  if (!f) return;
+  if (f.name?.toLowerCase().endsWith('.soma')) {
+    try {
+      await documentService.loadSource(f);
+      showDesktopStatus(`OPENED · ${documentService.current.title}`, 'ok');
+    } catch (error) {
+      showOperationError(error, 'The dropped SOMA document could not be opened.');
+    }
+    return;
+  }
+  if (!f.type.startsWith('audio')) return;
   try {
     await audio.loadBed(await f.arrayBuffer(), f.name);
     if (!audio.engaged) toggleEngage();
@@ -990,7 +1122,8 @@ function updateCarrierReadout() {
 let ui;
 function rebuildControls() {
   ui = buildControls(document.getElementById('controls'),
-                     audio, breath, suite, arranger, seanceCtl, startExperience, updateCarrierReadout);
+                     audio, breath, suite, arranger, seanceCtl, startExperience,
+                     updateCarrierReadout, inputController);
 }
 rebuildControls();
 updateCarrierReadout();
@@ -1082,8 +1215,12 @@ function applyRecipe(r) {
   if (r.cycle) cycle.load(r.cycle);
   if (Number.isFinite(Number(r.bedLevel)))
     audio.setBedLevel(Math.min(1, Math.max(0, Number(r.bedLevel))));
-  if (Number.isFinite(Number(r.inputLevel)))
-    audio.setInputLevel(Math.min(1.5, Math.max(0, Number(r.inputLevel))));
+  if (Number.isFinite(Number(r.inputLevel))) {
+    const inputLevel = Math.min(1.5, Math.max(0, Number(r.inputLevel)));
+    inputController.monitorLevel = inputLevel;
+    audio.setInputLevel(inputController.armed && !inputController.monitoring ? 0 : inputLevel);
+    if (inputController.armed && !inputController.monitoring) audio.inputLevel = inputLevel;
+  }
   if (Number.isFinite(Number(r.echoTime)))
     audio.setEchoTime(Math.min(2, Math.max(0.05, Number(r.echoTime))));
   if (r.arp) arranger.setArp({
@@ -1130,21 +1267,90 @@ function applyRecipe(r) {
   updateCarrierReadout();
 }
 
+documentService = new SomaDocumentService({
+  capture: captureRecipe,
+  apply: async state => applyRecipe(state),
+  recent: recentSessions,
+  engine: ENGINE,
+});
+recoveryService = new RecoveryService({
+  capture: captureRecipe,
+  title: () => documentService.current?.title || currentFieldName(),
+  onError: error => showOperationError(error, 'Recovery could not be written.'),
+});
+const previousSessionWasClean = recoveryService.startSession();
+let recoveryCandidate = null;
+let removeOpenDocumentListener = () => {};
+
+async function openLifecycleDocument(source) {
+  if (!launchDeduper.take(source)) return false;
+  try {
+    await documentService.loadSource(source);
+    showDesktopStatus(`OPENED · ${documentService.current.title}`, 'ok');
+    return true;
+  } catch (error) {
+    showOperationError(error, 'The SOMA document could not be opened.');
+    return false;
+  }
+}
+
+async function initialiseDocumentLifecycle() {
+  try {
+    removeOpenDocumentListener = await listenForOpenDocument(path => void openLifecycleDocument(path));
+    const launch = isDesktop() ? await getLaunchDocument() : null;
+    const openedLaunch = launch ? await openLifecycleDocument(launch) : false;
+    if (!openedLaunch) {
+      recoveryCandidate = await recoveryService.candidate();
+      const decision = recoveryDecision(
+        recoveryCandidate, recoveryService.lastSavedAt(), previousSessionWasClean);
+      if (decision === 'offer-newer' || decision === 'offer-unclean') {
+        document.getElementById('recovery-drawer').hidden = false;
+      }
+    }
+  } catch (error) {
+    showOperationError(error, 'Desktop document recovery could not start.');
+  }
+}
+
+document.getElementById('recovery-restore').addEventListener('click', () => {
+  try {
+    if (!recoveryCandidate?.document) return;
+    applyRecipe(recoveryCandidate.document.state);
+    documentService.markDirty();
+    document.getElementById('recovery-drawer').hidden = true;
+    showDesktopStatus('RECOVERY RESTORED', 'ok');
+  } catch (error) {
+    document.getElementById('recovery-status').textContent =
+      normaliseNativeError(error, 'Recovery could not be restored.').message;
+  }
+});
+document.getElementById('recovery-dismiss').addEventListener('click', () => {
+  document.getElementById('recovery-drawer').hidden = true;
+  recoveryCandidate = null;
+});
+
+void initialiseDocumentLifecycle();
+
 const plateFileBtn = document.getElementById('plate-file');
 const plateDrawer = document.getElementById('plate-drawer');
 const plateInput = document.getElementById('plate-input');
 const plateStatus = document.getElementById('plate-status');
 
 plateFileBtn.addEventListener('click', async () => {
-  const plate = await filePlate(captureRecipe());
-  downloadPlate(plate);
-  try { await navigator.clipboard.writeText(plate.token); } catch { /* clipboard denied */ }
-  plateFileBtn.textContent = 'PLATE FILED';
-  plateFileBtn.classList.add('confirm');
-  setTimeout(() => {
-    plateFileBtn.textContent = 'FILE PLATE';
-    plateFileBtn.classList.remove('confirm');
-  }, 2200);
+  try {
+    const plate = await filePlate(captureRecipe());
+    const name = `somatone-plate-${plate.issued.replace(/[:.]/g, '-').slice(0, 19)}.json`;
+    const saved = await deliver(JSON.stringify(plate, null, 2), name, 'application/json', 'roomPrints');
+    try { await navigator.clipboard.writeText(plate.token); } catch { /* clipboard denied */ }
+    plateFileBtn.textContent = saved.renamed ? saved.name : 'PLATE FILED';
+    plateFileBtn.classList.add('confirm');
+    setTimeout(() => {
+      plateFileBtn.textContent = 'FILE PLATE';
+      plateFileBtn.classList.remove('confirm');
+    }, 2200);
+  } catch (error) {
+    showOperationError(error, 'The observation plate could not be filed.');
+  }
 });
 
 document.getElementById('plate-load').addEventListener('click', () => {
@@ -1178,14 +1384,6 @@ function applyPlateToken() {
 // SAVE prints one loop of the arrangement; STEMS prints each layer to
 // its own tape, filed together with the signed plate.
 
-function downloadBytes(bytes, name, type) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([bytes], { type }));
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-
 function stamp() {
   return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 }
@@ -1201,6 +1399,7 @@ async function withRenderLock(btn, fn) {
     setTimeout(() => { btn.textContent = label; delete btn.dataset.busy; }, 2200);
   } catch (e) {
     console.error('render failed:', e);
+    showOperationError(e, 'The rendered file could not be delivered.');
     btn.textContent = 'FAILED';
     setTimeout(() => { btn.textContent = label; delete btn.dataset.busy; }, 2200);
   }
@@ -1212,22 +1411,35 @@ const saveStemsBtn = document.getElementById('save-stems');
 saveMixBtn.addEventListener('click', () => withRenderLock(saveMixBtn, async () => {
   const recipe = captureRecipe();
   const buffer = await renderMix(recipe);
-  downloadBytes(encodeWav(buffer), `somatone-mix-${stamp()}.wav`, 'audio/wav');
+  const name = `somatone-mix-${stamp()}.wav`;
+  const saved = await deliver(encodeWav(buffer), name, 'audio/wav', 'exports');
+  showDesktopStatus(saved.renamed ? `FILED AS ${saved.name}` : `FILED · ${saved.name}`, 'ok');
 }));
 
 // TAPE: the live take — pokes, drifts, and all; unrepeatable by design.
 // Recorded straight to PCM and exported as WAV, like the mix and stems.
 const tapeBtn = document.getElementById('tape');
-tapeBtn.addEventListener('click', () => {
+tapeBtn.addEventListener('click', async () => {
   if (audio.taping) {
     const buf = audio.stopTape();
     tapeBtn.textContent = 'TAPE';
     tapeBtn.classList.remove('taping');
-    if (buf) downloadBytes(encodeWav(buf), `somatone-take-${stamp()}.wav`, 'audio/wav');
+    if (buf) {
+      try {
+        const name = `somatone-take-${stamp()}.wav`;
+        const saved = await deliver(encodeWav(buf), name, 'audio/wav', 'recordings');
+        showDesktopStatus(saved.renamed ? `FILED AS ${saved.name}` : `FILED · ${saved.name}`, 'ok');
+      } catch (error) {
+        showOperationError(error, 'The lossless tape could not be delivered.');
+      }
+    }
     return;
   }
   if (!audio.nodes) audio.engage(); // the tape needs a signal path
-  audio.startTape();
+  if (!audio.startTape()) {
+    showDesktopStatus('THE TAPE HEAD IS ALREADY IN USE', 'error');
+    return;
+  }
   tapeBtn.textContent = 'TAPING';
   tapeBtn.classList.add('taping');
 });
@@ -1242,7 +1454,9 @@ saveStemsBtn.addEventListener('click', () => withRenderLock(saveStemsBtn, async 
       ({ name: `stems/${name}.wav`, data: encodeWav(buf) })),
     { name: 'plate.json', data: new TextEncoder().encode(JSON.stringify(plate, null, 2)) },
   ];
-  downloadBytes(makeZip(files), `somatone-stems-${stamp()}.zip`, 'application/zip');
+  const name = `somatone-stems-${stamp()}.zip`;
+  const saved = await deliver(makeZip(files), name, 'application/zip', 'exports');
+  showDesktopStatus(saved.renamed ? `FILED AS ${saved.name}` : `FILED · ${saved.name}`, 'ok');
 }));
 
 // ---------- init lenses ----------
@@ -1398,15 +1612,39 @@ try {
     if (s) armSession(s);
   }
 } catch { /* a bad link just opens the free instrument */ }
-setInterval(() => {
-  try { localStorage.setItem(SESSION_KEY, JSON.stringify(captureRecipe())); }
-  catch { /* storage full or denied — the session simply isn't kept */ }
-}, 10000);
+let browserSessionTimer = null;
+function markMeaningfulChange() {
+  documentService?.markDirty();
+  recoveryService?.markChanged();
+  clearTimeout(browserSessionTimer);
+  browserSessionTimer = setTimeout(() => {
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(captureRecipe())); }
+    catch { /* storage full or denied — the session simply isn't kept */ }
+  }, 1800);
+}
+bus.subscribe('field/updated', markMeaningfulChange);
+document.addEventListener('change', markMeaningfulChange);
+document.addEventListener('input', markMeaningfulChange);
+document.addEventListener('click', event => {
+  if (event.target.closest('button') && !event.target.closest('.plate-panel')) markMeaningfulChange();
+});
+aperture.addEventListener('pointerup', markMeaningfulChange);
 window.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     try { localStorage.setItem(SESSION_KEY, JSON.stringify(captureRecipe())); }
     catch { /* same */ }
+    void recoveryService?.flush().catch(error =>
+      showOperationError(error, 'Recovery could not be written.'));
   }
+});
+
+window.addEventListener('beforeunload', () => {
+  try { removeOpenDocumentListener(); } catch { /* already released */ }
+  try { inputController.teardown(); } catch { /* no live input */ }
+  try { handmadelens.deactivate(); } catch { /* no camera */ }
+  try { stopSensor(); } catch { /* no adaptive sensor */ }
+  void recoveryService?.flush();
+  recoveryService?.markClean();
 });
 
 // MIDI: notes excite the field where a hand would

@@ -932,10 +932,13 @@ export class AudioEngine {
   // the live LINE IN — the studio enters the instrument. All browser
   // "helpfulness" (echo cancel, noise suppression, AGC) is refused:
   // this is a music signal, not a phone call. Headphones, or feedback.
-  async openInput() {
+  async openInput(deviceId) {
+    if (this.inputOpen && (!deviceId || deviceId === this._inputDeviceId)) return;
+    if (this._inputStream) this.closeInput();
     if (!this.nodes) this._build();
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
+        ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
         echoCancellation: false,
         noiseSuppression: false,
         autoGainControl: false,
@@ -943,6 +946,13 @@ export class AudioEngine {
       },
     });
     this._inputStream = stream;
+    this._inputDeviceId =
+      stream.getAudioTracks()[0]?.getSettings?.().deviceId || deviceId || '';
+    for (const track of stream.getTracks()) {
+      track.addEventListener?.('ended', () => {
+        if (this._inputStream === stream) this.closeInput();
+      }, { once: true });
+    }
     this._inputSrc = this.ctx.createMediaStreamSource(stream);
     this._inputSrc.connect(this.nodes.inputGain);
     // a private analyser on the RAW input — the meter reads what arrives,
@@ -954,6 +964,12 @@ export class AudioEngine {
     this.nodes.inputGain.gain.setTargetAtTime(this.inputLevel, this.ctx.currentTime, 0.3);
   }
 
+  async listInputDevices() {
+    if (!this.inputOpen) throw new Error('Input permission is required before listing devices.');
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices.filter(device => device.kind === 'audioinput');
+  }
+
   closeInput() {
     this.inputOpen = false;
     if (this.nodes)
@@ -962,6 +978,7 @@ export class AudioEngine {
     if (this._inputStream) this._inputStream.getTracks().forEach(t => t.stop());
     this._inputSrc = null;
     this._inputStream = null;
+    this._inputDeviceId = '';
     this._inputAnalyser = null;
   }
 

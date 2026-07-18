@@ -101,14 +101,3 @@ export async function verifyPlate(plate) {
     return false;
   }
 }
-
-// trigger a browser download of the certificate
-export function downloadPlate(plate) {
-  const stamp = plate.issued.replace(/[:.]/g, '-').slice(0, 19);
-  const blob = new Blob([JSON.stringify(plate, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `somatone-plate-${stamp}.json`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
