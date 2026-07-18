@@ -1,6 +1,8 @@
 .claude/
 node_modules/
 .vercel
+dist/
+src-tauri/target/
 .DS_Store
 Thumbs.db
 *.log
