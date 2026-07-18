@@ -16,7 +16,12 @@ import {
 } from '../engine/hand-protocol.js';
 import { HandTutor } from '../engine/hand-tutor.js';
 import { HandFollow } from '../engine/hand-follow.js';
-import { HandTrackingClock } from '../engine/hand-tracking-clock.js';
+import {
+  HandTrackingClock,
+  formatHandTrackingMetrics,
+  handObservationEnabled,
+} from '../engine/hand-tracking-clock.js';
+import { HandLandmarkInterpolator } from '../engine/hand-landmark-interpolator.js';
 import {
   renderHandmade,
   codexButtonRect,
@@ -52,15 +57,18 @@ const handmade = {
   _video: null,
   _stream: null,
   _trackingClock: new HandTrackingClock(),
+  _presentation: new HandLandmarkInterpolator(),
   _senseHandle: 0,
   _senseMode: null,
   _aspect: 1,
+  _observePerformance: false,
   _request: 0,
   _codexOpen: false,
   _ghostOn: false,
 
   bind(audio, onChange) { handProtocol.bind(audio, onChange); },
   init() {
+    this._observePerformance = handObservationEnabled();
     // the aperture re-measures itself when full screen comes and goes
     document.addEventListener('fullscreenchange', () => {
       window.dispatchEvent(new Event('resize'));
@@ -243,6 +251,7 @@ const handmade = {
   _startSensing() {
     this._stopSensing();
     this._trackingClock.reset();
+    this._presentation.reset();
     if (!this._active || !this._video) return;
     if (typeof this._video.requestVideoFrameCallback === 'function') {
       this._senseMode = 'video';
@@ -271,6 +280,7 @@ const handmade = {
     }
     this._senseHandle = 0;
     this._senseMode = null;
+    this._presentation.reset();
   },
 
   _sense(now, videoTime) {
@@ -281,6 +291,7 @@ const handmade = {
     try {
       const result = this._landmarker.detectForVideo(this._video, now);
       handProtocol.ingest(result?.landmarks || [], now, this._aspect);
+      this._presentation.push(handProtocol.hands, now);
     } catch {
       // A late or duplicate camera timestamp simply misses one frame.
     } finally {
@@ -293,6 +304,10 @@ const handmade = {
     const now = performance.now();
     this._aspect = w / Math.max(1, h);
     this._trackingClock.noteRender(now);
+    const presentationHands = this._presentation.sample(now);
+    const detail = this._observePerformance
+      ? formatHandTrackingMetrics(this._trackingClock.snapshot(now))
+      : this._detail;
     handTutor.update(handProtocol, now / 1000);
     // a replaying phrase retraces the sound itself — driven every frame, even
     // with no hand present; the returned frame draws the ghost
@@ -304,13 +319,14 @@ const handmade = {
       handProtocol.recorder.develop(handFollow.phrase);
       handFollow.pendingReward = false;
     }
-    renderHandmade(ctx, w, h, s, handProtocol, this._status, this._detail, {
+    renderHandmade(ctx, w, h, s, handProtocol, this._status, detail, {
       codexOpen: this._codexOpen,
       tutor: handTutor,
       fullscreen: this._fullscreen,
       ghostOn: this._ghostOn,
       replayFrame,
       followFrame,
+      presentationHands,
     });
   },
 

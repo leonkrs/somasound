@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  formatHandTrackingMetrics,
+  handObservationEnabled,
   HandTrackingClock,
   timeAdjustedAlpha,
 } from '../src/engine/hand-tracking-clock.js';
@@ -37,4 +39,16 @@ test('time-adjusted smoothing has the same response across camera rates', () => 
   const composed = 1 - (1 - oneFrame) * (1 - oneFrame);
   assert.ok(Math.abs(twoFrames - composed) < 1e-12);
   assert.ok(timeAdjustedAlpha(0.22, 1000 / 60) < oneFrame, 'a faster sample takes a proportionally smaller step');
+});
+
+test('observation metrics stay behind an explicit URL mode', () => {
+  assert.equal(handObservationEnabled('?observe=performance'), true);
+  assert.equal(handObservationEnabled('?observe=anything-else'), false);
+  assert.equal(handObservationEnabled(''), false);
+  assert.equal(formatHandTrackingMetrics({
+    renderFps: 59.7,
+    sampleFps: 29.6,
+    inferenceMs: 7.84,
+    resultAgeMs: 12.2,
+  }), 'OBSERVE · RENDER 60 FPS · SENSOR 30 FPS · INFERENCE 7.8 MS · AGE 12 MS');
 });

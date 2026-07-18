@@ -7,6 +7,18 @@ export const DEFAULT_HAND_TRACKING_FPS = 30;
 
 const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
 
+export function handObservationEnabled(search = globalThis.location?.search || '') {
+  return new URLSearchParams(search).get('observe') === 'performance';
+}
+
+export function formatHandTrackingMetrics(metrics) {
+  const round = value => Math.round(finite(value, 0));
+  const inference = finite(metrics?.inferenceMs, 0).toFixed(1);
+  const age = metrics?.resultAgeMs === null ? '--' : round(metrics?.resultAgeMs);
+  return 'OBSERVE · RENDER ' + round(metrics?.renderFps) + ' FPS · SENSOR '
+    + round(metrics?.sampleFps) + ' FPS · INFERENCE ' + inference + ' MS · AGE ' + age + ' MS';
+}
+
 export function timeAdjustedAlpha(referenceAlpha, elapsedMs, referenceFps = DEFAULT_HAND_TRACKING_FPS) {
   const alpha = Math.max(0, Math.min(1, finite(referenceAlpha, 0)));
   const fps = Math.max(1, finite(referenceFps, DEFAULT_HAND_TRACKING_FPS));

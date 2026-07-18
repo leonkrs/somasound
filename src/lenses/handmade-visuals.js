@@ -339,8 +339,8 @@ function stateMarks(ctx, w, h, protocol) {
   });
 }
 
-function hands(ctx, w, h, protocol) {
-  protocol.hands.forEach((lm, index) => {
+function hands(ctx, w, h, protocol, presentationHands = protocol.hands) {
+  presentationHands.forEach((lm, index) => {
     const m = handMetrics(lm);
     const primary = index === protocol.primaryIndex;
     const color = primary ? PIG.amber : PIG.copper;
@@ -361,9 +361,12 @@ function hands(ctx, w, h, protocol) {
 
 // the second hand's relationship, drawn as the bridge between the two hands
 // (law 7): MIRROR a symmetric span, COUNTERPOINT two lanes, BIND a locked link
-function relationBridge(ctx, w, h, protocol) {
-  if (protocol.relation === 'SOLO' || !protocol.relationHand || !protocol.primary) return;
-  const p = protocol.primary.m, o = protocol.relationHand.m;
+function relationBridge(ctx, w, h, protocol, presentationHands = protocol.hands) {
+  if (protocol.relation === 'SOLO' || presentationHands.length < 2) return;
+  const primaryIndex = protocol.primaryIndex;
+  const otherIndex = primaryIndex === 0 ? 1 : 0;
+  const p = handMetrics(presentationHands[primaryIndex]);
+  const o = handMetrics(presentationHands[otherIndex]);
   const x1 = p.sx * w, y1 = p.py * h, x2 = o.sx * w, y2 = o.py * h;
   const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
   const col = protocol.relation === 'MIRROR' ? PIG.dust
@@ -918,7 +921,7 @@ function drawFollowButton(ctx, w, protocol, following) {
 
 // the exercise scene: the path to trace, the moving target you chase, a lock
 // line from your hand that brightens as you close, an accuracy meter, a verdict
-function drawFollow(ctx, w, h, protocol, frame) {
+function drawFollow(ctx, w, h, protocol, frame, presentationHands = protocol.hands) {
   const ph = frame && frame.phrase;
   if (!ph || !ph.points.length) return;
   const col = stationColor(ph.station);
@@ -937,8 +940,9 @@ function drawFollow(ctx, w, h, protocol, frame) {
     ring(ctx, tx, ty, 20 - frame.closeness * 8, PIG.ivory, glow);
     star(ctx, tx, ty, 5, col, glow);
     // the lock line from the hand — every line is a force
-    const p = protocol.primary;
-    if (p) line(ctx, p.m.sx * w, p.m.py * h, tx, ty, frame.closeness > 0.5 ? col : PIG.ash, 0.14 + frame.closeness * 0.6, 1);
+    const presented = presentationHands[protocol.primaryIndex];
+    const p = presented ? handMetrics(presented) : protocol.primary?.m;
+    if (p) line(ctx, p.sx * w, p.py * h, tx, ty, frame.closeness > 0.5 ? col : PIG.ash, 0.14 + frame.closeness * 0.6, 1);
     // header + accuracy meter
     text(ctx, `FOLLOW · ${ph.station.toUpperCase()} · TRACE ${Math.round(frame.accuracy * 100)}%`,
       w / 2, 46, frame.closeness > 0.5 ? col : PIG.amber, 0.85, 'center');
@@ -955,7 +959,7 @@ function drawFollow(ctx, w, h, protocol, frame) {
 }
 
 export function renderHandmade(ctx, w, h, s, protocol, status, detail, ui = {}) {
-  const { codexOpen, tutor, fullscreen, ghostOn, replayFrame, followFrame } = ui;
+  const { codexOpen, tutor, fullscreen, ghostOn, replayFrame, followFrame, presentationHands = protocol.hands } = ui;
   const following = !!(followFrame && followFrame.active);
   background(ctx, w, h, s);
   homeTarget(ctx, w, h, protocol);
@@ -965,10 +969,10 @@ export function renderHandmade(ctx, w, h, s, protocol, status, detail, ui = {}) 
   else activeObject(ctx, w, h, protocol, s);
   if (ghostOn) drawTrace(ctx, w, h, protocol);
   if (ghostOn && replayFrame) drawReplay(ctx, w, h, protocol, replayFrame);
-  if (ghostOn && followFrame) drawFollow(ctx, w, h, protocol, followFrame);
+  if (ghostOn && followFrame) drawFollow(ctx, w, h, protocol, followFrame, presentationHands);
   if (tutor && tutor.active) drawTutorScene(ctx, w, h, tutor, protocol);
-  hands(ctx, w, h, protocol);
-  relationBridge(ctx, w, h, protocol);
+  hands(ctx, w, h, protocol, presentationHands);
+  relationBridge(ctx, w, h, protocol, presentationHands);
   header(ctx, w, protocol);
   footer(ctx, w, h, protocol, status, detail);
   // the camera ritual: a clear onset overlay when not yet tracking, and a
