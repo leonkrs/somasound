@@ -16,6 +16,7 @@ import {
 } from '../engine/hand-protocol.js';
 import { HandTutor } from '../engine/hand-tutor.js';
 import { HandFollow } from '../engine/hand-follow.js';
+import { HandTrackingClock } from '../engine/hand-tracking-clock.js';
 import {
   renderHandmade,
   codexButtonRect,
@@ -50,7 +51,10 @@ const handmade = {
   _landmarker: null,
   _video: null,
   _stream: null,
-  _lastVideoTime: -1,
+  _trackingClock: new HandTrackingClock(),
+  _senseHandle: 0,
+  _senseMode: null,
+  _aspect: 1,
   _request: 0,
   _codexOpen: false,
   _ghostOn: false,
@@ -125,7 +129,7 @@ const handmade = {
       this._video.srcObject = stream;
       await this._video.play();
       this._active = true;
-      this._lastVideoTime = -1;
+      this._startSensing();
       this._status = 'OBSERVING';
       this._detail = 'MOVE TO PLAY - ENTER A STATION - PINCH TO SHAPE - FIST HOLDS';
     } catch (error) {
@@ -158,6 +162,7 @@ const handmade = {
   deactivate() {
     this._request++;
     this._active = false;
+    this._stopSensing();
     this._codexOpen = false;
     this._ghostOn = false;
     handTutor.stop();
@@ -170,6 +175,7 @@ const handmade = {
   },
 
   _stopStream() {
+    this._stopSensing();
     if (this._stream) this._stream.getTracks().forEach(track => track.stop());
     this._stream = null;
     if (this._video) this._video.srcObject = null;
@@ -234,21 +240,59 @@ const handmade = {
     return true;
   },
 
-  _sense(now, w, h) {
+  _startSensing() {
+    this._stopSensing();
+    this._trackingClock.reset();
+    if (!this._active || !this._video) return;
+    if (typeof this._video.requestVideoFrameCallback === 'function') {
+      this._senseMode = 'video';
+      const senseFrame = (now, metadata) => {
+        if (!this._active || this._senseMode !== 'video') return;
+        this._sense(now, metadata?.mediaTime);
+        this._senseHandle = this._video.requestVideoFrameCallback(senseFrame);
+      };
+      this._senseHandle = this._video.requestVideoFrameCallback(senseFrame);
+      return;
+    }
+    this._senseMode = 'timer';
+    const senseFrame = () => {
+      if (!this._active || this._senseMode !== 'timer') return;
+      this._sense(performance.now(), this._video?.currentTime);
+      this._senseHandle = window.setTimeout(senseFrame, this._trackingClock.minIntervalMs);
+    };
+    this._senseHandle = window.setTimeout(senseFrame, 0);
+  },
+
+  _stopSensing() {
+    if (this._senseMode === 'video' && this._senseHandle && this._video?.cancelVideoFrameCallback) {
+      this._video.cancelVideoFrameCallback(this._senseHandle);
+    } else if (this._senseMode === 'timer' && this._senseHandle) {
+      window.clearTimeout(this._senseHandle);
+    }
+    this._senseHandle = 0;
+    this._senseMode = null;
+  },
+
+  _sense(now, videoTime) {
     if (!this._active || !this._landmarker || !this._video || this._video.readyState < 2) return;
-    if (this._video.currentTime === this._lastVideoTime) return;
-    this._lastVideoTime = this._video.currentTime;
+    const mediaTime = Number.isFinite(videoTime) ? videoTime : this._video.currentTime;
+    if (!this._trackingClock.shouldSample(now, mediaTime)) return;
+    const started = performance.now();
     try {
       const result = this._landmarker.detectForVideo(this._video, now);
-      handProtocol.ingest(result?.landmarks || [], now, w / Math.max(1, h));
+      handProtocol.ingest(result?.landmarks || [], now, this._aspect);
     } catch {
       // A late or duplicate camera timestamp simply misses one frame.
+    } finally {
+      const completed = performance.now();
+      this._trackingClock.noteInference(completed - started, completed);
     }
   },
 
   render(ctx, w, h, s) {
     const now = performance.now();
-    this._sense(now, w, h);
+    this._aspect = w / Math.max(1, h);
+    this._trackingClock.noteRender(now);
     handTutor.update(handProtocol, now / 1000);
     // a replaying phrase retraces the sound itself — driven every frame, even
     // with no hand present; the returned frame draws the ghost
@@ -268,6 +312,10 @@ const handmade = {
       replayFrame,
       followFrame,
     });
+  },
+
+  get trackingPerformance() {
+    return this._trackingClock.snapshot(performance.now());
   },
 };
 

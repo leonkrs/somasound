@@ -15,6 +15,7 @@
 // the current sound and files a state mark you can read back.
 
 import { PhraseRecorder } from './hand-phrase.js';
+import { timeAdjustedAlpha } from './hand-tracking-clock.js';
 
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -264,6 +265,7 @@ export class HandProtocol {
     this._mudraCode = null;
     this._mudraLatched = false;
     this._lastPalm = null;
+    this._lastSignalAt = null;
     this._lastSwipe = -Infinity;
     this._wasGrabbed = false;
     this._grabLatch = false;
@@ -302,6 +304,7 @@ export class HandProtocol {
     this.held = false;
     this._grabLatch = false;
     this._lastPalm = null;
+    this._lastSignalAt = null;
     this._wasGrabbed = false;
     this._primaryAnchor = null;
     // transient timers cleared, so a returning hand starts a fresh gesture
@@ -398,22 +401,25 @@ export class HandProtocol {
     const m = primary.m;
     const S = this.signals;
     const size = Number.isFinite(m.size) ? m.size : 0.16;
-    S.pitch = lerp(S.pitch, clamp(m.sx), 0.22);
-    S.brightness = lerp(S.brightness, clamp(1 - m.py), 0.18);
-    S.intensity = lerp(S.intensity, clamp((size - 0.075) / 0.22), 0.16);
-    S.pinch = lerp(S.pinch, clamp(m.pinch), 0.25);
+    const elapsedMs = this._lastSignalAt === null ? 1000 / 30 : Math.max(0, (now - this._lastSignalAt) * 1000);
+    this._lastSignalAt = now;
+    const smooth = referenceAlpha => timeAdjustedAlpha(referenceAlpha, elapsedMs);
+    S.pitch = lerp(S.pitch, clamp(m.sx), smooth(0.22));
+    S.brightness = lerp(S.brightness, clamp(1 - m.py), smooth(0.18));
+    S.intensity = lerp(S.intensity, clamp((size - 0.075) / 0.22), smooth(0.16));
+    S.pinch = lerp(S.pinch, clamp(m.pinch), smooth(0.25));
     if (this.observed.length >= 2) {
       const a = this.observed[0].m, b = this.observed[1].m;
       S.span = clamp(Math.hypot(a.sx - b.sx, a.py - b.py));
       S.relation = S.span < 0.20 ? 'UNION' : S.span > 0.52 ? 'EXPAND' : 'WITH';
     } else {
-      S.span = lerp(S.span, 0.18, 0.12);
+      S.span = lerp(S.span, 0.18, smooth(0.12));
       S.relation = 'SOLO';
     }
     if (this._lastPalm) {
       const dt = Math.max(1 / 120, now - this._lastPalm.t);
       const speed = Math.hypot(m.sx - this._lastPalm.x, m.py - this._lastPalm.y) / dt;
-      S.motion = lerp(S.motion, clamp(speed / 2.2), 0.25);
+      S.motion = lerp(S.motion, clamp(speed / 2.2), smooth(0.25));
       if (speed > 1.55 && now - this._lastAccent > 0.42) {
         this._lastAccent = now;
         this._accentUntil = now + 0.28;
