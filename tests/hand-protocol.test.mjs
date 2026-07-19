@@ -517,73 +517,116 @@ test('M-01 is contact plus three extended fingers, not a finger count alone', ()
   assert.equal(inferMudra([contact]).code, null);
 });
 
-// ---- RETURN: the one-handed way back (grammar 2.10) ----
-// Entering an object costs one finger contact with no aiming; leaving it must
-// cost no more. A downward flick drops out to the constellation from anywhere.
+// ---- RETURN: a still pinch lets go (grammar 2.11) ----
+// A pinch means "hold this". Moving while pinched shapes; holding it still asks
+// nothing, so the instrument lets go back to the constellation. Vertical flicks
+// cannot carry the return because every object reads vertical movement.
 
-function swipeFrom(p, station, { dx = 0, dy = 0, dt = 0.1, pose = 'open' } = {}) {
+function inStation(p, station = 0) {
   p.enterStation(station);
-  p.pose = pose;
   p._now = 10;
-  p._lastSwipe = -Infinity;
-  p._lastPalm = { x: 0.5, y: 0.5, t: p._now - dt };
-  const primary = hand({ x: 0.5 + dx, y: 0.5 + dy });
-  primary.pose = pose;
-  p.observed = [primary];
+  p.pose = 'open';
   p.primaryIndex = 0;
-  return primary;
+  return p;
 }
 
-test('a downward flick returns to HOME from anywhere in the frame', () => {
+// hold a still pinch for `seconds`, one frame per 0.1s, returning the protocol
+function holdStillPinch(p, seconds, motion = 0) {
+  const primary = hand({ x: 0.5, y: 0.5, pinch: 0.9 });
+  p.observed = [primary];
+  p._grabLatch = true;
+  for (let t = 0; t <= seconds; t += 0.1) {
+    p._now = 10 + t;
+    p.signals = { ...baseSignals(), motion };
+    p.grabbed = true;
+    if (p._updateReturn()) { if (p.phase === 'home') return p; }
+  }
+  return p;
+}
+
+test('a pinch held still returns to the menu', () => {
   const p = new HandProtocol();
   p.bind(audioDouble());
-  const primary = swipeFrom(p, 0, { dy: 0.30 });   // vy = 3.0, well past 1.60
-  assert.equal(p._updateSwipe(primary), true, 'the flick commits');
-  assert.equal(p.phase, 'home', 'the constellation is back');
-  assert.equal(p.stationIndex, -1, 'no object stays selected');
+  inStation(p, 0);
+  p._returnArmed = true;              // already shaped or released once
+  holdStillPinch(p, 1.0);
+  assert.equal(p.phase, 'home', 'stillness lets go');
+  assert.equal(p.stationIndex, -1);
 });
 
-test('an upward flick is not a verb', () => {
+test('the pinch that entered cannot be the pinch that leaves', () => {
   const p = new HandProtocol();
   p.bind(audioDouble());
-  const primary = swipeFrom(p, 0, { dy: -0.30 });
-  assert.equal(p._updateSwipe(primary), false, 'up commits nothing');
-  assert.equal(p.phase, 'playing', 'the object is still selected');
+  inStation(p, 0);                    // enterStation disarms the return
+  holdStillPinch(p, 1.5);
+  assert.equal(p.phase, 'playing', 'entering then holding still does not eject');
+});
+
+test('moving while pinched shapes and never returns', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  inStation(p, 0);
+  p._returnArmed = true;
+  holdStillPinch(p, 2.0, 0.4);        // clearly moving
+  assert.equal(p.phase, 'playing', 'shaping always wins');
+  assert.equal(p.returnProgress, 0, 'no return is ever previewed while moving');
+});
+
+test('releasing the pinch arms the return and cancels any progress', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  inStation(p, 0);
+  p.grabbed = false;
+  p.signals = { ...baseSignals(), motion: 0 };
+  assert.equal(p._updateReturn(), false, 'an open hand is not returning');
+  assert.equal(p._returnArmed, true, 'releasing arms the next still pinch');
+  assert.equal(p.returnProgress, 0);
+});
+
+test('the return is previewed as a percentage before it commits', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  inStation(p, 0);
+  p._returnArmed = true;
+  const primary = hand({ x: 0.5, y: 0.5, pinch: 0.9 });
+  p.observed = [primary];
+  p.grabbed = true;
+  p.signals = { ...baseSignals(), motion: 0 };
+  p._now = 10; p._updateReturn();
+  p._now = 10.4; p._updateReturn();
+  assert.match(p.intention, /^RETURN \d+%$/, 'the operator sees it coming');
+  assert.ok(p.returnProgress > 0 && p.returnProgress < 1, 'mid-commit, not yet home');
+  assert.equal(p.phase, 'playing');
+});
+
+test('a vertical flick is not a verb — every object reads vertical', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  p.enterStation(0);
+  p.pose = 'open';
+  p._now = 10;
+  p._lastSwipe = -Infinity;
+  p._lastPalm = { x: 0.5, y: 0.5, t: 9.9 };
+  const primary = hand({ x: 0.5, y: 0.8 });   // fast downward
+  p.observed = [primary];
+  p.primaryIndex = 0;
+  assert.equal(p._updateSwipe(primary), false, 'down does not navigate');
+  assert.equal(p.phase, 'playing');
 });
 
 test('a sideways swipe still traverses objects', () => {
   const p = new HandProtocol();
   p.bind(audioDouble());
-  const primary = swipeFrom(p, 0, { dx: 0.30 });
-  assert.equal(p._updateSwipe(primary), true);
-  assert.equal(p.phase, 'playing', 'traversal never leaves the play');
-  assert.equal(p.stationIndex, 1, 'moved to the next object');
-});
-
-test('a fist never navigates', () => {
-  const p = new HandProtocol();
-  p.bind(audioDouble());
-  const primary = swipeFrom(p, 0, { dy: 0.30, pose: 'fist' });
-  assert.equal(p._updateSwipe(primary), false, 'the inscribing hand is left alone');
-  assert.equal(p.phase, 'playing');
-});
-
-test('shaping is never interrupted by navigation', () => {
-  const p = new HandProtocol();
-  p.bind(audioDouble());
   p.enterStation(0);
+  p.pose = 'open';
   p._now = 10;
   p._lastSwipe = -Infinity;
   p._lastPalm = { x: 0.5, y: 0.5, t: 9.9 };
-  p.pose = 'open';
-  // a fast downward move WHILE gripping: _updatePlaying must not offer the swipe
-  const primary = hand({ x: 0.5, y: 0.8, pinch: 0.9 });
+  const primary = hand({ x: 0.8, y: 0.5 });
   p.observed = [primary];
   p.primaryIndex = 0;
-  p._grabLatch = true;
-  p._updatePlaying(primary);
-  assert.equal(p.phase, 'playing', 'a shaping grab cannot be flicked out of');
-  assert.equal(p.grabbed, true, 'the grip survives');
+  assert.equal(p._updateSwipe(primary), true);
+  assert.equal(p.stationIndex, 1, 'moved to the next object');
 });
 
 test('returning with the hand still closed does not re-enter an object', () => {
@@ -592,13 +635,11 @@ test('returning with the hand still closed does not re-enter an object', () => {
   p.enterStation(0);
   p.releaseHome();
   p._now = 11;
-  // the hand that swiped out is still pinched — it must not re-address
   const closed = fingerHand('index');
   p.observed = [closed];
   p.primaryIndex = 0;
   assert.equal(p._updateFingerFacet(closed), false, 'a closed hand cannot choose');
   assert.equal(p.phase, 'home', 'the constellation holds');
-  // opening once re-arms, and the next contact chooses again
   const open = hand({ x: 0.5, y: 0.5 });
   open.lm = null;
   p.observed = [open];

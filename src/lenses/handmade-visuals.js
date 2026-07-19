@@ -164,7 +164,7 @@ function homeTarget(ctx, w, h, protocol) {
   line(ctx, x, y - 7, x, y + 7, PIG.ivory, active ? 0.42 : 0.18);
   text(ctx, 'HOME', x, y + 34, PIG.ash, active ? 0.64 : 0.28, 'center');
   // in the play, the HOME mark is an accelerator — the swipe works anywhere
-  if (active) text(ctx, 'SWIPE DOWN · OR TAP HERE', x, y + 46, PIG.amber, 0.5, 'center');
+  if (active) text(ctx, 'HOLD A PINCH STILL · OR TAP HERE', x, y + 46, PIG.amber, 0.5, 'center');
 }
 
 function stationGlyph(ctx, station, x, y, radius, alpha) {

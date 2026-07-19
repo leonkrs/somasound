@@ -1,6 +1,6 @@
 # SOMA.TONE Hand Grammar
 
-Version 2.10.0 - experimental practitioner protocol (hybrid)
+Version 2.11.0 - experimental practitioner protocol (hybrid)
 
 ## The instrument, not a menu — finger-addressable facets
 
@@ -15,9 +15,10 @@ ADDRESS a facet by which finger meets the thumb:
 HOME is a neutral selector: the acoustic field holds while the hand chooses.
 A finger-pinch there addresses one of four objects. Inside that station, every
 pinch shapes the selected object; opening releases the grip but keeps the
-station. A downward flick returns to the constellation from anywhere in the
-frame — entry costs one finger contact, so leaving may not cost more. The HOME
-mark, the breadcrumb and Esc remain as accelerators.
+station. A pinch held STILL returns to the constellation: moving while pinched
+shapes the object, holding it still asks nothing of it, so the instrument lets
+go. The pinch that entered may not be the pinch that leaves — release or move
+first. The HOME mark, the breadcrumb and Esc remain as accelerators.
 The camera is a threshold with a visible onset: entering HANDMADE opens an iris,
 asks you to present your hand, and locks a TRACKING lamp when it sees one — never
 a silent activation. And the codex draws HANDS, not symbols, for every shape.
@@ -104,9 +105,11 @@ fresh gesture.
 6. **NEXT / PREVIOUS** - release the pinch and swipe horizontally.
 7. **RELEASE** - opening releases the current grip but keeps the station, and
    coarse play continues.
-8. **RETURN** - a downward flick drops out to the constellation from anywhere.
-   The HOME mark, the breadcrumb and Esc are accelerators, not the only route.
-   A returning hand must open once before it can address a new object.
+8. **RETURN** - hold a pinch still for 800 ms and the object lets go, back to
+   the constellation. Shaping always wins, because shaping moves. The pinch that
+   entered cannot leave until it has released or moved once. The HOME mark, the
+   breadcrumb and Esc are accelerators. A returning hand must open once before
+   it can address a new object.
 
 SPACE answers one hand — height sets the room — and a second hand adds echo and
  width. No selected object is ever silent.
@@ -134,7 +137,7 @@ as an additional hand-menu station.
 | thumb-index contact | PINCH / SHAPE | engages above 68%, releases below 55% |
 | closed fist | HOLD | immediate; a 650 ms hold files a state mark |
 | open horizontal movement | NEXT / PREVIOUS | released, directional velocity, 750 ms cooldown |
-| downward flick | RETURN | released, downward velocity, 750 ms cooldown |
+| pinch held still | RETURN | grabbed, motion at rest, 800 ms, previewed as a percentage |
 | open palm at HOME | RETURN (accelerator) | stable inside HOME for 800 ms |
 
 ## The four-layer readout
@@ -341,10 +344,14 @@ safety stage.
   MASTER returns to the desktop bench; menu, fingers, shortcuts, and swipes
   share the same four-object order.
 
-- 2.10 - the return pass: a downward flick drops out to the constellation from
-  anywhere (entry and exit cost the same), a returning hand must open once
-  before it can address again, and SPACE answers one hand (height sets the
-  room) while a second hand adds echo and width.
+- 2.10 - the return pass: a returning hand must open once before it can address
+  again, and SPACE answers one hand (height sets the room) while a second hand
+  adds echo and width.
+- 2.11 - the return finds its gesture: a pinch held STILL lets go. Every object
+  reads vertical movement, so no flick could carry the return without colliding
+  with ordinary play; stillness is the one channel no object uses. One verb —
+  hold — landing on the object at HOME and on its control inside, and releasing
+  when it is asked for nothing.
 - 2.x - hold-window matching in FOLLOW, deeper relations, calibration profiles,
   handedness, mark recall.
 - 3.x - practitioner-authored phrases, scored transitions, validated mudra names,

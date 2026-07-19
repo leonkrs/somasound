@@ -21,7 +21,13 @@ const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2;
 
-export const HAND_GRAMMAR_VERSION = '2.10.0';
+export const HAND_GRAMMAR_VERSION = '2.11.0';
+
+// THE RETURN, in numbers. Set by hand, not by theory — these are the three
+// values that decide whether leaving feels like a gesture or an accident.
+export const RETURN_HOLD = 0.80;    // seconds a still pinch must hold to leave
+export const RETURN_STILL = 0.06;   // smoothed motion at or under this is "still"
+export const RETURN_MOVING = 0.12;  // motion above this counts as having shaped
 
 export const STATIONS = Object.freeze([
   { id: 'aperture', label: 'APERTURE', x: 0.25, y: 0.36, hands: 1, depth: 'FOUNDATION', object: 'FILTER IRIS' },
@@ -86,10 +92,10 @@ export const GRAMMAR_CODEX = Object.freeze([
     note: 'gesture gives meaning; returning develops what was inscribed',
     rows: [
       { glyph: 'enter', name: 'ENTER',        meaning: 'AN INTENTIONAL ACT — ADDRESS ONE STATION, HOLD 700MS' },
-      { glyph: 'pinch', name: 'PINCH / SHAPE', meaning: 'AT HOME IT ADDRESSES; INSIDE, IT SHAPES THE SELECTED OBJECT' },
+      { glyph: 'pinch', name: 'PINCH / SHAPE', meaning: 'AT HOME IT ADDRESSES; INSIDE, MOVING SHAPES AND STILLNESS LEAVES' },
       { glyph: 'fist',  name: 'FIST',         meaning: 'HOLDS NOW — A SHORT HOLD MARKS, A LONG HOLD WRITES THE TRAJECTORY' },
       { glyph: 'swipe', name: 'SWIPE ←→',     meaning: 'TRAVERSAL — MOVE TO THE NEXT OR PREVIOUS OBJECT' },
-      { glyph: 'home',  name: 'SWIPE ↓',      meaning: 'RETURN — DROPS OUT TO THE CONSTELLATION, FROM ANYWHERE' },
+      { glyph: 'home',  name: 'PINCH · STILL',  meaning: 'RETURN — A HELD PINCH THAT ASKS NOTHING LETS GO TO THE MENU' },
       { glyph: 'pose',  name: 'OPEN',         meaning: 'RELEASES THE GRIP AND KEEPS THE OBJECT — COARSE PLAY CONTINUES' },
 
     ],
@@ -244,6 +250,10 @@ export class HandProtocol {
     this._fingerGripping = false;
     this._gripFinger = null;
     this._addressArmed = true;   // a fresh hand may choose immediately
+    // the return: a still pinch leaves, but never the pinch that entered
+    this._returnArmed = false;
+    this._returnSince = 0;
+    this.returnProgress = 0;
     this.note = { midi: SCALE[Math.floor(SCALE.length / 2)], freq: midiToFreq(SCALE[Math.floor(SCALE.length / 2)]), word: 'FIELD' };
     this.values = {
       aperture: { cutoff: 2600, resonance: 1.4 },
@@ -326,6 +336,9 @@ export class HandProtocol {
     this._fingerGripping = false;
     this._gripFinger = null;
     this._addressArmed = false;  // a returning hand opens once before choosing
+    this._returnArmed = false;   // a returning hand does not resume mid-return
+    this._returnSince = 0;
+    this.returnProgress = 0;
     this.signals.motion = 0;
     this.intention = this.phase === 'home' ? 'CHOOSE A STATION' : 'LISTEN';
     this.phrase = 'NO HAND - THE LAST STATE HOLDS';
@@ -617,6 +630,10 @@ export class HandProtocol {
     this.grabbed = false;
     this._grabLatch = false;
     this._wasGrabbed = false;
+    // the pinch that entered may not leave: it must release or move first
+    this._returnArmed = false;
+    this._returnSince = 0;
+    this.returnProgress = 0;
     if (via !== 'PINCH') {
       this._fingerLatch = false;
       this._fingerGripping = false;
@@ -716,6 +733,7 @@ export class HandProtocol {
     this.grabbed = this._grabLatch && this.pose !== 'fist';
     if (this._updateFreeze(primary)) return;
     if (!this.grabbed && this._updateSwipe(primary)) return;
+    if (this._updateReturn()) return;
     if (this.grabbed) {
       this.confidence = this.grabConfidence;
       this.intention = `SHAPE ${this.station.object}`;
@@ -728,6 +746,42 @@ export class HandProtocol {
         : this.station.label + ' FOLLOWS YOUR HAND - PINCH TO SHAPE IT';
     }
     this._wasGrabbed = this.grabbed;
+  }
+
+  // THE RETURN — one verb, released when you stop asking anything of it.
+  //
+  // A pinch means "hold this". Moving while pinched shapes the object; holding
+  // it still asks for nothing, so the instrument lets go all the way back to
+  // the constellation. Shaping always wins, because shaping moves.
+  //
+  // The pinch that entered a station cannot be the pinch that leaves it: the
+  // hand must either release once or move first, or entering would immediately
+  // start counting its way back out.
+  _updateReturn() {
+    if (!this.grabbed) {
+      this._returnArmed = true;          // released — a later still pinch may leave
+      this._returnSince = 0;
+      this.returnProgress = 0;
+      return false;
+    }
+    if (this.signals.motion > RETURN_MOVING) {
+      this._returnArmed = true;          // shaped — the entry pinch is spent
+      this._returnSince = 0;
+      this.returnProgress = 0;
+      return false;
+    }
+    if (!this._returnArmed || this.signals.motion > RETURN_STILL) {
+      this._returnSince = 0;
+      this.returnProgress = 0;
+      return false;
+    }
+    if (!this._returnSince) this._returnSince = this._now;
+    this.returnProgress = clamp((this._now - this._returnSince) / RETURN_HOLD);
+    this.confidence = 0.7 + this.returnProgress * 0.3;
+    this.intention = `RETURN ${Math.round(this.returnProgress * 100)}%`;
+    this.phrase = 'HOLDING STILL — MOVE TO KEEP SHAPING';
+    if (this.returnProgress >= 1) this.releaseHome();
+    return true;
   }
 
   _updateHomeRelease(primary) {
@@ -807,33 +861,17 @@ export class HandProtocol {
     this.phrase = 'A MARK FILED FROM THIS STATE';
   }
 
-  // Swipe is the navigation verb, on two axes. Sideways moves between objects;
-  // DOWN drops out to the neutral constellation — the one-handed way back, with
-  // no target to aim at and no dwell to wait out. Up stays unassigned.
-  //
-  // The caller only offers a swipe while the hand is NOT grabbed, so navigation
-  // can never interrupt shaping. The downward threshold sits above the sideways
-  // one because vertical movement is also ordinary coarse play (in APERTURE it
-  // is the cutoff): only a deliberate flick leaves.
+  // Swipe traverses sideways between objects. It is deliberately NOT the way
+  // out: every object reads vertical movement (APERTURE cutoff, SPACE room,
+  // SPECTRUM amplitude, NODES level), so a downward flick could not be told
+  // apart from ordinary play. The return lives in stillness instead.
   _updateSwipe(primary) {
     if (!this._lastPalm || this._now - this._lastSwipe < 0.75) return false;
     if (this.pose === 'fist') return false;
     const dt = Math.max(1 / 120, this._now - this._lastPalm.t);
     const dx = primary.m.sx - this._lastPalm.x;
-    const dy = primary.m.py - this._lastPalm.y;   // py grows downward
+    const dy = primary.m.py - this._lastPalm.y;
     const vx = dx / dt;
-    const vy = dy / dt;
-
-    // DOWN — return to HOME. Only positive vy commits; upward is not a verb.
-    if (vy >= 1.60 && Math.abs(dy) >= Math.abs(dx) * 1.45) {
-      this._lastSwipe = this._now;
-      this.releaseHome();
-      this.intention = 'RETURN - HOME';
-      this.confidence = clamp(vy / 2.8, 0.72, 1);
-      return true;
-    }
-
-    // SIDEWAYS — traverse to the next or previous object.
     if (Math.abs(vx) < 1.35 || Math.abs(dx) < Math.abs(dy) * 1.45) return false;
     this._lastSwipe = this._now;
     const direction = vx > 0 ? 1 : -1;
