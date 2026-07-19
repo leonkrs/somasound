@@ -1,8 +1,8 @@
 // L-13 HANDMADE - a hybrid dialogue between hands and the sound field.
 //
 // HOME is a neutral selector: the field holds while the hand chooses. Inside a
-// station, horizontal is pitch, vertical is brightness, hand size is intensity,
-// pinch is focus, and a second hand opens relation - all smoothed. On top, a
+// station, movement belongs to one acoustic noun: APERTURE filters, SPACE
+// stretches the room, SPECTRUM sculpts partials, and NODES alone plays pitch. A
 // visible grammar: position enters a station, an object appears, a held pinch
 // SHAPES that one facet, a fist HOLDS the sound and marks the state, a swipe
 // moves on, an open palm at HOME releases. Camera frames stay local and are
@@ -154,7 +154,7 @@ const handmade = {
       this._active = true;
       this._startSensing();
       this._status = 'OBSERVING';
-      this._detail = 'HOME HOLDS - ENTER TO PLAY - PINCH SHAPES - FIST HOLDS';
+      this._detail = 'ONE OBJECT MOVES - PITCH ONLY IN NODES - FIST HOLDS';
     } catch (error) {
       if (request !== this._request) return;
       this._active = false;

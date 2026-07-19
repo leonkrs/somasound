@@ -54,9 +54,12 @@ test('HOME is an acoustically neutral menu while its signals remain readable', (
   p._applyContinuous();
   assert.equal(audio.calls.length, 0, 'searching the menu never changes the sounding field');
   assert.equal(p.phase, 'home');
+  const searching = hand({ x: 0.05, y: 0.95 });
+  p._updateHome(searching);
+  assert.equal(p.intention, 'THE FIELD HOLDS WHILE YOU CHOOSE');
 });
 
-test('entering a station gives hand movement control of the field', () => {
+test('entering APERTURE gives movement only the filter iris', () => {
   const audio = audioDouble();
   const p = new HandProtocol();
   p.bind(audio);
@@ -66,9 +69,82 @@ test('entering a station gives hand movement control of the field', () => {
   p.primaryIndex = 0;
   p.signals = { ...baseSignals(), pitch: 0.7, brightness: 0.3, intensity: 0.6 };
   p._applyContinuous();
-  const names = audio.calls.map(call => call[0]);
-  assert.ok(names.includes('setCutoff'), 'movement modulates after entry');
-  assert.ok(names.includes('setVoice'), 'the entered field is voiced');
+  assert.deepEqual(audio.calls.map(call => call[0]), ['setCutoff', 'setResonance']);
+});
+
+test('the four menu objects own disjoint acoustic surfaces', () => {
+  const cases = [
+    { index: 0, hands: [hand({ x: 0.7, y: 0.3 })], calls: ['setCutoff', 'setResonance'] },
+    { index: 1, hands: [hand({ x: 0.3, y: 0.4 }), hand({ x: 0.7, y: 0.4 })], calls: ['setChamber', 'setEcho', 'setSuiteSpread'] },
+    { index: 2, hands: [hand({ x: 0.7, y: 0.3 })], calls: ['setSculpt', 'setVoice'] },
+    { index: 3, hands: [hand({ x: 0.7, y: 0.3 })], calls: ['setVoice', 'setVoice', 'setVoice'] },
+  ];
+  for (const entry of cases) {
+    const audio = audioDouble();
+    const p = new HandProtocol();
+    p.bind(audio);
+    p.enterStation(entry.index);
+    p.pose = 'open';
+    p.observed = entry.hands;
+    p.primaryIndex = 0;
+    p.signals = { ...baseSignals(), pitch: 0.7, brightness: 0.7, intensity: 0.6, span: 0.55 };
+    p._applyContinuous();
+    assert.deepEqual(audio.calls.map(call => call[0]), entry.calls, p.station.id);
+    if (p.station.id !== 'nodes') {
+      const retunes = audio.calls.filter(call => call[0] === 'setVoice' && Number.isFinite(call[2]?.freq));
+      assert.equal(retunes.length, 0, p.station.id + ' never changes pitch');
+    }
+  }
+});
+
+test('changing menu feature transfers ownership without leaking the previous mapping', () => {
+  const audio = audioDouble();
+  const p = new HandProtocol();
+  p.bind(audio);
+  p.pose = 'open';
+  p.signals = { ...baseSignals(), pitch: 0.6, brightness: 0.8, intensity: 0.5, span: 0.5 };
+
+  p.enterStation(3); // NODES
+  p.observed = [hand({ x: 0.6, y: 0.3 })];
+  p.primaryIndex = 0;
+  p._applyContinuous();
+  assert.ok(audio.calls.some(call => call[0] === 'setVoice' && Number.isFinite(call[2]?.freq)));
+
+  audio.calls.length = 0;
+  p.enterStation(1); // SPACE
+  p.observed = [hand({ x: 0.3, y: 0.4 }), hand({ x: 0.7, y: 0.4 })];
+  p.primaryIndex = 0;
+  p._applyContinuous();
+  assert.deepEqual(audio.calls.map(call => call[0]), ['setChamber', 'setEcho', 'setSuiteSpread']);
+
+  audio.calls.length = 0;
+  p.enterStation(0); // APERTURE
+  p.observed = [hand({ x: 0.6, y: 0.3 })];
+  p.primaryIndex = 0;
+  p._applyContinuous();
+  assert.deepEqual(audio.calls.map(call => call[0]), ['setCutoff', 'setResonance']);
+});
+
+test('two hands create binaural difference only inside NODES', () => {
+  const audio = audioDouble();
+  const p = new HandProtocol();
+  p.bind(audio);
+  p.pose = 'open';
+  p.signals = { ...baseSignals(), pitch: 0.55, intensity: 0.5, span: 0.5 };
+  p.observed = [hand({ x: 0.3, y: 0.4 }), hand({ x: 0.7, y: 0.4 })];
+  p.primaryIndex = 0;
+
+  p.enterStation(3); // NODES
+  p._applyContinuous();
+  assert.ok(audio.calls.some(call => call[0] === 'setBeatMode' && call[1] === 'binaural'));
+  assert.ok(audio.calls.some(call => call[0] === 'setBeat'));
+  assert.equal(Number.isFinite(p.values.nodes.beat), true);
+
+  audio.calls.length = 0;
+  p.enterStation(0); // APERTURE
+  p._applyContinuous();
+  assert.equal(audio.calls.some(call => call[0] === 'setBeat'), false);
+  assert.equal(audio.calls.some(call => call[0] === 'setVoice' && Number.isFinite(call[2]?.freq)), false);
 });
 
 test('signals smooth toward the hand instead of snapping', () => {
@@ -192,7 +268,7 @@ test('a focused aperture grab shapes only the iris parameters', () => {
   p.pose = 'open';
   p._now = 1;
   p._updatePlaying(primary); // station refine only - the bed lives in ingest()
-  assert.deepEqual(audio.calls.map(c => c[0]), ['setCutoff', 'setResonance', 'setDrive']);
+  assert.deepEqual(audio.calls.map(c => c[0]), ['setCutoff', 'setResonance']);
 });
 
 test('a released horizontal swipe navigates without clearing marks', () => {
@@ -206,27 +282,6 @@ test('a released horizontal swipe navigates without clearing marks', () => {
   assert.equal(moved, true);
   assert.equal(p.station.id, 'space');
   assert.equal(p.marks.length, 1);
-});
-
-test('master stays guarded until two hands pinch together', () => {
-  const audio = audioDouble();
-  const p = new HandProtocol();
-  p.bind(audio);
-  p.enterStation(5);
-  p.pose = 'open';
-  p._now = 1;
-  const one = hand({ x: 0.6, y: 0.3, pinch: 0.92 });
-  p.observed = [one];
-  p.primaryIndex = 0;
-  p._updatePlaying(one);
-  assert.equal(p.values.master.armed, false, 'one pinch cannot arm the source');
-  const two = hand({ x: 0.4, y: 0.3, pinch: 0.9 });
-  p.observed = [two, one];
-  p.primaryIndex = 1;
-  p._now = 2;
-  p._updatePlaying(one);
-  assert.equal(audio.calls.filter(c => c[0] === 'setVoice').length, 3);
-  assert.equal(p.values.master.armed, true);
 });
 
 // ---- the four-layer feedback (contract §9) ----
@@ -328,7 +383,7 @@ test('inside a station every finger pinch shapes the selected object instead of 
   const audio = audioDouble();
   const p = new HandProtocol();
   p.bind(audio);
-  p.enterStation(3, 'SHORTCUT'); // SPECTRUM
+  p.enterStation(2, 'SHORTCUT'); // SPECTRUM
   p.pose = 'open';
   const indexPinch = fingerHand('index', 0.7, 0.25); // would address APERTURE at HOME
   p.observed = [indexPinch]; p.primaryIndex = 0; p._now = 1;
@@ -340,13 +395,13 @@ test('inside a station every finger pinch shapes the selected object instead of 
 
 test('an open palm away from HOME stays inside the selected station', () => {
   const p = new HandProtocol();
-  p.enterStation(2); // BINAURAL
+  p.enterStation(2); // SPECTRUM
   p.pose = 'open';
   const open = hand({ x: 0.55, y: 0.55, pinch: 0 });
   p.observed = [open]; p.primaryIndex = 0; p._now = 1;
   p._updatePlaying(open);
   assert.equal(p.phase, 'playing');
-  assert.equal(p.station.id, 'binaural');
+  assert.equal(p.station.id, 'spectrum');
 });
 
 test('a test stub with no landmarks never triggers a finger grip', () => {

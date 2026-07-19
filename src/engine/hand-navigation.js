@@ -2,8 +2,9 @@ import { STATIONS } from './hand-protocol.js';
 
 export function handStationShortcutIndex(event) {
   if (!event?.shiftKey) return -1;
-  const match = /^Digit([1-6])$/.exec(event.code || '');
-  return match ? Number(match[1]) - 1 : -1;
+  const match = /^Digit([1-9])$/.exec(event.code || '');
+  const index = match ? Number(match[1]) - 1 : -1;
+  return index >= 0 && index < STATIONS.length ? index : -1;
 }
 
 export function handStationAtPoint(x, y, width, height) {

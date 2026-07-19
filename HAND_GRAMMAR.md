@@ -1,6 +1,6 @@
 # SOMA.TONE Hand Grammar
 
-Version 2.8.0 - experimental practitioner protocol (hybrid)
+Version 2.9.0 - experimental practitioner protocol (hybrid)
 
 ## The instrument, not a menu — finger-addressable facets
 
@@ -13,11 +13,9 @@ ADDRESS a facet by which finger meets the thumb:
 - **pinky → NODES** (the voice constellation)
 
 HOME is a neutral selector: the acoustic field holds while the hand chooses.
-A finger-pinch there addresses one facet. Inside that station, every pinch shapes
-the selected object; opening releases the grip but keeps the station. Only OPEN
-at HOME, the breadcrumb, or `Esc` returns to the constellation. BINAURAL and
-MASTER remain the two-hand, relational/guarded facets.
-
+A finger-pinch there addresses one of four objects. Inside that station, every
+pinch shapes the selected object; opening releases the grip but keeps the
+station. Only OPEN at HOME, the breadcrumb, or Esc returns to the constellation.
 The camera is a threshold with a visible onset: entering HANDMADE opens an iris,
 asks you to present your hand, and locks a TRACKING lamp when it sees one — never
 a silent activation. And the codex draws HANDS, not symbols, for every shape.
@@ -29,11 +27,9 @@ to neutral HOME. No per-mode escape to remember. (The instrument speaks in
 engraved abstractions and drawn line-art — never emoji.)
 
 The visible station strip and HOME constellation are deterministic touch targets.
-`Shift+1` through `Shift+6` address APERTURE, SPACE, BINAURAL, SPECTRUM, NODES,
-and MASTER in that order. `Esc` performs the same single back-step as the
-breadcrumb. These are alternate ways to play the existing grammar, not new
-states or verbs.
-
+Shift+1 through Shift+4 address APERTURE, SPACE, SPECTRUM, and NODES in that
+order. Esc performs the same single back-step as the breadcrumb. These are
+alternate ways to play the existing grammar, not new states or verbs.
 
 ## The eight laws
 
@@ -42,7 +38,7 @@ with. The whole grammar reduces to eight sentences:
 
 1. HOME holds the field; entering a station lets the hand play.
 2. Enter a station to shape one thing.
-3. Movement changes continuously; gesture gives the movement meaning.
+3. Movement changes only the selected object; gesture gives it meaning.
 4. Release leaves the sound where you placed it.
 5. No hand lets the last state live.
 6. A fist writes the state or the movement into memory.
@@ -65,29 +61,31 @@ STATION      movement plays; pinch shapes the selected object with precision
 The HOME layer makes navigation stable. The station layer lets movement sound
 only after an object has been intentionally selected.
 
-## The continuous layer (active inside an entered station)
+## The object-owned layer (active inside an entered station)
 
 HOME never changes the sounding field. Tracking, hover, and gesture confidence
 remain visible there, but motion is acoustically inert until a station is entered.
 
-Every axis is smoothed, so jitter does not destabilise the sound:
+Every sensor signal is smoothed, but there is no shared acoustic bed underneath
+the stations. The selected object is the only consumer:
 
-| Signal | Source | Effect |
-|---|---|---|
-| pitch | horizontal position of the primary hand | carrier note (A aeolian, three registers) |
-| brightness | vertical position | filter cutoff |
-| intensity | hand size (nearer = larger) | voice level / drive |
-| focus | pinch (thumb-index) | resonance |
-| relation / space | two-hand span | chamber, echo, stereo width |
-| accent | fast motion | one struck transient per gesture |
-| chord | pose | VOICE / FIFTH / TRIAD / FIELD / LIFT / SUSPEND / WIDE |
+| Object | Coarse movement | Pinched shaping | Explicit refusal |
+|---|---|---|---|
+| APERTURE | hand position moves the filter iris | cutoff and resonance | never changes pitch, room, or level |
+| SPACE | two-hand span stretches the room | chamber, echo, and width | never changes pitch or spectrum |
+| SPECTRUM | position addresses the partial comb | partial and amplitude | never changes pitch, filter, or room |
+| NODES | horizontal position and pose play root and chord | one voice node: pitch, level, and pan | the only object allowed to retune voices |
+
+With two hands in NODES, their span sets the binaural frequency difference while
+the current NODES carrier remains the tonal source. BINAURAL is a relationship,
+not a fifth station. MASTER remains on the desktop bench, not in the hand menu.
 
 The primary (intent) hand stays stable when hands cross - it is tracked by
 continuity, not by which hand is on the right. When tracking is lost the last
 sound holds and every transient timer resets, so a returning hand starts a
 fresh gesture.
 
-## The station grammar (on top of the bed)
+## The station grammar (exclusive ownership)
 
 1. **ENTER** - hold **one** hand inside a visible station for 700 ms. Every
    station is entered with a single hand.
@@ -95,36 +93,37 @@ fresh gesture.
 3. **PINCH** - at HOME, a finger-pinch addresses its facet. Inside a station,
    every pinch shapes the selected object; it cannot silently select another.
    The grab uses hysteresis: it engages above 68% contact and releases below 55%.
-4. **SHAPE** - movement changes only the active object, at higher precision than
-   the bed; the bed continues to carry everything else.
+4. **SHAPE** - movement changes only the active object, at higher precision;
+   every other acoustic parameter holds.
 5. **HOLD -> MARK** - a closed fist immediately **holds** the current sound
-   (the bed stops moving it). Keeping the fist closed for 650 ms files a visible
-   **state mark**. Recall is not implemented yet. A fist does not create an
-   sounding layer; it holds and marks.
+   (the selected object stops moving). Keeping the fist closed for 650 ms files
+   a visible **state mark**. Recall is not implemented yet. A fist does not
+   create an independent sounding layer; it holds and marks.
 6. **NEXT / PREVIOUS** - release the pinch and swipe horizontally.
 7. **RELEASE / HOME** - opening releases the current grip but keeps the station.
    Hold an open palm over the visible HOME mark for 800 ms to return.
 
-Relational objects (SPACE, BINAURAL, MASTER) are entered with one hand and
-*followed* by it, but they need a **second hand** to be shaped. MASTER also
-requires two simultaneous pinches, so it can never move by accident.
+SPACE is entered with one hand but requires a second hand to stretch the room.
+NODES accepts one hand for root and chord; a second hand turns it into a
+binaural/relational pair. APERTURE and SPECTRUM remain one-hand objects.
 
 ## Station dictionary
 
 | Station | Enter | Object | Shape | Complexity |
 |---|---|---|---|---|
-| APERTURE | one hand | filter iris | vertical = cutoff, horizontal = resonance, openness = gentle drive | foundation |
-| SPACE | one hand, two to shape | room | span = chamber, height = echo, shared centre = width | relational |
-| BINAURAL | one hand, two to shape | twin field | span = beat difference, shared height = carrier | relational |
-| SPECTRUM | one hand | partial comb | horizontal = partial, vertical = amplitude | deep |
-| NODES | one hand | voice constellation | pinch nearest node; horizontal = pitch/pan, vertical = level | emergent |
-| MASTER | one hand, two pinches to arm | source | shared height = bounded bank level | guarded |
+| APERTURE | index pinch / Shift+1 | filter iris | vertical = cutoff, horizontal = resonance | foundation |
+| SPACE | middle pinch / Shift+2, two hands to shape | room | span = chamber, height = echo, shared centre = width | relational |
+| SPECTRUM | ring pinch / Shift+3 | partial comb | horizontal = partial, vertical = amplitude | deep |
+| NODES | pinky pinch / Shift+4 | voice constellation | pose = chord; horizontal = root; pinched node = pitch, pan, level; two-hand span = binaural difference | emergent |
+
+BINAURAL is a NODES relation. MASTER stays on the desktop bench. Neither appears
+as an additional hand-menu station.
 
 ## Universal gesture dictionary
 
 | Form | Meaning | Commit rule |
 |---|---|---|
-| a present hand | PLAY | continuous and immediate, smoothed |
+| a present hand inside a station | PLAY | continuous, smoothed, and owned by that object |
 | one hand held in a station | ENTER | inside the boundary for 700 ms |
 | thumb-index contact | PINCH / SHAPE | engages above 68%, releases below 55% |
 | closed fist | HOLD | immediate; a 650 ms hold files a state mark |
@@ -144,8 +143,9 @@ PINCH 82% — APERTURE · FILTER IRIS — IRIS 2600 HZ · Q 1.4
 ```
 
 The believed gesture is one of MOVE, ENTER, PINCH, HOLD, RELEASE (the grammar's
-verbs). The object is the chord and note at home, or the entered station and its
-control. The parameter is the live value, in units - a measurement, never a mood.
+verbs). The object is FIELD HOLDS at HOME, or the entered station and its
+control. The parameter is the live value, in units - a measurement, never a
+mood.
 The line never disappears: a lost hand reads `NO HAND - THE LAST STATE HOLDS`,
 and a contact hovering inside the pinch hysteresis band reads
 `UNCERTAIN - HOLD THE SHAPE` rather than guessing a glyph.
@@ -153,7 +153,7 @@ and a contact hovering inside the pinch hysteresis band reads
 ## The codex
 
 The grammar dictionary is one tap away, on the `⌗ CODEX` tab. It renders as a
-plate from the manual - the continuous layer, the shaping grammar, every station,
+plate from the manual - object ownership, the shaping grammar, every station,
 and the mudra layer, each with a schematic glyph and a one-line meaning. It reads
 from the same table the engine acts on (`GRAMMAR_CODEX` in `hand-protocol.js`),
 so the manual can never drift from the instrument, and the row for whatever the
@@ -209,28 +209,34 @@ a rhythm game; it is motion notation - oscilloscope poetry, every line a force:
 
 ## RELATION - the second hand (law 7)
 
-The second hand is a relationship, not a second control. Its POSE names which of
-three - deliberately only three - and a bridge drawn between the hands shows it.
-The relation shapes the entered field:
+The second hand is a relationship, not a global second control. Its acoustic
+meaning is scoped by the selected object:
 
-- **MIRROR** (second hand open) - a symmetric field: the span between the hands
-  opens the stereo width, the two hands poles of one thing.
-- **COUNTERPOINT** (second hand pinch) - an independent partner voice: the second
-  hand plays its own line (its horizontal is pitch, its height is level), a real
-  two-voice counterpoint over the primary's chord.
-- **BIND** (second hand fist) - the interval between the two is captured once,
-  then the partner LOCKS to the primary and both move in parallel: two states
-  evolving together. Opening the fist forgets the lock.
+- **SPACE** - the distance between hands stretches chamber, echo, and width.
+- **NODES / MIRROR** - an open second hand widens the node field without
+  inventing another pitch outside NODES.
+- **NODES / COUNTERPOINT** - a pinched second hand plays an independent partner
+  node.
+- **NODES / BIND** - a fisted second hand captures the interval and follows the
+  primary at that ratio.
+- **NODES / BINAURAL DIFFERENCE** - two-hand span sets the beat difference; the
+  carrier remains the current NODES tone.
 
-Three relations, no more - enough to speak, small enough to keep the immediacy.
+APERTURE and SPECTRUM ignore relational acoustic mapping. The bridge may remain
+visible as tracking feedback, but it cannot alter parameters those objects do
+not own.
+
+Three relation poses, no more - enough to speak, small enough to keep the
+immediacy.
 
 ## FOLLOW - the phrase as an exercise
 
 `▷▷ FOLLOW PHRASE` turns replay into a challenge. A ghost leads along the phrase
 at its recorded tempo; you chase it with your hand. Here the ghost does NOT drive
-the sound - your own hand plays the bed, so following the ghost RECREATES the
-phrase's sound. A lock line brightens as you close on the moving target, and an
-accuracy meter reads how much of the phrase you traced on-path.
+the sound - your own hand plays the selected object, so following the ghost
+RECREATES the phrase's sound. A lock line brightens as you close on the
+moving target, and an accuracy meter reads how much of the phrase you traced
+on-path.
 
 It is a somatic exercise, not a rhythm game: no misses, no combos - a calm meter
 and a quiet verdict. A faithful trace reads `TRACED - THE PHRASE DEEPENS` and
@@ -264,7 +270,7 @@ and duration rather than a finger count alone.
 | Code | Provisional form | Meaning | Current effect |
 |---|---|---|---|
 | M-01 | thumb-index contact with the other three fingers extended | FOCUS | four seconds of quantized, precise shaping |
-| M-02 | two open hands close together in a symmetric relation | UNION | four seconds of relational emphasis; from HOME it enters BINAURAL |
+| M-02 | two open hands close together in a symmetric relation | UNION | four seconds of relational emphasis; from HOME it enters SPACE |
 
 The neutral codes are deliberate. They are not claims about the meaning of a
 traditional or sacred mudra.
@@ -273,7 +279,11 @@ traditional or sacred mudra.
 
 - HOME never changes the sounding field; an entered station lets the present
   hand shape it continuously and smoothly.
-- A station may sharpen only the parameters its object owns.
+- A station may change only the parameters its object owns; there is no global
+  pitch/chord layer beneath it.
+- NODES is the only object allowed to retune voices or name a chord.
+- Binaural difference belongs to a two-hand NODES relation, never a
+  carrier-changing station.
 - The grab, the hold, the mark and the inscription are previewed with a percentage.
 - The last sound holds when tracking is lost, and transient timers reset.
 - A fist holds, marks the state, and inscribes the trajectory; it never claims an
@@ -291,9 +301,9 @@ traditional or sacred mudra.
 
 The camera is an on-device sensor, not an image source. Frames are never drawn
 inside the instrument and are not uploaded. The sensor starts only after an
-explicit press in HANDMADE and stops when the lens is left. BINAURAL stays
-labelled for headphones; MASTER is bounded to existing voice levels and the
-engine limiter remains the final safety stage.
+explicit press in HANDMADE and stops when the lens is left. Binaural relations
+remain labelled for headphones, and the engine limiter remains the final
+safety stage.
 
 ## Growth path
 
@@ -319,6 +329,11 @@ engine limiter remains the final safety stage.
 - 2.8 - HOME becomes an acoustically neutral selector. HOME-only finger
   addressing selects the noun; the entered station owns every later pinch;
   opening releases the grip, while only OPEN at HOME returns.
+- 2.9 - the acoustic ownership pass: four hand objects only; pitch and chord
+  move exclusively in NODES; BINAURAL becomes a two-hand NODES relation;
+  MASTER returns to the desktop bench; menu, fingers, shortcuts, and swipes
+  share the same four-object order.
+
 - 2.x - hold-window matching in FOLLOW, deeper relations, calibration profiles,
   handedness, mark recall.
 - 3.x - practitioner-authored phrases, scored transitions, validated mudra names,

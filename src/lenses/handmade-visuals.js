@@ -19,10 +19,8 @@ import { handStationStripRects } from '../engine/hand-navigation.js';
 const COLORS = {
   aperture: PIG.amber,
   space: PIG.copper,
-  binaural: PIG.dust,
   spectrum: PIG.sage,
   nodes: PIG.ivory,
-  master: PIG.iron,
 };
 
 const FONT = '9px monospace';
@@ -166,7 +164,7 @@ function homeTarget(ctx, w, h, protocol) {
   line(ctx, x, y - 7, x, y + 7, PIG.ivory, active ? 0.42 : 0.18);
   text(ctx, 'HOME', x, y + 34, PIG.ash, active ? 0.64 : 0.28, 'center');
   // in the play, the HOME mark is the door back to the menu — say so
-  if (active) text(ctx, 'OPEN PALM HERE · TAP → HOLD FIELD', x, y + 46, PIG.amber, 0.5, 'center');
+  if (active) text(ctx, 'OPEN / TAP → HOME', x, y + 46, PIG.amber, 0.5, 'center');
 }
 
 function stationGlyph(ctx, station, x, y, radius, alpha) {
@@ -184,10 +182,6 @@ function stationGlyph(ctx, station, x, y, radius, alpha) {
     ctx.strokeStyle = wash(color, alpha);
     ctx.strokeRect(x - r, y - r * 0.62, r * 2, r * 1.24);
     ctx.strokeRect(x - r * 0.55, y - r * 0.34, r * 1.1, r * 0.68);
-  } else if (station.id === 'binaural') {
-    ring(ctx, x - radius * 0.48, y, radius * 0.55, color, alpha);
-    ring(ctx, x + radius * 0.48, y, radius * 0.55, color, alpha);
-    line(ctx, x - radius * 0.15, y, x + radius * 0.15, y, color, alpha);
   } else if (station.id === 'spectrum') {
     for (let i = 0; i < 7; i++) {
       const bh = radius * (0.35 + (i % 3) * 0.26);
@@ -210,7 +204,7 @@ function stationGlyph(ctx, station, x, y, radius, alpha) {
 function stationHome(ctx, w, h, protocol) {
   const mobile = w < 650;
   text(ctx, 'CHOOSE ONE SOUND OBJECT', w / 2, mobile ? 52 : 66, PIG.ivory, 0.92, 'center', BIG_FONT);
-  text(ctx, 'FIELD HOLDS · ENTER A STATION TO PLAY · SHIFT 1–6 SELECTS', w / 2, mobile ? 72 : 88, PIG.ash, 0.66, 'center');
+  text(ctx, 'FIELD HOLDS · FOUR OBJECTS · SHIFT 1–4 SELECTS', w / 2, mobile ? 72 : 88, PIG.ash, 0.66, 'center');
   STATIONS.forEach((station, index) => {
     const x = w * station.x;
     const y = h * station.y;
@@ -225,8 +219,7 @@ function stationHome(ctx, w, h, protocol) {
     // the finger that addresses this facet — engraved plainly, the legend for
     // the instrument (an abstraction, never an emoji)
     const finger = STATION_FINGER[station.id];
-    if (finger && lit) text(ctx, 'PINCH ' + finger, x, y + radius + 31, COLORS[station.id], 0.8, 'center');
-    else if (!finger && lit && !mobile) text(ctx, station.hands + ' HANDS · ' + station.depth, x, y + radius + 31, PIG.ash, 0.62, 'center');
+    if (finger && (!mobile || lit)) text(ctx, 'PINCH ' + finger, x, y + radius + 31, COLORS[station.id], lit ? 0.8 : 0.44, 'center');
   });
 }
 
@@ -240,7 +233,8 @@ function drawStationStrip(ctx, w, h, protocol) {
     ctx.strokeStyle = wash(active ? color : PIG.ash, active ? 0.82 : 0.24);
     ctx.lineWidth = active ? 1.5 : 1;
     ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
-    const label = mobile ? String(rect.index + 1) : (rect.index + 1) + ' ' + rect.station.label;
+    const finger = STATION_FINGER[rect.station.id];
+    const label = mobile ? String(rect.index + 1) : (rect.index + 1) + ' ' + rect.station.label + ' · ' + finger;
     text(ctx, label, rect.x + rect.w / 2, rect.y + 16,
       active ? color : PIG.ivoryDim, active ? 0.95 : 0.56, 'center', '9px monospace');
   });
@@ -283,21 +277,6 @@ function drawSpace(ctx, w, h, protocol) {
   text(ctx, `ROOM ${Math.round(value.chamber * 100)} / ECHO ${Math.round(value.echo * 100)}`, cx, cy + depth * 0.72 + 32, PIG.ivory, 0.72, 'center');
 }
 
-function drawBinaural(ctx, w, h, protocol, s) {
-  const value = protocol.values.binaural;
-  const cx = w * 0.55, cy = h * 0.46;
-  const separation = 55 + value.beat * 4.5;
-  const pulse = 4 + Math.sin(s.t * value.beat * TAU) * 3;
-  ring(ctx, cx - separation, cy, 48 + pulse, PIG.dust, 0.42, 1.5);
-  ring(ctx, cx + separation, cy, 48 - pulse, PIG.dust, 0.42, 1.5);
-  star(ctx, cx - separation, cy, 6, PIG.dust, 0.85);
-  star(ctx, cx + separation, cy, 6, PIG.dust, 0.85);
-  line(ctx, cx - separation + 50, cy, cx + separation - 50, cy, PIG.dust, 0.36);
-  ring(ctx, cx, cy, 12 + Math.abs(pulse), PIG.ivory, 0.32);
-  text(ctx, `${value.beat.toFixed(1)} HZ DIFFERENCE`, cx, cy + 82, PIG.ivory, 0.78, 'center');
-  text(ctx, `${value.carrier.toFixed(1)} HZ CARRIER / HEADPHONES`, cx, cy + 100, PIG.ash, 0.58, 'center');
-}
-
 function drawSpectrum(ctx, w, h, protocol) {
   const cx = w * 0.55, base = h * 0.61;
   const width = Math.min(w * 0.50, 540);
@@ -327,27 +306,18 @@ function drawNodes(ctx, w, h, protocol) {
     star(ctx, x, y, selected ? 7 : 5, selected ? PIG.amber : PIG.ivory, selected ? 0.95 : 0.66);
     text(ctx, `N${index + 1} ${node.freq.toFixed(1)}`, x, y + 35, selected ? PIG.amber : PIG.ash, selected ? 0.82 : 0.52, 'center');
   });
-}
-
-function drawMaster(ctx, w, h, protocol, s) {
-  const value = protocol.values.master;
-  const cx = w * 0.55, cy = h * 0.46;
-  const radius = 54 + value.level * 92;
-  ring(ctx, cx, cy, radius, value.armed ? PIG.iron : PIG.ash, value.armed ? 0.68 : 0.24, value.armed ? 2 : 1);
-  ring(ctx, cx, cy, radius * 0.62, PIG.iron, value.armed ? 0.38 : 0.16);
-  line(ctx, cx, cy + radius * 0.65, cx, cy - radius * 0.65, PIG.iron, value.armed ? 0.74 : 0.26, 3);
-  star(ctx, cx, cy, 8 + s.amp * 12, PIG.iron, value.armed ? 0.92 : 0.38);
-  text(ctx, value.armed ? `MASTER ${Math.round(value.level * 100)}` : 'GUARDED', cx, cy + radius + 30, value.armed ? PIG.iron : PIG.ash, 0.76, 'center');
+  if (protocol.observed.length >= 2) {
+    text(ctx, 'BINAURAL · ' + protocol.values.nodes.beat.toFixed(1) + ' HZ DIFFERENCE',
+      w * 0.55, h * 0.78, PIG.dust, 0.68, 'center');
+  }
 }
 
 function activeObject(ctx, w, h, protocol, s) {
   if (!protocol.station) return;
   if (protocol.station.id === 'aperture') drawAperture(ctx, w, h, protocol, s);
   else if (protocol.station.id === 'space') drawSpace(ctx, w, h, protocol);
-  else if (protocol.station.id === 'binaural') drawBinaural(ctx, w, h, protocol, s);
   else if (protocol.station.id === 'spectrum') drawSpectrum(ctx, w, h, protocol);
   else if (protocol.station.id === 'nodes') drawNodes(ctx, w, h, protocol);
-  else drawMaster(ctx, w, h, protocol, s);
 }
 
 function stateMarks(ctx, w, h, protocol) {

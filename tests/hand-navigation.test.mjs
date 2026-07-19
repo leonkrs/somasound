@@ -13,12 +13,17 @@ import {
   clearTraceButtonRect,
 } from '../src/lenses/handmade-visuals.js';
 
-test('Shift+1 through Shift+6 map directly to the existing station order', () => {
+test('the menu exposes exactly the four finger-addressable acoustic objects', () => {
+  assert.deepEqual(STATIONS.map(station => station.id), ['aperture', 'space', 'spectrum', 'nodes']);
+});
+
+test('Shift+1 through Shift+4 map directly to the four playable objects', () => {
   STATIONS.forEach((station, index) => {
     assert.equal(handStationShortcutIndex({ shiftKey: true, code: 'Digit' + (index + 1) }), index, station.id);
   });
   assert.equal(handStationShortcutIndex({ shiftKey: false, code: 'Digit1' }), -1);
-  assert.equal(handStationShortcutIndex({ shiftKey: true, code: 'Digit7' }), -1);
+  assert.equal(handStationShortcutIndex({ shiftKey: true, code: 'Digit5' }), -1);
+  assert.equal(handStationShortcutIndex({ shiftKey: true, code: 'Digit6' }), -1);
 });
 
 test('the visible home constellation has deterministic touch targets', () => {
