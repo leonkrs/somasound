@@ -611,6 +611,7 @@ function cutoffToVeil(c) {
 function enterChamber(name) {
   inChamber = true;
   document.body.classList.add('chamber');
+  enterChamberBtn.setAttribute('aria-pressed', 'true');
   chamberBar.hidden = false;
   if (name) chamberName.textContent = name;
   chamberVeil.value = String(Math.round(cutoffToVeil(audio.cutoff)));
@@ -620,6 +621,7 @@ function enterChamber(name) {
 function exitChamber() {
   inChamber = false;
   document.body.classList.remove('chamber');
+  enterChamberBtn.setAttribute('aria-pressed', 'false');
   chamberBar.hidden = true;
   requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
 }
@@ -638,7 +640,9 @@ chamberVeil.addEventListener('input', e =>
 chamberEngageBtn.addEventListener('click', () => { engageBtn.click(); setTimeout(syncChamber, 30); });
 chamberBenchBtn.addEventListener('click', exitChamber);
 enterChamberBtn.addEventListener('click', () =>
-  enterChamber(mode === 'session' ? sessionBadgeName.textContent : 'CHAMBER'));
+  enterChamber(mode === 'session'
+    ? sessionBadgeName.textContent
+    : `${LENSES[active].id} · ${LENSES[active].name}`));
 chamberSeal.addEventListener('click', async () => {
   const r = captureRecipe();
   r.name = chamberName.textContent || 'SEALED MOMENT';
@@ -1127,9 +1131,12 @@ window.addEventListener('drop', async e => {
 window.addEventListener('keydown', e => {
   if (e.target.matches?.('input, textarea, select, [contenteditable]')) return;
   if (LENSES[active].onKey?.(e)) { e.preventDefault(); return; }
+  if (e.key === 'Escape' && inChamber) { e.preventDefault(); exitChamber(); return; }
   if (e.key === 'Escape' && mode === 'session') { e.preventDefault(); exitSession(); return; }
   // SPACE (engage) and every lens remain available inside a catalogue field.
   if (e.code === 'Space') { e.preventDefault(); toggleEngage(); return; }
+  // OBSERVE holds one surface for an audience; shaping stays on its quiet bar.
+  if (inChamber) return;
   const n = parseInt(e.key, 10);
   if (n >= 1 && n <= LENSES.length && LENSES[n - 1].id !== HIDDEN_LENS) setLens(n - 1);
   else if (e.key === '0' && LENSES.length >= 10) setLens(9);
@@ -1533,18 +1540,32 @@ saveMixBtn.addEventListener('click', () => withRenderLock(saveMixBtn, async () =
 // Recorded straight to PCM and exported as WAV, like the mix and stems.
 const tapeBtn = document.getElementById('tape');
 tapeBtn.addEventListener('click', async () => {
+  if (tapeBtn.dataset.busy) return;
   if (audio.taping) {
     const buf = audio.stopTape();
-    tapeBtn.textContent = 'TAPE';
     tapeBtn.classList.remove('taping');
-    if (buf) {
-      try {
-        const name = `somatone-take-${stamp()}.wav`;
-        const saved = await deliver(encodeWav(buf), name, 'audio/wav', 'recordings');
-        showDesktopStatus(saved.renamed ? `FILED AS ${saved.name}` : `FILED · ${saved.name}`, 'ok');
-      } catch (error) {
-        showOperationError(error, 'The lossless tape could not be delivered.');
-      }
+    if (!buf) {
+      tapeBtn.textContent = 'EMPTY';
+      showDesktopStatus('NO TAPE WAS CAPTURED', 'info', 5000);
+      setTimeout(() => { tapeBtn.textContent = 'TAPE'; }, 2600);
+      return;
+    }
+    tapeBtn.dataset.busy = '1';
+    tapeBtn.textContent = 'FILING…';
+    try {
+      const name = `somatone-take-${stamp()}.wav`;
+      const saved = await deliver(encodeWav(buf), name, 'audio/wav', 'recordings');
+      const receipt = saved.renamed ? `FILED AS ${saved.name}` : `FILED · ${saved.name}`;
+      tapeBtn.textContent = 'FILED';
+      showDesktopStatus(isDesktop() ? `${receipt} · RECORDINGS` : `DOWNLOADED · ${saved.name}`, 'ok', 8000);
+    } catch (error) {
+      tapeBtn.textContent = 'FAILED';
+      showOperationError(error, 'The lossless tape could not be delivered.');
+    } finally {
+      setTimeout(() => {
+        tapeBtn.textContent = 'TAPE';
+        delete tapeBtn.dataset.busy;
+      }, 3200);
     }
     return;
   }
