@@ -4,7 +4,19 @@ Checkpoint updated 2026-07-19 after the HANDMADE acoustic-ownership pass.
 
 ## First instruction tomorrow
 
-Read this file completely before editing. Install and physically test the new HANDMADE 2.9 Windows build first. The next session is a refinement and observation pass, not another expansion pass. Do not add another interaction layer until the four acoustic objects have been played and observed.
+Read docs/CLAUDE_HANDMADE_FLOW_ARBITRATION.md completely before editing. HANDMADE 2.9 has now been physically played: acoustic ownership improved, but the hand can no longer return to the general menu fluidly and the instrument feels dead. Claude must arbitrate the state machine read-only before anyone edits code.
+
+## Immediate physical correction — 2.9
+
+The fresh 2.9 installed build has been played.
+
+- Keep the thesis: pitch and chord belong only to NODES; HOME stays acoustically neutral.
+- The regression is flow: inside APERTURE, index-thumb contact is captured as SHAPE and no longer provides the embodied return to the general menu.
+- The operator moved from chaotic to dead and reports that the instrument can no longer be played fluidly.
+- SPACE may add to the deadness because one hand selects it but produces no acoustic change until a second hand appears.
+- Do not revert acoustic ownership. Resolve MENU versus SHAPE as a state-machine problem.
+- Dedicated Claude prompt: docs/CLAUDE_HANDMADE_FLOW_ARBITRATION.md.
+- Claude's first response must be a proposal with transitions, failure modes, tests, and a physical acceptance script. No code before approval.
 
 ## Repository state
 
@@ -50,7 +62,7 @@ Physically verified on the prior installed 2.8 build:
 - Second-hand recognition still felt weak in the physical test.
 - This observation caused the 2.9 ownership pass.
 
-Implemented and automatically tested, but not yet physically verified in the fresh 2.9 installer:
+Automatically tested in 2.9, but not yet individually confirmed through the full physical checklist:
 
 - HOME is fully acoustically neutral, including its feedback copy.
 - The hand menu contains four objects only: APERTURE, SPACE, SPECTRUM, NODES.
@@ -61,9 +73,8 @@ Implemented and automatically tested, but not yet physically verified in the fre
 - NODES alone changes root, chord, voice pitch, level, and pan.
 - BINAURAL is a two-hand relation inside NODES, not a separate station.
 - MASTER remains on the desktop bench, not in the hand menu.
-- Installed behavior of this exact build.
 
-Do not describe the 2.9 behavior as physically verified until it has been installed and tested with the camera, hands, mouse, and sound.
+Describe only the observations above as physically verified. The individual station mappings and complete acceptance checklist remain unverified until tested deliberately.
 
 ## HANDMADE 2.9 — governing boundary
 
