@@ -28,6 +28,12 @@ steps out one level — overlays first, then modes, then the gripped facet, back
 the general bed. No per-mode escape to remember. (The instrument speaks in
 engraved abstractions and drawn line-art — never emoji.)
 
+The visible station strip and HOME constellation are deterministic touch targets.
+`Shift+1` through `Shift+6` address APERTURE, SPACE, BINAURAL, SPECTRUM, NODES,
+and MASTER in that order. `Esc` performs the same single back-step as the
+breadcrumb. These are alternate ways to play the existing grammar, not new
+states or verbs.
+
 
 ## The eight laws
 
