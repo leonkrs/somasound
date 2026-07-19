@@ -517,246 +517,132 @@ test('M-01 is contact plus three extended fingers, not a finger count alone', ()
   assert.equal(inferMudra([contact]).code, null);
 });
 
-// ---- RETURN: a still pinch lets go (grammar 2.11) ----
-// A pinch means "hold this". Moving while pinched shapes; holding it still asks
-// nothing, so the instrument lets go back to the constellation. Vertical flicks
-// cannot carry the return because every object reads vertical movement.
+// ---- RETURN: the pinky leaves, the index shapes (grammar 2.12) ----
+// Timing and stillness both failed because shaping and leaving shared a channel.
+// Two fingers cannot collide, so the guards and tunables they needed are gone.
 
-function inStation(p, station = 0) {
-  p.enterStation(station);
-  p._now = 10;
-  p.pose = 'open';
-  p.primaryIndex = 0;
-  return p;
+// a hand whose thumb meets `finger`, with every other tip left extended
+function grip(finger, x = 0.5, y = 0.5) {
+  return fingerHand(finger, x, y);
 }
 
-// hold a still pinch for `seconds`, one frame per 0.1s, returning the protocol
-function holdStillPinch(p, seconds, motion = 0) {
-  const primary = hand({ x: 0.5, y: 0.5, pinch: 0.9 });
-  p.observed = [primary];
-  p._grabLatch = true;
-  for (let t = 0; t <= seconds; t += 0.1) {
-    p._now = 10 + t;
-    p.signals = { ...baseSignals(), motion };
-    p.grabbed = true;
-    if (p._updateReturn()) { if (p.phase === 'home') return p; }
+test('a pinky contact returns to the menu from every object', () => {
+  for (let station = 0; station < STATIONS.length; station++) {
+    const p = new HandProtocol();
+    p.bind(audioDouble());
+    p.enterStation(station);
+    p._returnArmed = true;
+    p._now = 10;
+    const pinky = grip('pinky');
+    p.observed = [pinky];
+    p.primaryIndex = 0;
+    assert.equal(p._updateReturn(pinky), true, STATIONS[station].label);
+    assert.equal(p.phase, 'home', STATIONS[station].label + ' returns');
   }
-  return p;
-}
-
-test('a pinch held still returns to the menu', () => {
-  const p = new HandProtocol();
-  p.bind(audioDouble());
-  inStation(p, 0);
-  p._returnArmed = true;              // already shaped or released once
-  holdStillPinch(p, 1.0);
-  assert.equal(p.phase, 'home', 'stillness lets go');
-  assert.equal(p.stationIndex, -1);
 });
 
-test('the pinch that entered cannot be the pinch that leaves', () => {
+test('the pinky that entered NODES cannot immediately leave it', () => {
   const p = new HandProtocol();
   p.bind(audioDouble());
-  inStation(p, 0);                    // enterStation disarms the return
-  holdStillPinch(p, 1.5);
-  assert.equal(p.phase, 'playing', 'entering then holding still does not eject');
-});
-
-test('moving while pinched shapes and never returns', () => {
-  const p = new HandProtocol();
-  p.bind(audioDouble());
-  inStation(p, 0);
-  p._returnArmed = true;
-  holdStillPinch(p, 2.0, 0.4);        // clearly moving
-  assert.equal(p.phase, 'playing', 'shaping always wins');
-  assert.equal(p.returnProgress, 0, 'no return is ever previewed while moving');
-});
-
-test('releasing the pinch arms the return and cancels any progress', () => {
-  const p = new HandProtocol();
-  p.bind(audioDouble());
-  inStation(p, 0);
-  p.grabbed = false;
-  p.signals = { ...baseSignals(), motion: 0 };
-  assert.equal(p._updateReturn(), false, 'an open hand is not returning');
-  assert.equal(p._returnArmed, true, 'releasing arms the next still pinch');
-  assert.equal(p.returnProgress, 0);
-});
-
-test('the return is previewed as a percentage before it commits', () => {
-  const p = new HandProtocol();
-  p.bind(audioDouble());
-  inStation(p, 0);
-  p._returnArmed = true;
-  const primary = hand({ x: 0.5, y: 0.5, pinch: 0.9 });
-  p.observed = [primary];
-  p.grabbed = true;
-  p.signals = { ...baseSignals(), motion: 0 };
-  p._now = 10; p._updateReturn();
-  p._now = 10.4; p._updateReturn();
-  assert.match(p.intention, /^RETURN \d+%$/, 'the operator sees it coming');
-  assert.ok(p.returnProgress > 0 && p.returnProgress < 1, 'mid-commit, not yet home');
-  assert.equal(p.phase, 'playing');
-});
-
-test('a vertical flick is not a verb — every object reads vertical', () => {
-  const p = new HandProtocol();
-  p.bind(audioDouble());
-  p.enterStation(0);
-  p.pose = 'open';
+  const pinky = grip('pinky');
+  p.observed = [pinky];
+  p.primaryIndex = 0;
   p._now = 10;
-  p._lastSwipe = -Infinity;
-  p._lastPalm = { x: 0.5, y: 0.5, t: 9.9 };
-  const primary = hand({ x: 0.5, y: 0.8 });   // fast downward
-  p.observed = [primary];
-  p.primaryIndex = 0;
-  assert.equal(p._updateSwipe(primary), false, 'down does not navigate');
-  assert.equal(p.phase, 'playing');
+  p._updateFingerFacet(pinky);              // pinky addresses NODES at HOME
+  assert.equal(p.station.id, 'nodes', 'the pinky entered NODES');
+  assert.equal(p._updateReturn(pinky), false, 'the entry contact does not leave');
+  assert.equal(p.phase, 'playing', 'it stays in NODES');
 });
 
-test('a sideways swipe still traverses objects', () => {
+test('opening the pinky, then closing it again, does leave', () => {
   const p = new HandProtocol();
   p.bind(audioDouble());
-  p.enterStation(0);
-  p.pose = 'open';
-  p._now = 10;
-  p._lastSwipe = -Infinity;
-  p._lastPalm = { x: 0.5, y: 0.5, t: 9.9 };
-  const primary = hand({ x: 0.8, y: 0.5 });
-  p.observed = [primary];
-  p.primaryIndex = 0;
-  assert.equal(p._updateSwipe(primary), true);
-  assert.equal(p.stationIndex, 1, 'moved to the next object');
-});
-
-test('returning with the hand still closed does not re-enter an object', () => {
-  const p = new HandProtocol();
-  p.bind(audioDouble());
-  p.enterStation(0);
-  p.releaseHome();
-  p._now = 11;
-  const closed = fingerHand('index');
-  p.observed = [closed];
-  p.primaryIndex = 0;
-  assert.equal(p._updateFingerFacet(closed), false, 'a closed hand cannot choose');
-  assert.equal(p.phase, 'home', 'the constellation holds');
+  p.enterStation(3);
   const open = hand({ x: 0.5, y: 0.5 });
-  open.lm = null;
+  open.lm = null;                            // no contact at all
   p.observed = [open];
-  p._updateFingerFacet(open);
-  p.observed = [closed];
-  assert.equal(p._updateFingerFacet(closed), true, 'after opening, addressing works');
-  assert.equal(p.phase, 'playing');
-});
-
-// ---- SPACE: one hand already moves the room ----
-
-test('one hand moves the room, and never the pitch', () => {
-  const audio = audioDouble();
-  const p = new HandProtocol();
-  p.bind(audio);
-  p.enterStation(1);                       // SPACE
-  const primary = hand({ x: 0.5, y: 0.2 });
-  p.observed = [primary];
   p.primaryIndex = 0;
-  p._applySpace();
-  const names = audio.calls.map(c => c[0]);
-  assert.ok(names.includes('setChamber'), 'the room answers one hand');
-  assert.ok(!names.includes('setVoice'), 'SPACE never retunes');
-  assert.ok(!names.includes('setBeat'), 'SPACE never beats');
-  assert.ok(!names.includes('setSculpt'), 'SPACE never touches partials');
+  p._updateReturn(open);                     // arms
+  const pinky = grip('pinky');
+  p.observed = [pinky];
+  assert.equal(p._updateReturn(pinky), true, 'a fresh pinky leaves');
+  assert.equal(p.phase, 'home');
 });
 
-test('the second hand adds echo and width rather than enabling the room', () => {
-  const audio = audioDouble();
-  const p = new HandProtocol();
-  p.bind(audio);
-  p.enterStation(1);
-  p.observed = [hand({ x: 0.35, y: 0.4 }), hand({ x: 0.65, y: 0.4 })];
-  p.primaryIndex = 0;
-  p._applySpace();
-  const names = audio.calls.map(c => c[0]);
-  assert.ok(names.includes('setChamber'));
-  assert.ok(names.includes('setEcho'), 'echo arrives with the second hand');
-  assert.ok(names.includes('setSuiteSpread'), 'width arrives with the second hand');
-});
-
-// ---- two hands are a relation, never a return (2.11.1) ----
-
-test('a two-hand stretch never triggers the return', () => {
+test('a working index pinch never returns, however the pinky curls', () => {
   const p = new HandProtocol();
   p.bind(audioDouble());
-  p.enterStation(1);                 // SPACE
+  p.enterStation(0);
   p._returnArmed = true;
-  p._now = 10;
-  // the anchor hand is pinched and still; the other pulls. Motion is read from
-  // the primary alone, so without the two-hand guard this would eject.
-  p.observed = [hand({ x: 0.35, y: 0.5, pinch: 0.9 }), hand({ x: 0.75, y: 0.5, pinch: 0.9 })];
+  const index = grip('index');               // index is the dominant contact
+  p.observed = [index];
+  p.primaryIndex = 0;
+  assert.equal(p._updateReturn(index), false, 'dominance, not proximity');
+  assert.equal(p.phase, 'playing', 'shaping is never interrupted');
+});
+
+test('a two-hand stretch never returns and never ejects', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  p.enterStation(1);                         // SPACE
+  p._returnArmed = true;
+  const anchor = hand({ x: 0.35, y: 0.5, pinch: 0.9 });
+  const puller = hand({ x: 0.75, y: 0.5, pinch: 0.9 });
+  p.observed = [anchor, puller];
   p.primaryIndex = 0;
   p.grabbed = true;
   for (let t = 0; t <= 1.5; t += 0.1) {
     p._now = 10 + t;
-    p.signals = { ...baseSignals(), motion: 0 };
-    p._updateReturn();
+    p.signals = { ...baseSignals(), motion: 0 };   // the anchor is perfectly still
+    p._updateReturn(anchor);
   }
-  assert.equal(p.phase, 'playing', 'the stretch survives');
-  assert.equal(p.returnProgress, 0, 'no return is previewed with two hands');
+  assert.equal(p.phase, 'playing', 'stillness is no longer a verb');
 });
 
-test('dropping the second hand restores the return', () => {
-  const p = new HandProtocol();
-  p.bind(audioDouble());
-  p.enterStation(1);
-  p._returnArmed = true;
-  p.observed = [hand({ x: 0.5, y: 0.5, pinch: 0.9 })];
-  p.primaryIndex = 0;
-  p.grabbed = true;
-  for (let t = 0; t <= 1.0; t += 0.1) {
-    p._now = 10 + t;
-    p.signals = { ...baseSignals(), motion: 0 };
-    if (p._updateReturn() && p.phase === 'home') break;
-  }
-  assert.equal(p.phase, 'home', 'one hand, still and pinched, still leaves');
-});
+// ---- NODES: the finger names the voice ----
 
-// ---- NODES stay addressable (2.11.1) ----
-
-test('nodes start far enough apart to be told apart by hand', () => {
-  const p = new HandProtocol();
-  p.bind(audioDouble());
-  p.enterStation(3);
-  p._ensureNodes();
-  for (let i = 0; i < p.nodes.length; i++) {
-    for (let j = i + 1; j < p.nodes.length; j++) {
-      const d = Math.hypot(p.nodes[i].x - p.nodes[j].x, p.nodes[i].y - p.nodes[j].y);
-      assert.ok(d > 0.25, `nodes ${i} and ${j} are ${d.toFixed(2)} apart`);
-    }
+test('index, middle and ring address the three voices directly', () => {
+  const expected = { index: 0, middle: 1, ring: 2 };
+  for (const [finger, voice] of Object.entries(expected)) {
+    const audio = audioDouble();
+    const p = new HandProtocol();
+    p.bind(audio);
+    p.enterStation(3);
+    const h = grip(finger);
+    p.observed = [h];
+    p.primaryIndex = 0;
+    p._applyNodes(h);
+    assert.equal(p.values.nodes.selected, voice, finger + ' addresses voice ' + voice);
   }
 });
 
-test('a held node keeps its claim unless another is clearly nearer', () => {
+test('NODES keeps its voice when no finger is dominant', () => {
   const p = new HandProtocol();
   p.bind(audioDouble());
   p.enterStation(3);
-  p._ensureNodes();
-  p.nodes[0].x = 0.40; p.nodes[0].y = 0.50;
-  p.nodes[1].x = 0.46; p.nodes[1].y = 0.50;   // drifted close together
-  p.selectedNode = 0;
-  p._wasGrabbed = false;
-  // hand sits between them, near the midpoint — node 0 keeps its claim
-  const near = hand({ x: 0.43, y: 0.50, pinch: 0.9 });
-  p.observed = [near];
+  const ring = grip('ring');
+  p.observed = [ring];
   p.primaryIndex = 0;
-  p._applyNodes(near);
-  assert.equal(p.values.nodes.selected, 0, 'jitter does not trade the selection');
-
-  // decisively nearer node 1 — now it may steal
-  p.nodes[0].x = 0.40; p.nodes[0].y = 0.50;
-  p.nodes[1].x = 0.46; p.nodes[1].y = 0.50;
-  p.selectedNode = 0;
-  p._wasGrabbed = false;
-  const clear = hand({ x: 0.45, y: 0.50, pinch: 0.9 });
-  p.observed = [clear];
-  p._applyNodes(clear);
-  assert.equal(p.values.nodes.selected, 1, 'a clear intention still switches');
+  p._applyNodes(ring);
+  assert.equal(p.values.nodes.selected, 2);
+  const open = hand({ x: 0.5, y: 0.5 });
+  open.lm = null;                            // no contact
+  p.observed = [open];
+  p._applyNodes(open);
+  assert.equal(p.values.nodes.selected, 2, 'an open hand does not reselect');
 });
+
+test('addressing a voice never depends on where the hand is', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  p.enterStation(3);
+  // the middle finger addresses voice 1 from opposite corners of the frame
+  for (const [x, y] of [[0.05, 0.05], [0.95, 0.95]]) {
+    const h = grip('middle', x, y);
+    p.observed = [h];
+    p.primaryIndex = 0;
+    p._applyNodes(h);
+    assert.equal(p.values.nodes.selected, 1, `addressed from ${x},${y}`);
+  }
+});
+

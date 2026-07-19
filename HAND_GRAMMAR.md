@@ -1,6 +1,6 @@
 # SOMA.TONE Hand Grammar
 
-Version 2.11.1 - experimental practitioner protocol (hybrid)
+Version 2.12.0 - experimental practitioner protocol (hybrid)
 
 ## The instrument, not a menu — finger-addressable facets
 
@@ -15,10 +15,10 @@ ADDRESS a facet by which finger meets the thumb:
 HOME is a neutral selector: the acoustic field holds while the hand chooses.
 A finger-pinch there addresses one of four objects. Inside that station, every
 pinch shapes the selected object; opening releases the grip but keeps the
-station. A pinch held STILL returns to the constellation: moving while pinched
-shapes the object, holding it still asks nothing of it, so the instrument lets
-go. The pinch that entered may not be the pinch that leaves — release or move
-first. The HOME mark, the breadcrumb and Esc remain as accelerators.
+station. The PINKY returns: inside an object the index shapes and the pinky
+leaves, and two fingers cannot collide. The pinky that entered NODES may not be
+the pinky that leaves it — it must open once first. The HOME mark, the
+breadcrumb and Esc remain as accelerators.
 The camera is a threshold with a visible onset: entering HANDMADE opens an iris,
 asks you to present your hand, and locks a TRACKING lamp when it sees one — never
 a silent activation. And the codex draws HANDS, not symbols, for every shape.
@@ -105,9 +105,10 @@ fresh gesture.
 6. **NEXT / PREVIOUS** - release the pinch and swipe horizontally.
 7. **RELEASE** - opening releases the current grip but keeps the station, and
    coarse play continues.
-8. **RETURN** - hold a pinch still for 800 ms and the object lets go, back to
-   the constellation. Shaping always wins, because shaping moves. The pinch that
-   entered cannot leave until it has released or moved once. The HOME mark, the
+8. **RETURN** - a pinky contact returns to the constellation, immediately.
+   Dominance decides it, not proximity: a pinky curled beside a working index is
+   never the finger being read, so shaping is never interrupted. The pinky that
+   entered NODES must open once before it can leave. The HOME mark, the
    breadcrumb and Esc are accelerators. A returning hand must open once before
    it can address a new object.
 
@@ -123,7 +124,7 @@ binaural/relational pair. APERTURE and SPECTRUM remain one-hand objects.
 | APERTURE | index pinch / Shift+1 | filter iris | vertical = cutoff, horizontal = resonance | foundation |
 | SPACE | middle pinch / Shift+2 | room | one hand: height = chamber; two hands: span = chamber, height = echo, centre = width | relational |
 | SPECTRUM | ring pinch / Shift+3 | partial comb | horizontal = partial, vertical = amplitude | deep |
-| NODES | pinky pinch / Shift+4 | voice constellation | pose = chord; horizontal = root; pinched node = pitch, pan, level; two-hand span = binaural difference | emergent |
+| NODES | pinky pinch / Shift+4 | voice constellation (index/middle/ring name the three voices) | pose = chord; horizontal = root; pinched node = pitch, pan, level; two-hand span = binaural difference | emergent |
 
 BINAURAL is a NODES relation. MASTER stays on the desktop bench. Neither appears
 as an additional hand-menu station.
@@ -137,7 +138,7 @@ as an additional hand-menu station.
 | thumb-index contact | PINCH / SHAPE | engages above 68%, releases below 55% |
 | closed fist | HOLD | immediate; a 650 ms hold files a state mark |
 | open horizontal movement | NEXT / PREVIOUS | released, directional velocity, 750 ms cooldown |
-| pinch held still | RETURN | grabbed, motion at rest, 800 ms, previewed as a percentage |
+| pinky-thumb contact | RETURN | dominant contact above 68%, released below 55% |
 | open palm at HOME | RETURN (accelerator) | stable inside HOME for 800 ms |
 
 ## The four-layer readout
@@ -347,6 +348,12 @@ safety stage.
 - 2.10 - the return pass: a returning hand must open once before it can address
   again, and SPACE answers one hand (height sets the room) while a second hand
   adds echo and width.
+- 2.12 - the verbs move onto separate fingers: the index shapes and the PINKY
+  leaves, so shaping and leaving cannot collide at all. Timing and stillness had
+  both failed because they shared a channel with play, and each fix needed
+  another guard. Inside NODES the finger names the voice — index, middle, ring —
+  because aiming at one of three drifting points was a pointing task no amount
+  of stickiness could make fluid. Net: four tunables removed, none added.
 - 2.11.1 - two hands are a relation, never a return: a stretch anchors one hand
   and motion is read from the primary, so the anchor read as stillness and
   ejected mid-gesture. NODES start wide and hold their claim under jitter.

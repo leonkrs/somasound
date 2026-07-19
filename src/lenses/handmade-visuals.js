@@ -23,6 +23,9 @@ const COLORS = {
   nodes: PIG.ivory,
 };
 
+// NODES voices are addressed by finger, not aimed at (NODE_FINGER in the engine)
+const NODE_FINGER_LABEL = ['INDEX', 'MIDDLE', 'RING'];
+
 const FONT = '9px monospace';
 const BIG_FONT = '16px monospace';
 
@@ -164,7 +167,7 @@ function homeTarget(ctx, w, h, protocol) {
   line(ctx, x, y - 7, x, y + 7, PIG.ivory, active ? 0.42 : 0.18);
   text(ctx, 'HOME', x, y + 34, PIG.ash, active ? 0.64 : 0.28, 'center');
   // in the play, the HOME mark is an accelerator — the swipe works anywhere
-  if (active) text(ctx, 'HOLD A PINCH STILL · OR TAP HERE', x, y + 46, PIG.amber, 0.5, 'center');
+  if (active) text(ctx, 'PINKY TO THUMB · OR TAP HERE', x, y + 46, PIG.amber, 0.5, 'center');
 }
 
 function stationGlyph(ctx, station, x, y, radius, alpha) {
@@ -305,6 +308,10 @@ function drawNodes(ctx, w, h, protocol) {
     ring(ctx, x, y, 14 + node.level * 24, selected ? PIG.amber : PIG.ivory, selected ? 0.72 : 0.28, selected ? 2 : 1);
     star(ctx, x, y, selected ? 7 : 5, selected ? PIG.amber : PIG.ivory, selected ? 0.95 : 0.66);
     text(ctx, `N${index + 1} ${node.freq.toFixed(1)}`, x, y + 35, selected ? PIG.amber : PIG.ash, selected ? 0.82 : 0.52, 'center');
+    // the finger that addresses this voice — the same legend the stations carry,
+    // so the constellation is read rather than aimed at
+    const finger = NODE_FINGER_LABEL[index];
+    if (finger) text(ctx, 'PINCH ' + finger, x, y + 47, selected ? PIG.amber : PIG.ash, selected ? 0.7 : 0.4, 'center');
   });
   if (protocol.observed.length >= 2) {
     text(ctx, 'BINAURAL · ' + protocol.values.nodes.beat.toFixed(1) + ' HZ DIFFERENCE',
