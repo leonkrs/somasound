@@ -1,67 +1,103 @@
 # SOMA — Tomorrow Master Handoff
 
-Checkpoint created 2026-07-19 after the HANDMADE performance-flow pass.
+Checkpoint updated 2026-07-19 after the HANDMADE acoustic-ownership pass.
 
 ## First instruction tomorrow
 
-Read this file completely before editing. Begin with physical testing of the installed Windows build. Tomorrow is a refinement and observation day, not another expansion pass. Do not add another interaction layer until the current grammar has been played and observed.
+Read this file completely before editing. Install and physically test the new HANDMADE 2.9 Windows build first. The next session is a refinement and observation pass, not another expansion pass. Do not add another interaction layer until the four acoustic objects have been played and observed.
 
 ## Repository state
 
 - Repository: C:\Users\echof\Desktop\02_PROJECTS\somatone
 - Remote: https://github.com/echofield/somasound.git
 - Working branch: feat/performance-flow
-- Latest pushed commit: 9298cd1 fix(handmade): stabilize contextual hand grammar
+- Latest implementation checkpoint: 2cccbe0 fix(handmade): give each object acoustic ownership
 - Parent checkpoint: 759c776 fix(flow): acknowledge tape and observation state
 - Do not merge, force-push, reset, or discard existing work.
 - Keep the current SOMA Studio naming until the separate naming migration.
 
-Fresh installer built from commit 9298cd1:
+Fresh installer built from implementation commit 2cccbe0:
 
 C:\Users\echof\Desktop\02_PROJECTS\somatone\src-tauri\target\release\bundle\nsis\SOMA Studio_0.1.0_x64-setup.exe
 
-Build timestamp: 2026-07-19 05:16 local time.
-Size: 63,896,559 bytes.
+Build timestamp: 2026-07-19 15:52 local time.
+Size: 63,893,080 bytes.
+
+The previous 05:16 installer is preserved as SOMA Studio_0.1.0_x64-setup.previous-20260719-0516.exe. Do not use it for the 2.9 test.
 
 ## Verified state
 
-Automatically verified:
+Automatically tested for HANDMADE 2.9:
 
-- JavaScript tests: 103 passed, 0 failed.
+- JavaScript tests: 106 passed, 0 failed.
+- Focused HANDMADE ownership and navigation tests: 34 passed, 0 failed.
 - Syntax checks passed for the changed HANDMADE modules.
 - npm run desktop:prepare passed.
-- npm run desktop:build:windows passed.
-- A fresh NSIS installer was produced.
-- Commit 9298cd1 was pushed to origin/feat/performance-flow.
-- The release build emitted only the known non-fatal Windows linker import-library message.
+- cargo check completed.
+- Rust tests: 5 passed, 0 failed.
+- npm run desktop:build:windows passed after the locked prior installer was preserved under a backup filename.
+- A fresh NSIS installer was produced from implementation commit 2cccbe0.
+- Rust 1.97 emitted one non-fatal Windows import-library linker message during check, test, and release compilation. No Rust source changed.
+- Automated transition coverage proves NODES -> SPACE -> APERTURE transfers acoustic ownership without retaining pitch, chord, or prior-station calls.
+- Automated relation coverage proves binaural difference changes only inside NODES.
 
-Implemented but not yet physically verified:
+Physically verified on the prior installed 2.8 build:
 
-- Neutral HOME behavior.
-- Persistent station after opening the hand.
-- HOME-only finger addressing.
-- Second-hand loss tolerance and pose hysteresis.
-- CLEAR TRACE behavior.
-- New TUTOR and CODEX discovery copy.
+- The installed application launches and HANDMADE reaches the local camera flow.
+- The stabilized menu and return behavior are beginning to feel fluid.
+- The visible full-hand trace is valuable and should remain.
+- The decisive failure was acoustic bleed: several stations changed pitch or chord together, producing the perceived drunk-synth behavior.
+- Second-hand recognition still felt weak in the physical test.
+- This observation caused the 2.9 ownership pass.
+
+Implemented and automatically tested, but not yet physically verified in the fresh 2.9 installer:
+
+- HOME is fully acoustically neutral, including its feedback copy.
+- The hand menu contains four objects only: APERTURE, SPACE, SPECTRUM, NODES.
+- Menu targets, index/middle/ring/pinky addressing, Shift+1 through Shift+4, and swipes share the same order.
+- APERTURE alone changes cutoff and resonance.
+- SPACE alone changes chamber, echo, and width.
+- SPECTRUM alone changes the partial comb and never retunes a voice.
+- NODES alone changes root, chord, voice pitch, level, and pan.
+- BINAURAL is a two-hand relation inside NODES, not a separate station.
+- MASTER remains on the desktop bench, not in the hand menu.
 - Installed behavior of this exact build.
 
-Do not describe these as physically verified until they have been tested with the installed app, camera, hands, mouse, and sound.
+Do not describe the 2.9 behavior as physically verified until it has been installed and tested with the camera, hands, mouse, and sound.
 
-## HANDMADE 2.8 — governing boundary
+## HANDMADE 2.9 — governing boundary
 
 HOME is selection, not performance. The field holds while choosing.
 
-- HOME is acoustically neutral. Tracking, hover, confidence, and selection remain visible, but hand movement does not alter the field.
-- Entering a station begins continuous hand modulation.
+There are exactly four hand objects, with exclusive acoustic ownership:
+
+- APERTURE — filter iris: cutoff and resonance.
+- SPACE — room: chamber, echo, and width; a second hand stretches it.
+- SPECTRUM — partial comb: partial and amplitude.
+- NODES — voice constellation: the only place for root, chord, voice pitch, level, and pan.
+
+BINAURAL is a two-hand frequency-difference relation inside NODES. MASTER stays on the desktop bench. Neither is an additional hand-menu station.
+
+The order is frozen across every selection path:
+
+1. APERTURE — index — Shift+1.
+2. SPACE — middle — Shift+2.
+3. SPECTRUM — ring — Shift+3.
+4. NODES — pinky — Shift+4.
+
+Changing a menu feature changes acoustic ownership. The previous station must stop receiving hand movement immediately; its existing sound may hold, but its parameters may not continue changing.
+
+Other grammar laws remain:
+
 - Finger-addressing happens only at HOME.
 - Once inside a station, every pinch shapes the selected object and cannot silently switch stations.
 - Opening the hand releases the current grip but keeps the current station.
-- Only open-palm dwell on the visible HOME target, the breadcrumb, or Esc returns to neutral HOME.
-- Second-hand relations have brief tracking-loss tolerance and pose hysteresis.
+- Only open-palm dwell on the visible HOME target, HOME tap, the breadcrumb, or Esc returns to neutral HOME.
+- Second-hand relations keep brief tracking-loss tolerance and pose hysteresis.
 - The footer reports 1 HAND, 2 HANDS, and temporary RELATION HOLD.
 - GHOST exposes CLEAR TRACE. It removes only the unfinished live drawing; marks and inscribed phrases remain.
 - The onset points toward TUTOR and CODEX without automatically opening the camera.
-- HAND_GRAMMAR.md is version 2.8.0 and is the contract.
+- HAND_GRAMMAR.md is version 2.9.0 and is the contract.
 
 FIST was deliberately not redefined:
 
@@ -71,39 +107,44 @@ FIST was deliberately not redefined:
 
 MARK recall is not implemented, and the interface no longer promises it. Do not change FIST timing or add recall until physical testing clarifies the relationship between frozen marks and Law 8 development.
 
-## Tomorrow — reinstall first
+## Next session — reinstall first
 
-Close the current application and run the fresh NSIS installer. Opening the previously installed copy tests the old build.
+Close the current application and uninstall the currently installed build. Leave Delete the application data unchecked if the goal is to preserve sessions, recents, and recovery state. Then run:
 
-Saved sessions should remain intact, but verify that in practice.
+C:\Users\echof\Desktop\02_PROJECTS\somatone\src-tauri\target\release\bundle\nsis\SOMA Studio_0.1.0_x64-setup.exe
 
-## Tomorrow — physical test order
+Do not run the .previous-20260719-0516.exe backup. Opening the previously installed copy tests HANDMADE 2.8, not 2.9.
+
+## Next session — physical test order
 
 Record observed facts, not expectations.
 
-1. Launch normally and ENGAGE.
+1. Launch the newly installed build normally and ENGAGE.
 2. Open HANDMADE. Camera activation must follow an explicit action.
-3. At HOME, move quickly and widely. The sound must remain unchanged.
-4. Enter APERTURE. Movement must now play; pinch must shape APERTURE.
-5. While inside APERTURE, make another finger-pinch. It must not change station.
-6. Open the hand away from HOME. APERTURE must remain selected and the grip must release.
-7. Hold an open palm over HOME. It must return to the neutral constellation and hold the field.
-8. Repeat the flow in BINAURAL.
-9. Introduce and briefly lose the second hand. Determine whether relation flicker is reduced without becoming sticky or dishonest.
-10. Confirm the footer moves between 1 HAND, 2 HANDS, and RELATION HOLD.
-11. Enable GHOST, draw, then CLEAR TRACE. Only the live trace should disappear.
-12. Confirm marks and inscribed phrases survive CLEAR TRACE.
-13. Open TUTOR and CODEX from first contact. Guidance must be findable but never forced.
-14. Test Esc, breadcrumb, HOME tap, and open-palm HOME dwell. They must form one escape ladder.
-15. Run several FIST cycles. Observe whether HOLD, MARK, and INSCRIBE are understandable before changing them.
-16. Test mouse-only use. Record exactly where playing becomes rigid or administrative.
-17. Confirm TAPE visibly acknowledges the actual saved result.
-18. Check the remaining lenses, ORBITAL, ordinary sound, browser mode, and export behavior for regressions.
+3. At HOME, move quickly and widely. The sound and all engine parameters must remain unchanged.
+4. Verify all four selection dialects use the same order: visible menu, index/middle/ring/pinky pinch, Shift+1 through Shift+4, and horizontal swipe.
+5. Enter APERTURE. Movement and pinch may change only cutoff and resonance; pitch, chord, room, spectrum, and level must hold.
+6. Enter SPACE. One hand may select it, but two hands are required to stretch chamber, echo, and width. Pitch and spectrum must hold.
+7. Enter SPECTRUM. Movement and pinch must shape partial and amplitude without changing pitch, chord, filter, or room.
+8. Enter NODES. Horizontal motion and pose may play root and chord; pinching a node may change only its pitch, level, and pan.
+9. In NODES, add a second hand. Its span may set binaural difference. Confirm the carrier is not remapped as a separate BINAURAL station.
+10. Change NODES -> SPACE -> APERTURE using the bottom menu. Listen specifically for pitch or chord movement after leaving NODES. There must be none.
+11. Repeat the same transitions through Shift shortcuts and swipes. Selection highlight, station readout, and sounding behavior must change together.
+12. Open the hand away from HOME. The selected station must remain active while its grip releases.
+13. Use OPEN / TAP -> HOME, breadcrumb, and Esc. They must form one obvious escape ladder and HOME must become silent as a controller.
+14. Introduce and briefly lose the second hand. Record recognition gaps, relation flicker, and any false persistence.
+15. Enable GHOST, draw, then CLEAR TRACE. Only the unfinished live trace should disappear; marks and inscribed phrases must remain.
+16. Open TUTOR and CODEX from first contact. Guidance must be findable but never forced, and the Codex must list four stations.
+17. Run several FIST cycles. Observe whether HOLD, MARK, and INSCRIBE are understandable before changing them.
+18. Confirm TAPE visibly acknowledges the actual saved result.
+19. Test mouse-only use and fullscreen observation. Record exactly where playing becomes rigid or administrative.
+20. Check every remaining lens, ORBITAL, ordinary sound, browser mode, and export behavior for regressions.
 
 Record:
 
 - latency;
 - accidental station changes;
+- cross-object acoustic leakage, especially pitch or chord outside NODES;
 - relation false positives or flicker;
 - unclear exits;
 - whether the menu alters sound;
@@ -218,6 +259,6 @@ Never silently climb the ladder. Product indices remain product metrics unless v
 
 The instrument is printed and stable. The catalogue may remain exploratory. A change to the engine hash is a deliberate reprint; disclosure, lenses, catalogue metadata, and a legible interpreter remain above that boundary.
 
-## Tomorrow's success condition
+## Next-session success condition
 
-Tomorrow succeeds if the installed build is honestly tested, the current grammar becomes more legible through small evidence-based refinements, and no new language is added merely because it is imaginable.
+The next session succeeds if the fresh 2.9 installer is honestly tested, the four objects feel acoustically distinct, menu changes and sound changes agree, and only physically observed failures receive bounded refinements.
