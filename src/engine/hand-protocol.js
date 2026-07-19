@@ -21,7 +21,7 @@ const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2;
 
-export const HAND_GRAMMAR_VERSION = '2.9.0';
+export const HAND_GRAMMAR_VERSION = '2.10.0';
 
 export const STATIONS = Object.freeze([
   { id: 'aperture', label: 'APERTURE', x: 0.25, y: 0.36, hands: 1, depth: 'FOUNDATION', object: 'FILTER IRIS' },
@@ -88,8 +88,9 @@ export const GRAMMAR_CODEX = Object.freeze([
       { glyph: 'enter', name: 'ENTER',        meaning: 'AN INTENTIONAL ACT — ADDRESS ONE STATION, HOLD 700MS' },
       { glyph: 'pinch', name: 'PINCH / SHAPE', meaning: 'AT HOME IT ADDRESSES; INSIDE, IT SHAPES THE SELECTED OBJECT' },
       { glyph: 'fist',  name: 'FIST',         meaning: 'HOLDS NOW — A SHORT HOLD MARKS, A LONG HOLD WRITES THE TRAJECTORY' },
-      { glyph: 'swipe', name: 'SWIPE',        meaning: 'TRAVERSAL — MOVE TO ANOTHER STATION' },
-      { glyph: 'home',  name: 'OPEN @ HOME',  meaning: 'OPEN RELEASES THE GRIP; ONLY HOME RETURNS TO THE CONSTELLATION' },
+      { glyph: 'swipe', name: 'SWIPE ←→',     meaning: 'TRAVERSAL — MOVE TO THE NEXT OR PREVIOUS OBJECT' },
+      { glyph: 'home',  name: 'SWIPE ↓',      meaning: 'RETURN — DROPS OUT TO THE CONSTELLATION, FROM ANYWHERE' },
+      { glyph: 'pose',  name: 'OPEN',         meaning: 'RELEASES THE GRIP AND KEEPS THE OBJECT — COARSE PLAY CONTINUES' },
 
     ],
   },
@@ -242,6 +243,7 @@ export class HandProtocol {
     this._fingerLatch = false;
     this._fingerGripping = false;
     this._gripFinger = null;
+    this._addressArmed = true;   // a fresh hand may choose immediately
     this.note = { midi: SCALE[Math.floor(SCALE.length / 2)], freq: midiToFreq(SCALE[Math.floor(SCALE.length / 2)]), word: 'FIELD' };
     this.values = {
       aperture: { cutoff: 2600, resonance: 1.4 },
@@ -323,6 +325,7 @@ export class HandProtocol {
     this._fingerLatch = false;
     this._fingerGripping = false;
     this._gripFinger = null;
+    this._addressArmed = false;  // a returning hand opens once before choosing
     this.signals.motion = 0;
     this.intention = this.phase === 'home' ? 'CHOOSE A STATION' : 'LISTEN';
     this.phrase = 'NO HAND - THE LAST STATE HOLDS';
@@ -636,6 +639,10 @@ export class HandProtocol {
     this._fingerLatch = false;
     this._fingerGripping = false;
     this._gripFinger = null;
+    // Returning does not re-address: the hand that swiped out is often still
+    // half-closed, and without this the next frame would throw it straight back
+    // into a station. The contact must open once before it can choose again.
+    this._addressArmed = false;
     this.selectedNode = -1;
     this.recorder.markSegment(this._now);  // releasing opens a fresh phrase segment
     this.intention = 'RELEASE - HOME';
@@ -673,7 +680,9 @@ export class HandProtocol {
       }
       return false;
     }
-    if (!this._fingerLatch && grip.contact >= 0.68) this._fingerLatch = true;
+    // an open contact re-arms the address after a return
+    if (grip.contact < 0.55) this._addressArmed = true;
+    if (!this._fingerLatch && this._addressArmed && grip.contact >= 0.68) this._fingerLatch = true;
     else if (this._fingerLatch && grip.contact < 0.55) this._fingerLatch = false;
     const gripping = this._fingerLatch && !!grip.finger;
     if (!gripping) {
@@ -715,7 +724,7 @@ export class HandProtocol {
       this.confidence = Math.max(0.4, this.grabConfidence);
       this.intention = this.grabConfidence > 0.4 ? 'HOLD THE CONTACT TO SHAPE' : 'THE FIELD FOLLOWS - PINCH TO SHAPE';
       this.phrase = this.station.id === 'space' && this.observed.length < 2
-        ? 'SPACE HOLDS - A SECOND HAND STRETCHES THE ROOM'
+        ? 'HEIGHT SETS THE ROOM - A SECOND HAND ADDS ECHO AND WIDTH'
         : this.station.label + ' FOLLOWS YOUR HAND - PINCH TO SHAPE IT';
     }
     this._wasGrabbed = this.grabbed;
@@ -798,13 +807,34 @@ export class HandProtocol {
     this.phrase = 'A MARK FILED FROM THIS STATE';
   }
 
+  // Swipe is the navigation verb, on two axes. Sideways moves between objects;
+  // DOWN drops out to the neutral constellation — the one-handed way back, with
+  // no target to aim at and no dwell to wait out. Up stays unassigned.
+  //
+  // The caller only offers a swipe while the hand is NOT grabbed, so navigation
+  // can never interrupt shaping. The downward threshold sits above the sideways
+  // one because vertical movement is also ordinary coarse play (in APERTURE it
+  // is the cutoff): only a deliberate flick leaves.
   _updateSwipe(primary) {
     if (!this._lastPalm || this._now - this._lastSwipe < 0.75) return false;
+    if (this.pose === 'fist') return false;
     const dt = Math.max(1 / 120, this._now - this._lastPalm.t);
     const dx = primary.m.sx - this._lastPalm.x;
-    const dy = primary.m.py - this._lastPalm.y;
+    const dy = primary.m.py - this._lastPalm.y;   // py grows downward
     const vx = dx / dt;
-    if (Math.abs(vx) < 1.35 || Math.abs(dx) < Math.abs(dy) * 1.45 || this.pose === 'fist') return false;
+    const vy = dy / dt;
+
+    // DOWN — return to HOME. Only positive vy commits; upward is not a verb.
+    if (vy >= 1.60 && Math.abs(dy) >= Math.abs(dx) * 1.45) {
+      this._lastSwipe = this._now;
+      this.releaseHome();
+      this.intention = 'RETURN - HOME';
+      this.confidence = clamp(vy / 2.8, 0.72, 1);
+      return true;
+    }
+
+    // SIDEWAYS — traverse to the next or previous object.
+    if (Math.abs(vx) < 1.35 || Math.abs(dx) < Math.abs(dy) * 1.45) return false;
     this._lastSwipe = this._now;
     const direction = vx > 0 ? 1 : -1;
     this.enterStation(this.stationIndex + direction, direction > 0 ? 'NEXT' : 'PREVIOUS');
@@ -834,11 +864,18 @@ export class HandProtocol {
     this.phrase = `IRIS ${value.cutoff} HZ - SHAPE Q ${value.resonance}`;
   }
 
+  // ROOM ONLY — never pitch, never partials. One hand already moves the room:
+  // height is its size. A second hand ADDS dimensions (echo and width) rather
+  // than being the only way to hear anything happen.
   _applySpace() {
     if (this.observed.length < 2) {
-      this.grabbed = false;
-      this.confidence = 0.42;
-      this.phrase = 'SPACE FOLLOWS ONE HAND - A SECOND HAND SETS THE ROOM';
+      const primary = this.primary;
+      if (!primary) return;
+      const height = this._value(1 - primary.m.py, 10);
+      const value = this.values.space;
+      value.chamber = round(0.08 + height * 0.82);
+      this.audio?.setChamber(value.chamber);
+      this.phrase = `ROOM ${Math.round(value.chamber * 100)} - A SECOND HAND ADDS ECHO AND WIDTH`;
       return;
     }
     const [a, b] = this.observed;
