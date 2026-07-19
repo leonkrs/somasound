@@ -21,13 +21,16 @@ const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2;
 
-export const HAND_GRAMMAR_VERSION = '2.11.0';
+export const HAND_GRAMMAR_VERSION = '2.11.1';
 
 // THE RETURN, in numbers. Set by hand, not by theory — these are the three
 // values that decide whether leaving feels like a gesture or an accident.
 export const RETURN_HOLD = 0.80;    // seconds a still pinch must hold to leave
 export const RETURN_STILL = 0.06;   // smoothed motion at or under this is "still"
 export const RETURN_MOVING = 0.12;  // motion above this counts as having shaped
+
+// how much nearer a rival node must be to steal the selection (1 = no stickiness)
+export const NODE_STEAL = 1.35;
 
 export const STATIONS = Object.freeze([
   { id: 'aperture', label: 'APERTURE', x: 0.25, y: 0.36, hands: 1, depth: 'FOUNDATION', object: 'FILTER IRIS' },
@@ -758,6 +761,16 @@ export class HandProtocol {
   // hand must either release once or move first, or entering would immediately
   // start counting its way back out.
   _updateReturn() {
+    // Two hands are a relation, never a return. Stretching the room anchors one
+    // hand and pulls with the other, and motion is read from the primary alone —
+    // so the anchor would read as stillness and eject you mid-gesture. Drop the
+    // second hand first, then a still pinch leaves.
+    if (this.observed.length >= 2) {
+      this._returnArmed = true;
+      this._returnSince = 0;
+      this.returnProgress = 0;
+      return false;
+    }
     if (!this.grabbed) {
       this._returnArmed = true;          // released — a later still pinch may leave
       this._returnSince = 0;
@@ -943,10 +956,13 @@ export class HandProtocol {
   _ensureNodes() {
     if (this.nodes.length) return;
     const voices = this.audio?.voices || [];
+    // Spread wide enough to be told apart by hand. Grabbing a node moves it to
+    // the hand, so a tight constellation collapses into an unpickable cluster
+    // after a few gestures; starting far apart keeps them addressable.
     this.nodes = [0, 1, 2].map((index) => ({
       index,
-      x: 0.34 + index * 0.16,
-      y: 0.48 + (index === 1 ? -0.10 : 0.08),
+      x: 0.22 + index * 0.28,
+      y: 0.44 + (index === 1 ? -0.16 : 0.14),
       freq: voices[index]?.freq || midiToFreq(SCALE[7 + index * 3]),
       level: voices[index]?.level || [0.44, 0.25, 0.16][index],
     }));
@@ -955,10 +971,18 @@ export class HandProtocol {
   _applyNodes(primary) {
     this._ensureNodes();
     if (!this._wasGrabbed || this.selectedNode < 0) {
-      let best = 0, distance = Infinity;
+      // Acquisition hysteresis, the same idea as the pinch latch: the node you
+      // already hold keeps its claim unless another is clearly nearer. Without
+      // it, two nodes that have drifted together trade the selection on jitter
+      // alone and neither can be picked on purpose.
+      const distanceTo = index => Math.hypot(
+        this.nodes[index].x - primary.m.sx, this.nodes[index].y - primary.m.py);
+      let best = this.selectedNode >= 0 ? this.selectedNode : 0;
+      let distance = this.selectedNode >= 0 ? distanceTo(best) : Infinity;
       this.nodes.forEach((node, index) => {
-        const d = Math.hypot(node.x - primary.m.sx, node.y - primary.m.py);
-        if (d < distance) { best = index; distance = d; }
+        if (index === best) return;
+        const d = distanceTo(index);
+        if (d * NODE_STEAL < distance) { best = index; distance = d; }
       });
       this.selectedNode = best;
     }

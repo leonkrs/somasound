@@ -1,6 +1,6 @@
 # SOMA.TONE Hand Grammar
 
-Version 2.11.0 - experimental practitioner protocol (hybrid)
+Version 2.11.1 - experimental practitioner protocol (hybrid)
 
 ## The instrument, not a menu — finger-addressable facets
 
@@ -347,6 +347,9 @@ safety stage.
 - 2.10 - the return pass: a returning hand must open once before it can address
   again, and SPACE answers one hand (height sets the room) while a second hand
   adds echo and width.
+- 2.11.1 - two hands are a relation, never a return: a stretch anchors one hand
+  and motion is read from the primary, so the anchor read as stillness and
+  ejected mid-gesture. NODES start wide and hold their claim under jitter.
 - 2.11 - the return finds its gesture: a pinch held STILL lets go. Every object
   reads vertical movement, so no flick could carry the return without colliding
   with ordinary play; stillness is the one channel no object uses. One verb —

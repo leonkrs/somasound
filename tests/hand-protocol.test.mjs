@@ -680,3 +680,83 @@ test('the second hand adds echo and width rather than enabling the room', () => 
   assert.ok(names.includes('setEcho'), 'echo arrives with the second hand');
   assert.ok(names.includes('setSuiteSpread'), 'width arrives with the second hand');
 });
+
+// ---- two hands are a relation, never a return (2.11.1) ----
+
+test('a two-hand stretch never triggers the return', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  p.enterStation(1);                 // SPACE
+  p._returnArmed = true;
+  p._now = 10;
+  // the anchor hand is pinched and still; the other pulls. Motion is read from
+  // the primary alone, so without the two-hand guard this would eject.
+  p.observed = [hand({ x: 0.35, y: 0.5, pinch: 0.9 }), hand({ x: 0.75, y: 0.5, pinch: 0.9 })];
+  p.primaryIndex = 0;
+  p.grabbed = true;
+  for (let t = 0; t <= 1.5; t += 0.1) {
+    p._now = 10 + t;
+    p.signals = { ...baseSignals(), motion: 0 };
+    p._updateReturn();
+  }
+  assert.equal(p.phase, 'playing', 'the stretch survives');
+  assert.equal(p.returnProgress, 0, 'no return is previewed with two hands');
+});
+
+test('dropping the second hand restores the return', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  p.enterStation(1);
+  p._returnArmed = true;
+  p.observed = [hand({ x: 0.5, y: 0.5, pinch: 0.9 })];
+  p.primaryIndex = 0;
+  p.grabbed = true;
+  for (let t = 0; t <= 1.0; t += 0.1) {
+    p._now = 10 + t;
+    p.signals = { ...baseSignals(), motion: 0 };
+    if (p._updateReturn() && p.phase === 'home') break;
+  }
+  assert.equal(p.phase, 'home', 'one hand, still and pinched, still leaves');
+});
+
+// ---- NODES stay addressable (2.11.1) ----
+
+test('nodes start far enough apart to be told apart by hand', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  p.enterStation(3);
+  p._ensureNodes();
+  for (let i = 0; i < p.nodes.length; i++) {
+    for (let j = i + 1; j < p.nodes.length; j++) {
+      const d = Math.hypot(p.nodes[i].x - p.nodes[j].x, p.nodes[i].y - p.nodes[j].y);
+      assert.ok(d > 0.25, `nodes ${i} and ${j} are ${d.toFixed(2)} apart`);
+    }
+  }
+});
+
+test('a held node keeps its claim unless another is clearly nearer', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  p.enterStation(3);
+  p._ensureNodes();
+  p.nodes[0].x = 0.40; p.nodes[0].y = 0.50;
+  p.nodes[1].x = 0.46; p.nodes[1].y = 0.50;   // drifted close together
+  p.selectedNode = 0;
+  p._wasGrabbed = false;
+  // hand sits between them, near the midpoint — node 0 keeps its claim
+  const near = hand({ x: 0.43, y: 0.50, pinch: 0.9 });
+  p.observed = [near];
+  p.primaryIndex = 0;
+  p._applyNodes(near);
+  assert.equal(p.values.nodes.selected, 0, 'jitter does not trade the selection');
+
+  // decisively nearer node 1 — now it may steal
+  p.nodes[0].x = 0.40; p.nodes[0].y = 0.50;
+  p.nodes[1].x = 0.46; p.nodes[1].y = 0.50;
+  p.selectedNode = 0;
+  p._wasGrabbed = false;
+  const clear = hand({ x: 0.45, y: 0.50, pinch: 0.9 });
+  p.observed = [clear];
+  p._applyNodes(clear);
+  assert.equal(p.values.nodes.selected, 1, 'a clear intention still switches');
+});
