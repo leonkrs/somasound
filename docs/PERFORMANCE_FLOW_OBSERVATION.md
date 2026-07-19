@@ -52,6 +52,17 @@ sensor near its capped 30 Hz cadence, and average inference at or below 8 ms.
 Record misses as measurements, not impressions. A low camera frame rate must not
 be reported as a render failure.
 
+## Law 8 return test
+
+With a performer, revisit the same HANDMADE station three times and inscribe a
+phrase on each visit. Do not mention generations, accumulation, or the expected
+result. After the third return, ask only: **What changed?**
+
+Passing requires more than a correct GEN 2 / GEN 3 state in code. The performer
+must feel that returning develops prior material rather than resetting it, and be
+able to describe that accumulation without being taught the rule. If they cannot,
+law 8 is automatically tested but not yet a validated product behavior.
+
 ## Decisions after three new participants
 
 - Keep the current navigation if all three can change station and return HOME
