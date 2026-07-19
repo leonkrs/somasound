@@ -39,6 +39,7 @@ export default {
   id: 'L·08',
   name: 'SPECIMEN',
   measure: 'observing the harmonic form itself',
+  provenance: 'physics',
   _form: 0,
   _sets: {}, // dir → { frames, loaded, missing }
   _tint: null,

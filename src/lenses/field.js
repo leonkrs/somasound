@@ -93,6 +93,7 @@ export default {
   id: 'L·01',
   name: 'FIELD',
   measure: 'observing the body’s resonant topology',
+  provenance: 'tradition',
   _phase: [],
 
   init() {
