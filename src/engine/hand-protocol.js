@@ -758,7 +758,7 @@ export class HandProtocol {
     this.marks.push(snapshot);
     if (this.marks.length > 8) this.marks.shift();
     this.intention = `STATE MARKED - ${this.station.label} ${this.marks.length}`;
-    this.phrase = 'A MARK YOU CAN RETURN TO - THE SOUND STILL HOLDS';
+    this.phrase = 'A MARK FILED FROM THIS STATE';
   }
 
   _updateSwipe(primary) {

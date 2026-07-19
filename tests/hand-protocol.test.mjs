@@ -145,6 +145,7 @@ test('a fist holds the sound and files a state mark, not a sounding layer', () =
   p._now = 1.7;
   p._updateFreeze(h);
   assert.equal(p.marks.length, 1, 'the dwell files exactly one mark');
+  assert.equal(p.phrase, 'A MARK FILED FROM THIS STATE', 'the readout does not promise recall before recall exists');
   assert.equal(p.marks[0].station, 'aperture');
   assert.match(p.intention, /MARKED/);
   assert.doesNotMatch(p.phrase, /LAYER/i, 'never claims an independent sounding layer');
