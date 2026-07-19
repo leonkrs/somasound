@@ -1040,7 +1040,8 @@ window.addEventListener('drop', async e => {
 
 // ---------- keyboard: operators use keys ----------
 window.addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') return;
+  if (e.target.matches?.('input, textarea, select, [contenteditable]')) return;
+  if (LENSES[active].onKey?.(e)) { e.preventDefault(); return; }
   // SPACE (engage) always works; a locked session blocks lens + carrier
   // keys — except the console, the one door left open
   if (e.code === 'Space') { e.preventDefault(); toggleEngage(); return; }

@@ -23,6 +23,11 @@ import {
 } from '../engine/hand-tracking-clock.js';
 import { HandLandmarkInterpolator } from '../engine/hand-landmark-interpolator.js';
 import {
+  handStationAtPoint,
+  handStationShortcutIndex,
+  handStationStripHit,
+} from '../engine/hand-navigation.js';
+import {
   renderHandmade,
   codexButtonRect,
   tutorButtonRect,
@@ -96,6 +101,15 @@ const handmade = {
     if (this._ghostOn) { this._ghostOn = false; handProtocol.recorder.stopReplay(); return; }
     if (this._fullscreen) { this._toggleFullscreen(); return; }
     if (handProtocol.phase === 'playing') { handProtocol.releaseHome(); return; }
+  },
+
+  _enterStation(index, via) {
+    this._codexOpen = false;
+    handTutor.stop();
+    handFollow.stop();
+    handProtocol.recorder.stopReplay();
+    handProtocol.enterStation(index, via);
+    if (!this._active) void this.activate();
   },
 
   async activate() {
@@ -244,7 +258,27 @@ const handmade = {
     }
     // with the codex open, a tap anywhere else simply closes it
     if (this._codexOpen) { this._codexOpen = false; return true; }
+    const direct = handProtocol.phase === 'home'
+      ? handStationAtPoint(x, y, w, h)
+      : handStationStripHit(x, y, w, h);
+    if (direct >= 0) {
+      this._enterStation(direct, 'DIRECT');
+      return true;
+    }
     if (!this._active) void this.activate();
+    return true;
+  },
+
+  onKey(event) {
+    const index = handStationShortcutIndex(event);
+    if (index >= 0) {
+      this._enterStation(index, 'SHORTCUT');
+      return true;
+    }
+    if (event.code !== 'Escape') return false;
+    const ui = { codexOpen: this._codexOpen, tutor: handTutor, ghostOn: this._ghostOn, fullscreen: this._fullscreen };
+    if (!crumbHasBack(handProtocol, ui)) return false;
+    this._backStep();
     return true;
   },
 

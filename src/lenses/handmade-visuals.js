@@ -14,6 +14,7 @@ import {
   handMetrics,
 } from '../engine/hand-protocol.js';
 import { ETUDES } from '../engine/hand-tutor.js';
+import { handStationStripRects } from '../engine/hand-navigation.js';
 
 const COLORS = {
   aperture: PIG.amber,
@@ -159,7 +160,7 @@ function homeTarget(ctx, w, h, protocol) {
   line(ctx, x, y - 7, x, y + 7, PIG.ivory, active ? 0.42 : 0.18);
   text(ctx, 'HOME', x, y + 34, PIG.ash, active ? 0.64 : 0.28, 'center');
   // in the play, the HOME mark is the door back to the menu — say so
-  if (active) text(ctx, 'TAP → MENU', x, y + 46, PIG.amber, 0.5, 'center');
+  if (active) text(ctx, 'OPEN PALM HERE · TAP → MENU', x, y + 46, PIG.amber, 0.5, 'center');
 }
 
 function stationGlyph(ctx, station, x, y, radius, alpha) {
@@ -202,8 +203,8 @@ function stationGlyph(ctx, station, x, y, radius, alpha) {
 
 function stationHome(ctx, w, h, protocol) {
   const mobile = w < 650;
-  text(ctx, 'HAND GRAMMAR', w / 2, mobile ? 52 : 66, PIG.ivory, 0.92, 'center', BIG_FONT);
-  text(ctx, 'YOUR HAND ALREADY PLAYS — PINCH A FINGER TO ADDRESS A FACET', w / 2, mobile ? 72 : 88, PIG.ash, 0.66, 'center');
+  text(ctx, 'CHOOSE ONE SOUND OBJECT', w / 2, mobile ? 52 : 66, PIG.ivory, 0.92, 'center', BIG_FONT);
+  text(ctx, 'MOVE TO PLAY · HOLD OR TAP A STATION · SHIFT 1–6 SWITCHES', w / 2, mobile ? 72 : 88, PIG.ash, 0.66, 'center');
   STATIONS.forEach((station, index) => {
     const x = w * station.x;
     const y = h * station.y;
@@ -214,12 +215,28 @@ function stationHome(ctx, w, h, protocol) {
     stationGlyph(ctx, station, x, y, radius * 0.62, lit ? 0.86 : 0.34);
     ring(ctx, x, y, radius, COLORS[station.id], lit ? 0.62 : 0.16, lit ? 1.5 : 1);
     if (hover) ring(ctx, x, y, radius + 6, COLORS[station.id], 0.92, 2, -Math.PI / 2, -Math.PI / 2 + TAU * protocol.hoverProgress);
-    text(ctx, station.label, x, y + radius + 17, lit ? COLORS[station.id] : PIG.ivory, lit ? 0.95 : 0.62, 'center');
+    text(ctx, (index + 1) + ' · ' + station.label, x, y + radius + 17, lit ? COLORS[station.id] : PIG.ivory, lit ? 0.95 : 0.62, 'center');
     // the finger that addresses this facet — engraved plainly, the legend for
     // the instrument (an abstraction, never an emoji)
     const finger = STATION_FINGER[station.id];
-    if (finger) text(ctx, finger, x, y + radius + 31, lit ? COLORS[station.id] : PIG.amber, lit ? 0.8 : 0.52, 'center');
-    else if (!mobile) text(ctx, `${station.hands} HANDS · ${station.depth}`, x, y + radius + 31, PIG.ash, 0.46, 'center');
+    if (finger && lit) text(ctx, 'PINCH ' + finger, x, y + radius + 31, COLORS[station.id], 0.8, 'center');
+    else if (!finger && lit && !mobile) text(ctx, station.hands + ' HANDS · ' + station.depth, x, y + radius + 31, PIG.ash, 0.62, 'center');
+  });
+}
+
+function drawStationStrip(ctx, w, h, protocol) {
+  const mobile = w < 650;
+  handStationStripRects(w, h).forEach(rect => {
+    const active = rect.index === protocol.stationIndex;
+    const color = COLORS[rect.station.id];
+    ctx.fillStyle = wash(PIG.void, 0.78);
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    ctx.strokeStyle = wash(active ? color : PIG.ash, active ? 0.82 : 0.24);
+    ctx.lineWidth = active ? 1.5 : 1;
+    ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    const label = mobile ? String(rect.index + 1) : (rect.index + 1) + ' ' + rect.station.label;
+    text(ctx, label, rect.x + rect.w / 2, rect.y + 16,
+      active ? color : PIG.ivoryDim, active ? 0.95 : 0.56, 'center', '9px monospace');
   });
 }
 
@@ -388,7 +405,8 @@ function relationBridge(ctx, w, h, protocol, presentationHands = protocol.hands)
 
 function header(ctx, w, protocol) {
   const station = protocol.station?.label || 'HOME';
-  text(ctx, `L·13 / ${station}`, w / 2, 28, protocol.station ? COLORS[protocol.station.id] : PIG.ivory, 0.88, 'center');
+  const shortcut = protocol.station ? ' · SHIFT ' + (protocol.stationIndex + 1) : '';
+  text(ctx, 'L·13 / ' + station + shortcut, w / 2, 28, protocol.station ? COLORS[protocol.station.id] : PIG.ivory, 0.88, 'center');
   const modifiers = [protocol.focused ? 'M-01 FOCUS' : '', protocol.united ? 'M-02 UNION' : ''].filter(Boolean).join(' + ');
   if (modifiers) text(ctx, modifiers, w / 2, 45, PIG.amber, 0.72, 'center');
 }
@@ -967,6 +985,9 @@ export function renderHandmade(ctx, w, h, s, protocol, status, detail, ui = {}) 
   if (ghostOn) drawAfterimage(ctx, w, h, protocol);
   if (protocol.phase === 'home') stationHome(ctx, w, h, protocol);
   else activeObject(ctx, w, h, protocol, s);
+  if (protocol.phase === 'playing' && !codexOpen && !(tutor && tutor.active)) {
+    drawStationStrip(ctx, w, h, protocol);
+  }
   if (ghostOn) drawTrace(ctx, w, h, protocol);
   if (ghostOn && replayFrame) drawReplay(ctx, w, h, protocol, replayFrame);
   if (ghostOn && followFrame) drawFollow(ctx, w, h, protocol, followFrame, presentationHands);

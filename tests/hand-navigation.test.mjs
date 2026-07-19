@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { STATIONS } from '../src/engine/hand-protocol.js';
+import {
+  handStationAtPoint,
+  handStationShortcutIndex,
+  handStationStripHit,
+  handStationStripRects,
+} from '../src/engine/hand-navigation.js';
+
+test('Shift+1 through Shift+6 map directly to the existing station order', () => {
+  STATIONS.forEach((station, index) => {
+    assert.equal(handStationShortcutIndex({ shiftKey: true, code: 'Digit' + (index + 1) }), index, station.id);
+  });
+  assert.equal(handStationShortcutIndex({ shiftKey: false, code: 'Digit1' }), -1);
+  assert.equal(handStationShortcutIndex({ shiftKey: true, code: 'Digit7' }), -1);
+});
+
+test('the visible home constellation has deterministic touch targets', () => {
+  const width = 1000, height = 700;
+  STATIONS.forEach((station, index) => {
+    assert.equal(handStationAtPoint(width * station.x, height * station.y, width, height), index);
+  });
+  assert.equal(handStationAtPoint(width / 2, height / 2, width, height), -1);
+});
+
+test('the play strip is bounded, non-overlapping, and hit-testable', () => {
+  const width = 1000, height = 700;
+  const rects = handStationStripRects(width, height);
+  assert.equal(rects.length, STATIONS.length);
+  rects.forEach((rect, index) => {
+    assert.ok(rect.x >= 0 && rect.x + rect.w <= width);
+    assert.equal(handStationStripHit(rect.x + rect.w / 2, rect.y + rect.h / 2, width, height), index);
+    if (index) assert.ok(rects[index - 1].x + rects[index - 1].w < rect.x);
+  });
+  assert.equal(handStationStripHit(width / 2, height / 2, width, height), -1);
+});
