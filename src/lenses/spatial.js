@@ -80,14 +80,16 @@ export default {
       const wallInk = 0.04 + 0.22 * a.chamber;
       ctx.strokeStyle = wash(PIG.smoke, wallInk);
       ctx.strokeRect(room.x, room.y, room.w, room.h);
+      // a wall too narrow to carry its engraving is left bare
       ctx.fillStyle = wash(PIG.smoke, Math.min(0.6, wallInk + 0.18));
       ctx.textAlign = 'right';
-      ctx.fillText(`${(a.chamberIR || 'synth').toUpperCase()} ROOM · WET ${a.chamber.toFixed(2)}`,
-        room.x + room.w - 10, room.y + 14);
+      const roomLabel = `${(a.chamberIR || 'synth').toUpperCase()} ROOM · WET ${a.chamber.toFixed(2)}`;
+      if (ctx.measureText(roomLabel).width < room.w - 20)
+        ctx.fillText(roomLabel, room.x + room.w - 10, room.y + 14);
       if (a.echo > 0.01) {
-        ctx.textAlign = 'right';
-        ctx.fillText(`ECHO ${a.echo.toFixed(2)} · ${Math.round(a.echoTime * 1000)} MS`,
-          room.x + room.w - 10, room.y + room.h - 8);
+        const echoLabel = `ECHO ${a.echo.toFixed(2)} · ${Math.round(a.echoTime * 1000)} MS`;
+        if (ctx.measureText(echoLabel).width < room.w - 20)
+          ctx.fillText(echoLabel, room.x + room.w - 10, room.y + room.h - 8);
       }
     }
 
