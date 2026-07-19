@@ -44,6 +44,28 @@ const WAVES = [
 
 let BANK = null; // the field-library manifest, fetched once
 
+// ---------- the paged bench ----------
+// The full bench is sixteen sections; stacked in one scroll they all compete
+// all the time. Five pages give each family its own surface. The page choice
+// persists in its own key (never FOLD_KEY — the fold layout is the
+// operator's own bench, and a page turn must not rewrite it).
+export const BENCH_PAGES = Object.freeze([
+  { id: 'play',   label: 'PLAY',   note: 'experiences · séance · pandora · breath' },
+  { id: 'voices', label: 'VOICES', note: 'the oscillator bank · beat · transpose' },
+  { id: 'chain',  label: 'CHAIN',  note: 'timbre · rooms · sources' },
+  { id: 'field',  label: 'FIELD',  note: 'suites · arrangement · layers' },
+  { id: 'bank',   label: 'BANK',   note: 'calibration references' },
+]);
+const PAGE_KEY = 'somatone.benchPage';
+
+export function clampBenchPage(id) {
+  return BENCH_PAGES.some(p => p.id === id) ? id : BENCH_PAGES[0].id;
+}
+function readBenchPage() {
+  try { return clampBenchPage(localStorage.getItem(PAGE_KEY)); }
+  catch { return BENCH_PAGES[0].id; }
+}
+
 const BEAT_BANDS = [
   { label: 'OFF',      beat: 0 },
   { label: 'Δ 2.00',   beat: 2 },
@@ -63,10 +85,35 @@ export function buildControls(
   if (audio._meterTimer) { clearInterval(audio._meterTimer); audio._meterTimer = null; }
   root.innerHTML = '';
 
+  // ---------- the page bar: five surfaces, not one scroll ----------
+  root.dataset.page = readBenchPage();
+  const pageBar = el('div', 'bench-pages');
+  const pageNote = el('div', 'bench-page-note annotation');
+  const pageBtns = BENCH_PAGES.map(p => {
+    const b = el('button', 'bench-page');
+    b.textContent = p.label;
+    b.title = p.note;
+    b.addEventListener('click', () => {
+      root.dataset.page = p.id;
+      try { localStorage.setItem(PAGE_KEY, p.id); } catch { /* the page still turns */ }
+      syncPages();
+    });
+    pageBar.appendChild(b);
+    return b;
+  });
+  const syncPages = () => {
+    pageBtns.forEach((b, i) => b.classList.toggle('active', BENCH_PAGES[i].id === root.dataset.page));
+    const page = BENCH_PAGES.find(p => p.id === root.dataset.page);
+    pageNote.textContent = page ? page.note : '';
+  };
+  root.appendChild(pageBar);
+  root.appendChild(pageNote);
+  syncPages();
+
   // ---------- EXPERIENCES ----------
   // the one-tap door: pick a binaural preset and the instrument
   // configures itself and plays. ENTRAINMENT-tier — headphones required.
-  const expSec = section(root, 'EXPERIENCES');
+  const expSec = section(root, 'EXPERIENCES', 'play');
   const expGrid = el('div', 'beat-grid experience-grid');
   // a preview bench under the grid: hover or focus a card and it reports
   // what that experience is for, before the one tap commits
@@ -102,7 +149,7 @@ export function buildControls(
   // ---------- SÉANCE ----------
   // a scored program: protocol × duration × reading → one deterministic
   // piece. The reading is the seed; the seed is you, now.
-  const seSec = section(root, 'SÉANCE', 'orientation');
+  const seSec = section(root, 'SÉANCE', 'play', 'orientation');
   const protoRow = el('div', 'beat-grid');
   const protoBtns = PROTOCOLS.map(p => {
     const b = el('button', 'ratio-btn');
@@ -158,7 +205,7 @@ export function buildControls(
   // ~100 loopable chord fields across eleven families, transposed to
   // carrier + PITCH; advancing per breath, per BPM (4 beats a field),
   // or on a fixed clock
-  const suiteSec = section(root, 'HARMONIC SUITES');
+  const suiteSec = section(root, 'HARMONIC SUITES', 'field');
 
   let family = suiteEngine.suite ? suiteEngine.suite.family : 'noct';
   const famGrid = el('div', 'beat-grid fam-grid');
@@ -294,7 +341,7 @@ export function buildControls(
 
   // ---------- ARRANGEMENT ----------
   // complexity gates the stems; the sliders are the operator's desk
-  const arr = section(root, 'ARRANGEMENT');
+  const arr = section(root, 'ARRANGEMENT', 'field');
   const cxRow = el('div', 'ratio-row');
   const cxBtns = [1, 2, 3, 4, 5].map(c => {
     const b = el('button', 'ratio-btn');
@@ -325,7 +372,7 @@ export function buildControls(
 
   // ---------- ARPEGGIATOR ----------
   // the figure, shaped: direction, rate, span, gate
-  const arpSec = section(root, 'ARPEGGIATOR');
+  const arpSec = section(root, 'ARPEGGIATOR', 'field');
   const dirRow = el('div', 'ratio-row');
   const dirBtns = ARP_DIRS.map(d => {
     const b = el('button', 'ratio-btn');
@@ -378,7 +425,7 @@ export function buildControls(
   let panD = null;
   let panIntent = BANKS.derive.intention;
 
-  const pan = section(root, 'PANDORA', 'orientation');
+  const pan = section(root, 'PANDORA', 'play', 'orientation');
   const panBankRow = el('div', 'ratio-row');
   const panBankBtns = BANK_ORDER.map(id => {
     const b = el('button', 'ratio-btn');
@@ -467,7 +514,7 @@ export function buildControls(
   panSync();
 
   // ---------- OSCILLATOR BANK ----------
-  const bank = section(root, 'OSCILLATOR BANK');
+  const bank = section(root, 'OSCILLATOR BANK', 'voices');
   const voiceEls = audio.voices.map((v, i) => buildVoice(bank, audio, i, onCarrierChange));
 
   // PROPHET A/B — the real recording against the synthesis. REAL swaps the
@@ -500,7 +547,7 @@ export function buildControls(
   // three ways the beat reaches the body: BIN (one tone per ear, made in
   // the head — headphones), MONO (both tones in the air), ISO (one tone
   // gated at the beat rate — the strongest evoked response of the three)
-  const beatSec = section(root, 'BEAT', 'entrainment');
+  const beatSec = section(root, 'BEAT', 'voices', 'entrainment');
   const beatRow = el('div', 'beat-grid');
   const beatBtns = BEAT_BANDS.map(b => {
     const btn = el('button', 'ratio-btn');
@@ -547,7 +594,7 @@ export function buildControls(
   syncBeat();
 
   // ---------- TIMBRE ----------
-  const timbre = section(root, 'TIMBRE');
+  const timbre = section(root, 'TIMBRE', 'chain');
   // DIRECT-WRITE: unison detune has no §4 field yet (CONTRACT-GAP)
   sliderRow(timbre, 'UNISON', 0, 20, audio.detune, v => audio.setDetune(v),
             v => `${v.toFixed(0)}¢`);
@@ -567,7 +614,7 @@ export function buildControls(
   // ---------- TRANSPOSE — the master pitch, made visible ----------
   // the whole bank shifted at once, read like a pitch-shifter: semitones
   // and cents in, the interval, the ratio, and source → destination Hz out
-  const xpose = section(root, 'TRANSPOSE');
+  const xpose = section(root, 'TRANSPOSE', 'voices');
   let semInt = Math.trunc(audio.masterTune);
   let centsInt = Math.round((audio.masterTune - semInt) * 100);
   const xVals = {};
@@ -660,7 +707,7 @@ export function buildControls(
   // the engine as processor: a live line-in and loaded recordings run
   // through the whole chain (aperture, drive, breath, chamber, echo,
   // the CYCLE), and a recording can become the SCP wave or the room
-  const src = section(root, 'SOURCES');
+  const src = section(root, 'SOURCES', 'chain');
   const pickFile = (accept, cb) => {
     const inp = document.createElement('input');
     inp.type = 'file';
@@ -847,7 +894,7 @@ export function buildControls(
   // ---------- THE FIELD LIBRARY — stacked ambient layers ----------
   // real recorded ground (Yellowstone, the ocean, Mars) and generated
   // noise, layered under the drone. Layers stack; each has its own hand.
-  const fieldSec = section(root, 'FIELD LIBRARY');
+  const fieldSec = section(root, 'FIELD LIBRARY', 'field');
   const fieldWrap = el('div', 'field-wrap');
   fieldSec.appendChild(fieldWrap);
   const renderField = () => {
@@ -898,7 +945,7 @@ export function buildControls(
   timbre.appendChild(filterNote);
 
   // ---------- BREATH CLOCK ----------
-  const breath = section(root, 'BREATH CLOCK');
+  const breath = section(root, 'BREATH CLOCK', 'play');
   const ratioRow = el('div', 'ratio-row');
   const ratioBtns = BREATH_RATIOS.map(r => {
     const b = el('button', 'ratio-btn');
@@ -920,17 +967,17 @@ export function buildControls(
   breath.appendChild(meter);
 
   // ---------- CALIBRATION REFERENCES ----------
-  const plan = section(root, 'PLANETARY SERIES', 'provenance');
+  const plan = section(root, 'PLANETARY SERIES', 'bank', 'provenance');
   const planList = el('div', 'preset-list');
   plan.appendChild(planList);
   const planBtns = PLANETARY.map(p => presetButton(planList, p));
 
-  const meri = section(root, 'MERIDIAN SERIES', 'tradition');
+  const meri = section(root, 'MERIDIAN SERIES', 'bank', 'tradition');
   const meriList = el('div', 'preset-list');
   meri.appendChild(meriList);
   const meriBtns = MERIDIAN.map(p => presetButton(meriList, p));
 
-  const solf = section(root, 'SOLFEGGIO SERIES', 'tradition');
+  const solf = section(root, 'SOLFEGGIO SERIES', 'bank', 'tradition');
   const solfList = el('div', 'preset-list');
   solf.appendChild(solfList);
   const solfBtns = SOLFEGGIO.map(p => presetButton(solfList, p));
@@ -1084,8 +1131,9 @@ function foldedSet() {
   catch { return new Set(); }
 }
 
-function section(root, label, provKey) {
+function section(root, label, page, provKey) {
   const s = el('div', 'ctl-section');
+  s.dataset.page = clampBenchPage(page);
   const l = el('div', 'ctl-section-label');
   const name = el('span');
   const mark = el('span', 'fold-mark');
