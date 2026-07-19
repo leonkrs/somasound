@@ -195,7 +195,10 @@ test('one hand enters every station, including relational ones', () => {
   assert.doesNotMatch(p.intention, /HANDS REQUIRED/, 'entry never demands a second hand');
 });
 
-test('a relational station follows one hand but needs a second to shape it', () => {
+// GRAMMAR 2.10: a selected object may never be silent. SPACE used to refuse one
+// hand entirely, which made it selectable but unplayable; now one hand already
+// sets the room and the second hand ADDS echo and width.
+test('a relational station shapes the room with one hand and deepens with a second', () => {
   const audio = audioDouble();
   const p = new HandProtocol();
   p.bind(audio);
@@ -206,8 +209,9 @@ test('a relational station follows one hand but needs a second to shape it', () 
   p.primaryIndex = 0;
   p._now = 1;
   p._updatePlaying(one);
-  assert.equal(p.grabbed, false, 'one hand cannot shape a relational object');
-  assert.match(p.phrase, /SECOND HAND/);
+  assert.equal(p.grabbed, true, 'one hand already owns the room');
+  assert.ok(audio.calls.map(c => c[0]).includes('setChamber'), 'one hand moves the room');
+  assert.match(p.phrase, /SECOND HAND/, 'the second hand is offered, not required');
   const two = hand({ x: 0.4, y: 0.3, pinch: 0.9 });
   p.observed = [two, one];
   p.primaryIndex = 1;
@@ -511,4 +515,127 @@ test('M-01 is contact plus three extended fingers, not a finger count alone', ()
   assert.ok(mudra.confidence > 0.6);
   contact.m.pinch = 0.1;
   assert.equal(inferMudra([contact]).code, null);
+});
+
+// ---- RETURN: the one-handed way back (grammar 2.10) ----
+// Entering an object costs one finger contact with no aiming; leaving it must
+// cost no more. A downward flick drops out to the constellation from anywhere.
+
+function swipeFrom(p, station, { dx = 0, dy = 0, dt = 0.1, pose = 'open' } = {}) {
+  p.enterStation(station);
+  p.pose = pose;
+  p._now = 10;
+  p._lastSwipe = -Infinity;
+  p._lastPalm = { x: 0.5, y: 0.5, t: p._now - dt };
+  const primary = hand({ x: 0.5 + dx, y: 0.5 + dy });
+  primary.pose = pose;
+  p.observed = [primary];
+  p.primaryIndex = 0;
+  return primary;
+}
+
+test('a downward flick returns to HOME from anywhere in the frame', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  const primary = swipeFrom(p, 0, { dy: 0.30 });   // vy = 3.0, well past 1.60
+  assert.equal(p._updateSwipe(primary), true, 'the flick commits');
+  assert.equal(p.phase, 'home', 'the constellation is back');
+  assert.equal(p.stationIndex, -1, 'no object stays selected');
+});
+
+test('an upward flick is not a verb', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  const primary = swipeFrom(p, 0, { dy: -0.30 });
+  assert.equal(p._updateSwipe(primary), false, 'up commits nothing');
+  assert.equal(p.phase, 'playing', 'the object is still selected');
+});
+
+test('a sideways swipe still traverses objects', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  const primary = swipeFrom(p, 0, { dx: 0.30 });
+  assert.equal(p._updateSwipe(primary), true);
+  assert.equal(p.phase, 'playing', 'traversal never leaves the play');
+  assert.equal(p.stationIndex, 1, 'moved to the next object');
+});
+
+test('a fist never navigates', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  const primary = swipeFrom(p, 0, { dy: 0.30, pose: 'fist' });
+  assert.equal(p._updateSwipe(primary), false, 'the inscribing hand is left alone');
+  assert.equal(p.phase, 'playing');
+});
+
+test('shaping is never interrupted by navigation', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  p.enterStation(0);
+  p._now = 10;
+  p._lastSwipe = -Infinity;
+  p._lastPalm = { x: 0.5, y: 0.5, t: 9.9 };
+  p.pose = 'open';
+  // a fast downward move WHILE gripping: _updatePlaying must not offer the swipe
+  const primary = hand({ x: 0.5, y: 0.8, pinch: 0.9 });
+  p.observed = [primary];
+  p.primaryIndex = 0;
+  p._grabLatch = true;
+  p._updatePlaying(primary);
+  assert.equal(p.phase, 'playing', 'a shaping grab cannot be flicked out of');
+  assert.equal(p.grabbed, true, 'the grip survives');
+});
+
+test('returning with the hand still closed does not re-enter an object', () => {
+  const p = new HandProtocol();
+  p.bind(audioDouble());
+  p.enterStation(0);
+  p.releaseHome();
+  p._now = 11;
+  // the hand that swiped out is still pinched — it must not re-address
+  const closed = fingerHand('index');
+  p.observed = [closed];
+  p.primaryIndex = 0;
+  assert.equal(p._updateFingerFacet(closed), false, 'a closed hand cannot choose');
+  assert.equal(p.phase, 'home', 'the constellation holds');
+  // opening once re-arms, and the next contact chooses again
+  const open = hand({ x: 0.5, y: 0.5 });
+  open.lm = null;
+  p.observed = [open];
+  p._updateFingerFacet(open);
+  p.observed = [closed];
+  assert.equal(p._updateFingerFacet(closed), true, 'after opening, addressing works');
+  assert.equal(p.phase, 'playing');
+});
+
+// ---- SPACE: one hand already moves the room ----
+
+test('one hand moves the room, and never the pitch', () => {
+  const audio = audioDouble();
+  const p = new HandProtocol();
+  p.bind(audio);
+  p.enterStation(1);                       // SPACE
+  const primary = hand({ x: 0.5, y: 0.2 });
+  p.observed = [primary];
+  p.primaryIndex = 0;
+  p._applySpace();
+  const names = audio.calls.map(c => c[0]);
+  assert.ok(names.includes('setChamber'), 'the room answers one hand');
+  assert.ok(!names.includes('setVoice'), 'SPACE never retunes');
+  assert.ok(!names.includes('setBeat'), 'SPACE never beats');
+  assert.ok(!names.includes('setSculpt'), 'SPACE never touches partials');
+});
+
+test('the second hand adds echo and width rather than enabling the room', () => {
+  const audio = audioDouble();
+  const p = new HandProtocol();
+  p.bind(audio);
+  p.enterStation(1);
+  p.observed = [hand({ x: 0.35, y: 0.4 }), hand({ x: 0.65, y: 0.4 })];
+  p.primaryIndex = 0;
+  p._applySpace();
+  const names = audio.calls.map(c => c[0]);
+  assert.ok(names.includes('setChamber'));
+  assert.ok(names.includes('setEcho'), 'echo arrives with the second hand');
+  assert.ok(names.includes('setSuiteSpread'), 'width arrives with the second hand');
 });
