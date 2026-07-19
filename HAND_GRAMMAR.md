@@ -1,6 +1,6 @@
 # SOMA.TONE Hand Grammar
 
-Version 2.9.0 - experimental practitioner protocol (hybrid)
+Version 2.10.0 - experimental practitioner protocol (hybrid)
 
 ## The instrument, not a menu — finger-addressable facets
 
@@ -8,14 +8,16 @@ Depth lives in the hand, not in the UI. You do not travel to a station; you
 ADDRESS a facet by which finger meets the thumb:
 
 - **index → APERTURE** (the filter iris)
-- **middle → SPACE** (the room — two hands to shape)
+- **middle → SPACE** (the room — one hand sets it, two shape it)
 - **ring → SPECTRUM** (the partial comb)
 - **pinky → NODES** (the voice constellation)
 
 HOME is a neutral selector: the acoustic field holds while the hand chooses.
 A finger-pinch there addresses one of four objects. Inside that station, every
 pinch shapes the selected object; opening releases the grip but keeps the
-station. Only OPEN at HOME, the breadcrumb, or Esc returns to the constellation.
+station. A downward flick returns to the constellation from anywhere in the
+frame — entry costs one finger contact, so leaving may not cost more. The HOME
+mark, the breadcrumb and Esc remain as accelerators.
 The camera is a threshold with a visible onset: entering HANDMADE opens an iris,
 asks you to present your hand, and locks a TRACKING lamp when it sees one — never
 a silent activation. And the codex draws HANDS, not symbols, for every shape.
@@ -72,7 +74,7 @@ the stations. The selected object is the only consumer:
 | Object | Coarse movement | Pinched shaping | Explicit refusal |
 |---|---|---|---|
 | APERTURE | hand position moves the filter iris | cutoff and resonance | never changes pitch, room, or level |
-| SPACE | two-hand span stretches the room | chamber, echo, and width | never changes pitch or spectrum |
+| SPACE | height sets the room; two-hand span stretches it | chamber, echo, and width | never changes pitch or spectrum |
 | SPECTRUM | position addresses the partial comb | partial and amplitude | never changes pitch, filter, or room |
 | NODES | horizontal position and pose play root and chord | one voice node: pitch, level, and pan | the only object allowed to retune voices |
 
@@ -100,10 +102,14 @@ fresh gesture.
    a visible **state mark**. Recall is not implemented yet. A fist does not
    create an independent sounding layer; it holds and marks.
 6. **NEXT / PREVIOUS** - release the pinch and swipe horizontally.
-7. **RELEASE / HOME** - opening releases the current grip but keeps the station.
-   Hold an open palm over the visible HOME mark for 800 ms to return.
+7. **RELEASE** - opening releases the current grip but keeps the station, and
+   coarse play continues.
+8. **RETURN** - a downward flick drops out to the constellation from anywhere.
+   The HOME mark, the breadcrumb and Esc are accelerators, not the only route.
+   A returning hand must open once before it can address a new object.
 
-SPACE is entered with one hand but requires a second hand to stretch the room.
+SPACE answers one hand — height sets the room — and a second hand adds echo and
+ width. No selected object is ever silent.
 NODES accepts one hand for root and chord; a second hand turns it into a
 binaural/relational pair. APERTURE and SPECTRUM remain one-hand objects.
 
@@ -112,7 +118,7 @@ binaural/relational pair. APERTURE and SPECTRUM remain one-hand objects.
 | Station | Enter | Object | Shape | Complexity |
 |---|---|---|---|---|
 | APERTURE | index pinch / Shift+1 | filter iris | vertical = cutoff, horizontal = resonance | foundation |
-| SPACE | middle pinch / Shift+2, two hands to shape | room | span = chamber, height = echo, shared centre = width | relational |
+| SPACE | middle pinch / Shift+2 | room | one hand: height = chamber; two hands: span = chamber, height = echo, centre = width | relational |
 | SPECTRUM | ring pinch / Shift+3 | partial comb | horizontal = partial, vertical = amplitude | deep |
 | NODES | pinky pinch / Shift+4 | voice constellation | pose = chord; horizontal = root; pinched node = pitch, pan, level; two-hand span = binaural difference | emergent |
 
@@ -128,7 +134,8 @@ as an additional hand-menu station.
 | thumb-index contact | PINCH / SHAPE | engages above 68%, releases below 55% |
 | closed fist | HOLD | immediate; a 650 ms hold files a state mark |
 | open horizontal movement | NEXT / PREVIOUS | released, directional velocity, 750 ms cooldown |
-| open palm at HOME | RELEASE | stable inside HOME for 800 ms |
+| downward flick | RETURN | released, downward velocity, 750 ms cooldown |
+| open palm at HOME | RETURN (accelerator) | stable inside HOME for 800 ms |
 
 ## The four-layer readout
 
@@ -334,6 +341,10 @@ safety stage.
   MASTER returns to the desktop bench; menu, fingers, shortcuts, and swipes
   share the same four-object order.
 
+- 2.10 - the return pass: a downward flick drops out to the constellation from
+  anywhere (entry and exit cost the same), a returning hand must open once
+  before it can address again, and SPACE answers one hand (height sets the
+  room) while a second hand adds echo and width.
 - 2.x - hold-window matching in FOLLOW, deeper relations, calibration profiles,
   handedness, mark recall.
 - 3.x - practitioner-authored phrases, scored transitions, validated mudra names,
