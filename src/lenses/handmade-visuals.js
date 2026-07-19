@@ -132,9 +132,15 @@ function drawSensorOnset(ctx, w, h, status, hasHand, t) {
   text(ctx, title, cx, cy + R + 36, PIG.ivory, 0.92, 'center', BIG_FONT);
   const sub = idle ? 'A LOCAL SENSOR · FRAMES NEVER LEAVE THIS MACHINE · TAP TO OPEN'
     : calibrating ? 'THE CAMERA STAYS ON THIS DEVICE'
-    : searching ? 'HOLD A HAND IN VIEW — THE FIELD WILL ANSWER'
+    : searching ? 'HOLD A HAND IN VIEW — △ TUTOR TEACHES THE GRAMMAR'
     : closed ? 'TAP TO TRY AGAIN' : '';
   text(ctx, sub, cx, cy + R + 54, PIG.ash, 0.62, 'center');
+  if (idle) {
+    const verbs = 'HOME HOLDS · ENTER SELECTS · MOVE PLAYS · PINCH SHAPES';
+    const manual = '△ TUTOR DEMONSTRATES · ⌗ CODEX IS THE MANUAL';
+    text(ctx, verbs, cx, cy + R + 72, PIG.ivoryDim, 0.66, 'center', fitFont(ctx, verbs, w - 48));
+    text(ctx, manual, cx, cy + R + 88, PIG.amber, 0.66, 'center', fitFont(ctx, manual, w - 48));
+  }
 }
 
 function background(ctx, w, h, s) {
@@ -160,7 +166,7 @@ function homeTarget(ctx, w, h, protocol) {
   line(ctx, x, y - 7, x, y + 7, PIG.ivory, active ? 0.42 : 0.18);
   text(ctx, 'HOME', x, y + 34, PIG.ash, active ? 0.64 : 0.28, 'center');
   // in the play, the HOME mark is the door back to the menu — say so
-  if (active) text(ctx, 'OPEN PALM HERE · TAP → MENU', x, y + 46, PIG.amber, 0.5, 'center');
+  if (active) text(ctx, 'OPEN PALM HERE · TAP → HOLD FIELD', x, y + 46, PIG.amber, 0.5, 'center');
 }
 
 function stationGlyph(ctx, station, x, y, radius, alpha) {
@@ -204,7 +210,7 @@ function stationGlyph(ctx, station, x, y, radius, alpha) {
 function stationHome(ctx, w, h, protocol) {
   const mobile = w < 650;
   text(ctx, 'CHOOSE ONE SOUND OBJECT', w / 2, mobile ? 52 : 66, PIG.ivory, 0.92, 'center', BIG_FONT);
-  text(ctx, 'MOVE TO PLAY · HOLD OR TAP A STATION · SHIFT 1–6 SWITCHES', w / 2, mobile ? 72 : 88, PIG.ash, 0.66, 'center');
+  text(ctx, 'FIELD HOLDS · ENTER A STATION TO PLAY · SHIFT 1–6 SELECTS', w / 2, mobile ? 72 : 88, PIG.ash, 0.66, 'center');
   STATIONS.forEach((station, index) => {
     const x = w * station.x;
     const y = h * station.y;
@@ -435,7 +441,9 @@ function footer(ctx, w, h, protocol, status, detail) {
   text(ctx, protocol.phrase, w / 2, h - 82, PIG.ivory, 0.66, 'center');
   // provenance + inference + the door to the manual
   const confidence = Math.round(protocol.confidence * 100);
-  text(ctx, `${status} · GRAMMAR ${HAND_GRAMMAR_VERSION} · INFERENCE ${confidence}%`,
+  const handCount = f?.hands === 1 ? '1 HAND' : `${f?.hands || 0} HANDS`;
+  const continuity = protocol.relationGrace ? ' · RELATION HOLD' : '';
+  text(ctx, `${status} · ${handCount}${continuity} · GRAMMAR ${HAND_GRAMMAR_VERSION} · INFERENCE ${confidence}%`,
     w / 2, h - 66, status === 'OBSERVING' ? PIG.copper : PIG.amber, 0.6, 'center');
   text(ctx, detail, w / 2, h - 52, PIG.ash, 0.52, 'center');
 }
@@ -765,15 +773,16 @@ function drawFullTab(ctx, w, on) {
     on ? PIG.amber : PIG.ivoryDim, 0.9, 'center', '10px monospace');
 }
 
-function drawTutorTab(ctx, w, active) {
+function drawTutorTab(ctx, w, active, attention = false) {
   const r = tutorButtonRect(w);
   ctx.fillStyle = wash(PIG.void, 0.85);
   ctx.fillRect(r.x, r.y, r.w, r.h);
-  ctx.strokeStyle = wash(active ? PIG.amber : PIG.ash, active ? 0.85 : 0.45);
+  const lit = active || attention;
+  ctx.strokeStyle = wash(lit ? PIG.amber : PIG.ash, lit ? 0.85 : 0.45);
   ctx.lineWidth = 1;
   ctx.strokeRect(r.x, r.y, r.w, r.h);
   text(ctx, active ? '△ EXIT' : '△ TUTOR', r.x + r.w / 2, r.y + 15,
-    active ? PIG.amber : PIG.ivoryDim, 0.9, 'center', '10px monospace');
+    lit ? PIG.amber : PIG.ivoryDim, 0.9, 'center', '10px monospace');
 }
 
 function drawTutorScene(ctx, w, h, tutor, protocol) {
@@ -937,6 +946,24 @@ function drawFollowButton(ctx, w, protocol, following) {
     following ? PIG.iron : PIG.sage, 0.9, 'center', '10px monospace');
 }
 
+// The current live handprint can be dismissed without erasing memory.
+export function clearTraceButtonRect(w) {
+  const r = followButtonRect(w);
+  return { x: r.x, y: r.y + r.h + 8, w: r.w, h: r.h };
+}
+
+function drawClearTraceButton(ctx, w, protocol) {
+  if (protocol.recorder.trace.length < 2) return;
+  const r = clearTraceButtonRect(w);
+  ctx.fillStyle = wash(PIG.void, 0.85);
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.strokeStyle = wash(PIG.iron, 0.62);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  text(ctx, '× CLEAR TRACE', r.x + r.w / 2, r.y + 15,
+    PIG.ivoryDim, 0.86, 'center', '10px monospace');
+}
+
 // the exercise scene: the path to trace, the moving target you chase, a lock
 // line from your hand that brightens as you close, an accuracy meter, a verdict
 function drawFollow(ctx, w, h, protocol, frame, presentationHands = protocol.hands) {
@@ -1004,8 +1031,12 @@ export function renderHandmade(ctx, w, h, s, protocol, status, detail, ui = {}) 
   if (codexOpen) drawCodex(ctx, w, h, protocol);
   drawGhostTab(ctx, w, !!ghostOn);
   drawFullTab(ctx, w, !!fullscreen);
-  drawTutorTab(ctx, w, !!(tutor && tutor.active));
+  drawTutorTab(ctx, w, !!(tutor && tutor.active), status === 'IDLE');
   drawCodexTab(ctx, w, codexOpen);
-  if (ghostOn) { drawReplayButton(ctx, w, protocol); drawFollowButton(ctx, w, protocol, following); }
+  if (ghostOn) {
+    drawReplayButton(ctx, w, protocol);
+    drawFollowButton(ctx, w, protocol, following);
+    drawClearTraceButton(ctx, w, protocol);
+  }
   ctx.textAlign = 'left';
 }

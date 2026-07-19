@@ -43,7 +43,7 @@ function fingerHand(finger, x = 0.5, y = 0.5) {
   return { m: { sx: x, py: y, pinch: 0.9, size: 0.16, openness: 1.2 }, ext: [], lm: lmPinch(FTIP[finger]), pose: 'open' };
 }
 
-test('a present hand plays the field continuously, before any station or pinch', () => {
+test('HOME is an acoustically neutral menu while its signals remain readable', () => {
   const audio = audioDouble();
   const p = new HandProtocol();
   p.bind(audio);
@@ -52,10 +52,23 @@ test('a present hand plays the field continuously, before any station or pinch',
   p.primaryIndex = 0;
   p.signals = { ...baseSignals(), pitch: 0.7, brightness: 0.3, intensity: 0.6 };
   p._applyContinuous();
-  const names = audio.calls.map(c => c[0]);
-  assert.ok(names.includes('setCutoff'), 'brightness moves the filter');
-  assert.ok(names.includes('setVoice'), 'the pose chord is voiced');
-  assert.equal(p.phase, 'home', 'sound already moved while still at home');
+  assert.equal(audio.calls.length, 0, 'searching the menu never changes the sounding field');
+  assert.equal(p.phase, 'home');
+});
+
+test('entering a station gives hand movement control of the field', () => {
+  const audio = audioDouble();
+  const p = new HandProtocol();
+  p.bind(audio);
+  p.enterStation(0);
+  p.pose = 'open';
+  p.observed = [hand({ x: 0.7, y: 0.3 })];
+  p.primaryIndex = 0;
+  p.signals = { ...baseSignals(), pitch: 0.7, brightness: 0.3, intensity: 0.6 };
+  p._applyContinuous();
+  const names = audio.calls.map(call => call[0]);
+  assert.ok(names.includes('setCutoff'), 'movement modulates after entry');
+  assert.ok(names.includes('setVoice'), 'the entered field is voiced');
 });
 
 test('signals smooth toward the hand instead of snapping', () => {
@@ -218,16 +231,16 @@ test('master stays guarded until two hands pinch together', () => {
 
 // ---- the four-layer feedback (contract §9) ----
 
-test('a present hand at home reads the believed gesture, the object, and the parameter', () => {
+test('a present hand at HOME reads a neutral selection state', () => {
   const p = new HandProtocol();
   p.observed = [hand({ x: 0.6, y: 0.4 })];
   p.primaryIndex = 0;
   p.hoverIndex = -1;
   p.confidence = 0.5;
   p._composeFeedback();
-  assert.equal(p.feedback.gesture, 'MOVE');
+  assert.equal(p.feedback.gesture, 'READY');
   const line = p.readout();
-  assert.match(line, /^MOVE \d+% — .+ — BRIGHT \d+ HZ$/, 'canonical: gesture% — object — parameter');
+  assert.match(line, /^READY \d+% — FIELD HOLDS — ENTER A STATION$/, 'HOME states its neutral boundary');
 });
 
 test('hovering a station reads ENTER with the station and its hold progress', () => {
@@ -294,7 +307,7 @@ test('a finger-pinch addresses its facet: index/middle/ring/pinky', () => {
   }
 });
 
-test('opening the hand releases the finger-gripped facet to the general bed', () => {
+test('opening releases the finger grip without leaving the selected station', () => {
   const audio = audioDouble();
   const p = new HandProtocol();
   p.bind(audio);
@@ -306,7 +319,34 @@ test('opening the hand releases the finger-gripped facet to the general bed', ()
   open.lm[4] = { x: 0.15, y: 0.62 };                 // thumb far from every fingertip
   const owned = p._updateFingerFacet(open);
   assert.equal(owned, false, 'an open hand yields the frame to the bed');
-  assert.equal(p.phase, 'home', 'released to the general bed');
+  assert.equal(p.phase, 'playing', 'opening releases the grip without leaving the selected station');
+  assert.equal(p.station.id, 'aperture', 'the selected object remains stable');
+  assert.equal(p._gripFinger, null, 'the finger address is released');
+});
+
+test('inside a station every finger pinch shapes the selected object instead of re-addressing', () => {
+  const audio = audioDouble();
+  const p = new HandProtocol();
+  p.bind(audio);
+  p.enterStation(3, 'SHORTCUT'); // SPECTRUM
+  p.pose = 'open';
+  const indexPinch = fingerHand('index', 0.7, 0.25); // would address APERTURE at HOME
+  p.observed = [indexPinch]; p.primaryIndex = 0; p._now = 1;
+  assert.equal(p._updateFingerFacet(indexPinch), false, 'finger addressing is HOME-only');
+  p._updatePlaying(indexPinch);
+  assert.equal(p.station.id, 'spectrum', 'the pinned station owns the pinch');
+  assert.ok(audio.calls.some(call => call[0] === 'setSculpt'), 'the selected station is shaped');
+});
+
+test('an open palm away from HOME stays inside the selected station', () => {
+  const p = new HandProtocol();
+  p.enterStation(2); // BINAURAL
+  p.pose = 'open';
+  const open = hand({ x: 0.55, y: 0.55, pinch: 0 });
+  p.observed = [open]; p.primaryIndex = 0; p._now = 1;
+  p._updatePlaying(open);
+  assert.equal(p.phase, 'playing');
+  assert.equal(p.station.id, 'binaural');
 });
 
 test('a test stub with no landmarks never triggers a finger grip', () => {
@@ -323,17 +363,42 @@ test('the second hand\'s pose names the relation', () => {
   const mk = (pose, pinch) => ({ m: { sx: 0.6, py: 0.5, pinch }, ext: [], lm: null, pose });
   // primary is index 0, the relation hand is index 1
   p.observed = [mk('open', 0.1), mk('open', 0.1)];
+  p._now = 1;
   p._readRelation();
   assert.equal(p.relation, 'MIRROR', 'an open second hand is a mirror');
   p.observed = [mk('open', 0.1), mk('open', 0.8)];
+  p._now = 1.2;
+  p._readRelation();
+  p._now = 1.4;
   p._readRelation();
   assert.equal(p.relation, 'COUNTERPOINT', 'a pinched second hand is counterpoint');
   p.observed = [mk('open', 0.1), mk('fist', 0.1)];
+  p._now = 1.6;
+  p._readRelation();
+  p._now = 1.8;
   p._readRelation();
   assert.equal(p.relation, 'BIND', 'a fisted second hand binds');
   p.observed = [mk('open', 0.1)];
+  p._now = 2.2;
   p._readRelation();
   assert.equal(p.relation, 'SOLO', 'one hand is solo');
+});
+
+test('a relation survives one brief missed second-hand observation', () => {
+  const p = new HandProtocol();
+  const mk = x => ({ m: { sx: x, py: 0.5, pinch: 0.1 }, ext: [], lm: null, pose: 'open' });
+  p.primaryIndex = 0;
+  p.observed = [mk(0.4), mk(0.7)];
+  p._now = 1;
+  p._readRelation();
+  assert.equal(p.relation, 'MIRROR');
+  p.observed = [mk(0.4)];
+  p._now = 1.1;
+  p._readRelation();
+  assert.equal(p.relation, 'MIRROR', 'a short tracking miss does not flicker to solo');
+  p._now = 1.4;
+  p._readRelation();
+  assert.equal(p.relation, 'SOLO', 'a sustained loss honestly returns to solo');
 });
 
 test('COUNTERPOINT drives an independent partner voice from the second hand', () => {

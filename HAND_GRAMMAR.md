@@ -1,6 +1,6 @@
 # SOMA.TONE Hand Grammar
 
-Version 2.7.0 - experimental practitioner protocol (hybrid)
+Version 2.8.0 - experimental practitioner protocol (hybrid)
 
 ## The instrument, not a menu — finger-addressable facets
 
@@ -12,20 +12,20 @@ ADDRESS a facet by which finger meets the thumb:
 - **ring → SPECTRUM** (the partial comb)
 - **pinky → NODES** (the voice constellation)
 
-Open hand is the general instrument playing; a finger-pinch grips that one facet
-and shapes it precisely; opening the hand lets it go. General → precise is one
-continuous gesture, not a mode you enter. BINAURAL and MASTER remain the two-hand,
-relational/guarded facets. The spatial constellation stays as a legend (and a
-fallback), each facet marked with the finger that addresses it.
+HOME is a neutral selector: the acoustic field holds while the hand chooses.
+A finger-pinch there addresses one facet. Inside that station, every pinch shapes
+the selected object; opening releases the grip but keeps the station. Only OPEN
+at HOME, the breadcrumb, or `Esc` returns to the constellation. BINAURAL and
+MASTER remain the two-hand, relational/guarded facets.
 
 The camera is a threshold with a visible onset: entering HANDMADE opens an iris,
 asks you to present your hand, and locks a TRACKING lamp when it sees one — never
 a silent activation. And the codex draws HANDS, not symbols, for every shape.
 
 Navigation is one rule: a breadcrumb always states where you are (HANDMADE › the
-overlays and modes you have open › the facet you grip), and a single tap on it
-steps out one level — overlays first, then modes, then the gripped facet, back to
-the general bed. No per-mode escape to remember. (The instrument speaks in
+overlays and modes you have open › the selected facet), and a single tap on it
+steps out one level — overlays first, then modes, then the selected facet, back
+to neutral HOME. No per-mode escape to remember. (The instrument speaks in
 engraved abstractions and drawn line-art — never emoji.)
 
 The visible station strip and HOME constellation are deterministic touch targets.
@@ -40,7 +40,7 @@ states or verbs.
 An alphabet small enough to learn in minutes, a syntax deep enough to compose
 with. The whole grammar reduces to eight sentences:
 
-1. A hand already plays.
+1. HOME holds the field; entering a station lets the hand play.
 2. Enter a station to shape one thing.
 3. Movement changes continuously; gesture gives the movement meaning.
 4. Release leaves the sound where you placed it.
@@ -54,19 +54,21 @@ expressive controller: the field persists, so returning to a station operates on
 the transformed field, and inscribing a station's phrase again DEEPENS it (a new
 generation) rather than replaying the same automation.
 
-HANDMADE is a control mode for the existing instrument. It is two layers at
-once:
+HANDMADE is a control mode for the existing instrument. It has two contextual
+layers:
 
 ```
-CONTINUOUS   a present hand already plays the field, smoothed and immediate
-STATION      a visible grammar on top that shapes one facet with precision
+HOME         a neutral selector; tracking is visible and the field holds
+STATION      movement plays; pinch shapes the selected object with precision
 ```
 
-The continuous layer means the instrument answers the hand *before* any station
-or pinch. The station grammar means that answer can be sharpened, one object at
-a time, and read back as a written intention.
+The HOME layer makes navigation stable. The station layer lets movement sound
+only after an object has been intentionally selected.
 
-## The continuous layer (always on while a hand is present)
+## The continuous layer (active inside an entered station)
+
+HOME never changes the sounding field. Tracking, hover, and gesture confidence
+remain visible there, but motion is acoustically inert until a station is entered.
 
 Every axis is smoothed, so jitter does not destabilise the sound:
 
@@ -90,16 +92,18 @@ fresh gesture.
 1. **ENTER** - hold **one** hand inside a visible station for 700 ms. Every
    station is entered with a single hand.
 2. **OBJECT APPEARS** - the active control becomes visible.
-3. **PINCH** - join thumb and index to *shape* that one object. The grab uses
-   hysteresis: it engages above 68% contact and only releases below 55%.
+3. **PINCH** - at HOME, a finger-pinch addresses its facet. Inside a station,
+   every pinch shapes the selected object; it cannot silently select another.
+   The grab uses hysteresis: it engages above 68% contact and releases below 55%.
 4. **SHAPE** - movement changes only the active object, at higher precision than
    the bed; the bed continues to carry everything else.
 5. **HOLD -> MARK** - a closed fist immediately **holds** the current sound
    (the bed stops moving it). Keeping the fist closed for 650 ms files a visible
-   **state mark** you can read back. A fist does not create an independent
+   **state mark**. Recall is not implemented yet. A fist does not create an
    sounding layer; it holds and marks.
 6. **NEXT / PREVIOUS** - release the pinch and swipe horizontally.
-7. **RELEASE / HOME** - hold an open palm over the visible HOME mark for 800 ms.
+7. **RELEASE / HOME** - opening releases the current grip but keeps the station.
+   Hold an open palm over the visible HOME mark for 800 ms to return.
 
 Relational objects (SPACE, BINAURAL, MASTER) are entered with one hand and
 *followed* by it, but they need a **second hand** to be shaped. MASTER also
@@ -180,7 +184,7 @@ A state is where you left the field: `SPACE · ROOM 20 · ECHO 30`. A PHRASE is 
 trajectory that reached it - the movement, focus and commitment read as one
 musical object. The fist inscribes both, at two thresholds of one gesture:
 
-- a **short** hold (0.65 s) MARKS the state - the point you can return to;
+- a **short** hold (0.65 s) MARKS the state - a filed snapshot, not yet recallable;
 - a **longer** hold (1.5 s) INSCRIBES the trajectory since you entered - the
   phrase. Both are previewed with a percentage as the fist is held.
 
@@ -207,7 +211,7 @@ a rhythm game; it is motion notation - oscilloscope poetry, every line a force:
 
 The second hand is a relationship, not a second control. Its POSE names which of
 three - deliberately only three - and a bridge drawn between the hands shows it.
-The relation shapes the free bed at HOME:
+The relation shapes the entered field:
 
 - **MIRROR** (second hand open) - a symmetric field: the span between the hands
   opens the stereo width, the two hands poles of one thing.
@@ -267,7 +271,8 @@ traditional or sacred mudra.
 
 ## Bounded contract
 
-- A present hand always shapes the field continuously and smoothly.
+- HOME never changes the sounding field; an entered station lets the present
+  hand shape it continuously and smoothly.
 - A station may sharpen only the parameters its object owns.
 - The grab, the hold, the mark and the inscription are previewed with a percentage.
 - The last sound holds when tracking is lost, and transient timers reset.
@@ -311,6 +316,9 @@ engine limiter remains the final safety stage.
 - 2.7 - the instrument reframe: finger-addressable facets (index/middle/ring/
   pinky grip a facet — depth in the hand, not the UI), the camera onset ritual
   with a persistent TRACKING lamp, and a codex that draws hands, not symbols.
+- 2.8 - HOME becomes an acoustically neutral selector. HOME-only finger
+  addressing selects the noun; the entered station owns every later pinch;
+  opening releases the grip, while only OPEN at HOME returns.
 - 2.x - hold-window matching in FOLLOW, deeper relations, calibration profiles,
   handedness, mark recall.
 - 3.x - practitioner-authored phrases, scored transitions, validated mudra names,

@@ -1,8 +1,8 @@
 // L-13 HANDMADE - a hybrid dialogue between hands and the sound field.
 //
-// A hand present already plays: horizontal is pitch, vertical is brightness,
-// hand size is intensity, pinch is focus, a second hand opens space, motion
-// strikes an accent - all smoothed, all continuous. On top of that bed a
+// HOME is a neutral selector: the field holds while the hand chooses. Inside a
+// station, horizontal is pitch, vertical is brightness, hand size is intensity,
+// pinch is focus, and a second hand opens relation - all smoothed. On top, a
 // visible grammar: position enters a station, an object appears, a held pinch
 // SHAPES that one facet, a fist HOLDS the sound and marks the state, a swipe
 // moves on, an open palm at HOME releases. Camera frames stay local and are
@@ -35,6 +35,7 @@ import {
   ghostButtonRect,
   replayButtonRect,
   followButtonRect,
+  clearTraceButtonRect,
   breadcrumbRect,
   crumbHasBack,
 } from './handmade-visuals.js';
@@ -153,7 +154,7 @@ const handmade = {
       this._active = true;
       this._startSensing();
       this._status = 'OBSERVING';
-      this._detail = 'MOVE TO PLAY - ENTER A STATION - PINCH TO SHAPE - FIST HOLDS';
+      this._detail = 'HOME HOLDS - ENTER TO PLAY - PINCH SHAPES - FIST HOLDS';
     } catch (error) {
       if (request !== this._request) return;
       this._active = false;
@@ -230,6 +231,15 @@ const handmade = {
       handProtocol.recorder.stopReplay();
       if (handFollow.running) handFollow.stop();
       else { handFollow.start(handProtocol.recorder.lastPhrase, performance.now() / 1000); if (!this._active) void this.activate(); }
+      return true;
+    }
+    // CLEAR TRACE removes only the unfinished phosphor drawing. Filed marks and
+    // inscribed phrases remain: cancellation is explicit and non-destructive.
+    if (this._ghostOn && handProtocol.recorder.trace.length && inside(clearTraceButtonRect(w))) {
+      handProtocol.recorder.clearTrace();
+      handProtocol.recorder.markSegment(performance.now() / 1000);
+      handProtocol.intention = 'TRACE CLEARED';
+      handProtocol.phrase = 'INSCRIBED PHRASES AND MARKS REMAIN';
       return true;
     }
     // the GHOST tab reveals the visible score — the handprint, the inscribed

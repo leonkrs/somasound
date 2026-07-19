@@ -7,6 +7,11 @@ import {
   handStationStripHit,
   handStationStripRects,
 } from '../src/engine/hand-navigation.js';
+import {
+  replayButtonRect,
+  followButtonRect,
+  clearTraceButtonRect,
+} from '../src/lenses/handmade-visuals.js';
 
 test('Shift+1 through Shift+6 map directly to the existing station order', () => {
   STATIONS.forEach((station, index) => {
@@ -34,4 +39,15 @@ test('the play strip is bounded, non-overlapping, and hit-testable', () => {
     if (index) assert.ok(rects[index - 1].x + rects[index - 1].w < rect.x);
   });
   assert.equal(handStationStripHit(width / 2, height / 2, width, height), -1);
+});
+
+test('GHOST replay, follow, and clear controls remain separate and reachable', () => {
+  const width = 800;
+  const controls = [replayButtonRect(width), followButtonRect(width), clearTraceButtonRect(width)];
+  controls.forEach(rect => {
+    assert.ok(rect.x >= 0 && rect.x + rect.w <= width);
+    assert.ok(rect.y >= 0);
+  });
+  assert.ok(controls[0].y + controls[0].h < controls[1].y);
+  assert.ok(controls[1].y + controls[1].h < controls[2].y);
 });
