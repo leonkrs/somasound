@@ -22,6 +22,7 @@ import { BANKS as PANDORA_BANKS, derive as pandoraDerive, resolve as pandoraReso
 import { BREATH_PLANS } from './engine/breathplans.js';
 import { getSession, saveSession } from './library.js';
 import { buildControls } from './ui/controls.js';
+import { buildInstrumentDepth } from './ui/instrument-depth.js';
 import { PIG, wash } from './lenses/common.js';
 
 import field from './lenses/field.js';
@@ -70,6 +71,7 @@ const recentSessions = new RecentSessions();
 const launchDeduper = new LaunchDocumentDeduper();
 let documentService = null;
 let recoveryService = null;
+let instrumentUi = null;
 
 function showDesktopStatus(message, kind = 'info', hold = 4200) {
   const status = document.getElementById('desktop-status');
@@ -267,6 +269,7 @@ function setLens(i) {
   document.getElementById('lens-caption-measure').textContent = LENSES[i].measure + prov;
   truthFooter.set(LENSES[i].id);        // the epistemic footer follows the lens
   polarityStub.hidden = LENSES[i].id !== 'L·03'; // POLARITY lives inside ORBITAL
+  instrumentUi?.setContext(LENSES[i], LENSES[i].instrumentContext);
 }
 
 // ---------- the truth-status footer (contract §1) ----------
@@ -1127,6 +1130,37 @@ function rebuildControls() {
                      updateCarrierReadout, inputController);
 }
 rebuildControls();
+instrumentUi = buildInstrumentDepth(
+  document.getElementById('instrument-controls'), audio, breath, updateCarrierReadout,
+);
+instrumentUi.setContext(LENSES[active], LENSES[active].instrumentContext);
+
+const DEPTH_KEY = 'somatone.workspaceDepth';
+const instrumentDepthBtn = document.createElement('button');
+instrumentDepthBtn.id = 'instrument-depth';
+instrumentDepthBtn.className = 'plate-btn';
+instrumentDepthBtn.title = 'Show only the controls nearest the active lens';
+enterChamberBtn.before(instrumentDepthBtn);
+function setInstrumentDepth(on, remember = true) {
+  document.body.classList.toggle('instrument', on);
+  instrumentDepthBtn.classList.toggle('confirm', on);
+  instrumentDepthBtn.setAttribute('aria-pressed', String(on));
+  instrumentDepthBtn.textContent = on ? 'OPEN BENCH' : 'INSTRUMENT';
+  instrumentDepthBtn.title = on
+    ? 'Reveal the complete laboratory bench'
+    : 'Show only the controls nearest the active lens';
+  if (remember) {
+    try { localStorage.setItem(DEPTH_KEY, on ? 'instrument' : 'bench'); }
+    catch { /* private storage can fail; the current depth still works */ }
+  }
+  instrumentUi.setContext(LENSES[active], LENSES[active].instrumentContext);
+  requestAnimationFrame(resize);
+}
+instrumentDepthBtn.addEventListener('click', () =>
+  setInstrumentDepth(!document.body.classList.contains('instrument')));
+let savedDepth = 'bench';
+try { savedDepth = localStorage.getItem(DEPTH_KEY) || 'bench'; } catch { /* use bench */ }
+setInstrumentDepth(savedDepth === 'instrument', false);
 updateCarrierReadout();
 
 // ---------- observation plates ----------
@@ -1529,6 +1563,8 @@ function loop(now) {
     refreshStateReadout();
     tickSessionClock();
     ui.tick();
+    instrumentUi.setContext(LENSES[active], LENSES[active].instrumentContext);
+    instrumentUi.refresh();
   }
 
   drawScope();

@@ -367,6 +367,10 @@ const handmade = {
   get trackingPerformance() {
     return this._trackingClock.snapshot(performance.now());
   },
+
+  get instrumentContext() {
+    return handProtocol.station?.id || null;
+  },
 };
 
 export default handmade;

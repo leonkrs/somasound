@@ -286,6 +286,34 @@ body {
 .ctl-section.collapsed .ctl-section-label { opacity: 0.75; }
 
 #controls { padding: 16px; display: flex; flex-direction: column; gap: 24px; }
+#instrument-controls { display: none; }
+
+/* middle depth: one lens, three to five nearby controls, full truth caveats */
+body.instrument #controls { display: none; }
+body.instrument #instrument-controls {
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+body.instrument #control-rail { flex-basis: 272px !important; }
+body.instrument #rail-grip { cursor: default; opacity: 0.45; pointer-events: none; }
+.instrument-depth-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--rule);
+}
+.instrument-depth-title {
+  color: var(--ivory);
+  font-size: 11px;
+  letter-spacing: .22em;
+}
+.instrument-depth-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.instrument-depth-row { min-height: 28px; }
+.instrument-depth-row input[type='range'] { min-width: 0; }
 
 .ctl-section { display: flex; flex-direction: column; gap: 10px; }
 .ctl-section-label {
