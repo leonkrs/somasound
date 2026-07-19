@@ -9,6 +9,7 @@ import {
   BUILTIN_SESSIONS, savedSessions, deleteSession, isBuiltin,
   CATEGORIES, LIBRARY_REVISION,
 } from './library.js';
+import { initialShelfOpen } from './ui/library-flow.js';
 
 const grid = document.getElementById('lib-grid');
 const count = document.getElementById('ro-count');
@@ -20,7 +21,7 @@ function enter(s) {
   veil.id = 'threshold';
   veil.innerHTML = `<div class="th-code">${s.code || 'PROTOCOL'}</div>
     <div class="th-name">${s.name}</div>
-    <div class="th-line">loading protocol</div>`;
+    <div class="th-line">FIELD STAGED · ENGAGE TO HEAR</div>`;
   document.body.appendChild(veil);
   requestAnimationFrame(() => veil.classList.add('on'));
   setTimeout(() => { location.href = `index.html?session=${encodeURIComponent(s.id)}`; }, 1400);
@@ -54,6 +55,7 @@ function card(s) {
       <span class="proto-tier">${s.tier || ''}</span>
       ${hasSrc ? '<button class="proto-src-btn">SOURCES ↓</button>' : ''}
       ${isBuiltin(s.id) ? '' : '<button class="lib-del" title="retire this saved protocol">RETIRE</button>'}
+      <span class="proto-enter">ENTER FIELD →</span>
     </div>
     ${hasSrc ? `<div class="proto-src" hidden>${s.sources.map(x => `<div class="proto-src-line">${x}</div>`).join('')}</div>` : ''}`;
   el.addEventListener('click', () => enter(s));
@@ -70,13 +72,22 @@ function card(s) {
   return el;
 }
 
-function categoryHeader(n, title, sub) {
-  const d = document.createElement('div');
-  d.className = 'proto-cat';
-  d.innerHTML = `<span class="proto-cat-n">CATEGORY ${String(n).padStart(2, '0')}</span>
+function shelf(n, title, sub, items, open = false) {
+  const group = document.createElement('details');
+  group.className = 'lib-shelf';
+  group.open = open;
+  const head = document.createElement('summary');
+  head.className = 'proto-cat';
+  const number = n === '—' ? 'LOCAL' : `CATEGORY ${String(n).padStart(2, '0')}`;
+  head.innerHTML = `<span class="proto-cat-n">${number}</span>
     <span class="proto-cat-name">${title}</span>
-    <span class="proto-cat-sub">${sub}</span>`;
-  return d;
+    <span class="proto-cat-sub">${sub}</span>
+    <span class="proto-cat-count">${items.length}</span>`;
+  const cards = document.createElement('div');
+  cards.className = 'lib-shelf-grid';
+  items.forEach(item => cards.appendChild(card(item)));
+  group.append(head, cards);
+  return group;
 }
 
 function render() {
@@ -85,19 +96,18 @@ function render() {
   count.textContent = String(BUILTIN_SESSIONS.length + saved.length);
 
   if (saved.length) {
-    grid.appendChild(categoryHeader('—', 'SAVED', 'your own protocols, filed on this machine'));
-    saved.forEach(s => grid.appendChild(card(s)));
+    grid.appendChild(shelf('—', 'SAVED', 'your own protocols, filed on this machine',
+      saved, initialShelfOpen('SAVED', true)));
   }
   CATEGORIES.forEach(([title, sub], i) => {
     const items = BUILTIN_SESSIONS.filter(s => s.category === title);
     if (!items.length) return;
-    grid.appendChild(categoryHeader(i + 1, title, sub));
-    items.forEach(s => grid.appendChild(card(s)));
+    grid.appendChild(shelf(i + 1, title, sub, items, initialShelfOpen(title, !!saved.length)));
   });
   if (!saved.length) {
     const hint = document.createElement('div');
     hint.className = 'annotation lib-hint';
-    hint.textContent = 'build a state in the instrument and SAVE SESSION — it files itself here as your protocol';
+    hint.textContent = 'SIGNALS is open as the immediate listening shelf · the complete catalogue remains one layer behind each heading';
     grid.appendChild(hint);
   }
 }

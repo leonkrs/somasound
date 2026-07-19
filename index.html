@@ -9,9 +9,15 @@
 </head>
 <body>
 
-<!-- the locked-session badge: shown only while the instrument is bound to
-     a session (SESSION mode); the rig is frozen except the console -->
-<div id="session-badge" hidden><span class="sb-dot"></span><span id="session-badge-name">SESSION</span> · LOCKED · console live</div>
+<!-- A catalogue field remains named while every observational lens stays live. -->
+<div id="session-badge" hidden>
+  <span class="sb-dot"></span>
+  <span class="sb-path">CATALOGUE › <span id="session-badge-name">FIELD</span></span>
+  <span id="session-badge-meta"></span>
+  <span id="session-badge-state" role="status" aria-live="polite">STAGED · ENGAGE TO HEAR</span>
+  <a href="library.html" class="sb-action">CATALOGUE</a>
+  <button id="session-release" class="sb-action" type="button">RELEASE</button>
+</div>
 
 <!-- the STATE ENGINE strip — product indices, shown only while the loop is
      on. These are SOMA.TONE's own metrics (behavioural, non-diagnostic),
@@ -76,6 +82,8 @@
     </div>
   </nav>
 
+  <div id="lens-grip" role="separator" aria-label="Resize lens rail" aria-orientation="vertical" tabindex="0" title="drag to resize the lens rail · double-click to reset"></div>
+
   <section id="aperture-frame">
     <canvas id="aperture"></canvas>
     <div class="reg-mark rm-tl"></div>
@@ -122,7 +130,7 @@
     <button id="enter-chamber" class="plate-btn" title="Enter the chamber — the field alone, a room you can shape and share">◐ CHAMBER</button>
     <a href="library.html" class="plate-btn" id="library-link" title="Open the repertoire — sessions as their own page">LIBRARY</a>
     <button id="save-session" class="plate-btn" title="Save the current state to the library as a session">SAVE SESSION</button>
-    <button id="exit-session" class="plate-btn" hidden title="Leave the locked session — return to the free instrument">EXIT SESSION</button>
+    <button id="exit-session" class="plate-btn" hidden title="Release the catalogue field and return to the free instrument">RELEASE FIELD</button>
   </div>
   <div class="motto">every line is a force · every color is matter</div>
 </footer>

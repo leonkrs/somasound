@@ -23,6 +23,7 @@ import { BREATH_PLANS } from './engine/breathplans.js';
 import { getSession, saveSession } from './library.js';
 import { buildControls } from './ui/controls.js';
 import { buildInstrumentDepth } from './ui/instrument-depth.js';
+import { catalogueFieldPresentation, clampRailWidth } from './ui/library-flow.js';
 import { PIG, wash } from './lenses/common.js';
 
 import field from './lenses/field.js';
@@ -232,6 +233,47 @@ window.addEventListener('resize', resize);
   });
 }
 
+// The left rail is a reading instrument too: let long lens names breathe without
+// taking permanent space from the aperture. Width is local presentation state.
+{
+  const grip = document.getElementById('lens-grip');
+  const rail = document.getElementById('lens-rail');
+  const key = 'somatone.lensRailWidth';
+  const min = 128, max = 360, fallback = 168;
+  let saved = fallback;
+  try { saved = clampRailWidth(localStorage.getItem(key), min, max, fallback); } catch { /* use fallback */ }
+  rail.style.flexBasis = `${saved}px`;
+  let dragging = false;
+  const apply = value => {
+    rail.style.flexBasis = `${clampRailWidth(value, min, max, fallback)}px`;
+    resize();
+  };
+  const storeWidth = () => {
+    try { localStorage.setItem(key, String(Math.round(rail.getBoundingClientRect().width))); }
+    catch { /* the rail still resizes for this run */ }
+  };
+  grip.addEventListener('pointerdown', e => {
+    dragging = true;
+    grip.classList.add('dragging');
+    try { grip.setPointerCapture(e.pointerId); } catch { /* capture is a nicety */ }
+  });
+  grip.addEventListener('pointermove', e => { if (dragging) apply(e.clientX); });
+  grip.addEventListener('pointerup', e => {
+    dragging = false;
+    grip.classList.remove('dragging');
+    storeWidth();
+    try { grip.releasePointerCapture(e.pointerId); } catch { /* same */ }
+  });
+  grip.addEventListener('dblclick', () => { apply(fallback); storeWidth(); });
+  grip.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const delta = e.key === 'ArrowLeft' ? -16 : 16;
+    apply(rail.getBoundingClientRect().width + delta);
+    storeWidth();
+  });
+}
+
 // ---------- lens rail ----------
 const lensList = document.getElementById('lens-list');
 // L·06 MAGNETIC is folded into ORBITAL as POLARITY (contract §3) — it keeps its
@@ -242,7 +284,7 @@ const lensBtns = LENSES.map((l, i) => {
   if (l.id === HIDDEN_LENS) return null; // folded — no door
   const b = document.createElement('button');
   b.className = 'lens-item' + (i === 0 ? ' active' : '')
-    + (l.id === 'L·09' ? ' lens-console' : ''); // the console stays live under the lock
+    + (l.id === 'L·09' ? ' lens-console' : '');
   b.innerHTML = `<span class="li-id">${l.id}</span><span class="li-name">${l.name}</span>`;
   b.addEventListener('click', () => setLens(i));
   lensList.appendChild(b);
@@ -321,14 +363,18 @@ function toggleEngage() {
     engageLabel.textContent = 'STANDBY';
     markSessionStart();
   }
+  refreshCatalogueFieldState();
 }
 engageBtn.addEventListener('click', toggleEngage);
 
 // ---------- the one-tap door ----------
 // an experience configures the whole instrument around a binaural beat
 // and plays. Reuses existing setters only; deterministic, plate-able.
-function startExperience(exp) {
+function startExperience(exp, catalogueSession = null) {
   if (seance.active) seance.end();
+  setMode('session', catalogueSession || getSession(`xp-${exp.id}`) || {
+    name: exp.name, code: 'EXPERIENCE', meta: `${exp.band} · ${exp.carrier} HZ`, kind: 'experience', ref: exp.id,
+  });
   resetBench(exp.carrier);             // a preset sounds the same wherever the bench was left
   audio.setBeat(exp.beat);
   audio.setShimmer(0);                 // cold ground — no airy top at the threshold
@@ -353,6 +399,7 @@ function ceremonialStart() {
   engageBtn.dataset.state = 'engaged';
   engageLabel.textContent = 'STANDBY';
   markSessionStart();
+  refreshCatalogueFieldState();
 }
 
 // the solemn close: a low tone, a slow fade — the field is let go
@@ -362,6 +409,7 @@ function ceremonialStop() {
   engageBtn.dataset.state = 'standby';
   engageLabel.textContent = 'ENGAGE';
   sessionStart = null;
+  refreshCatalogueFieldState();
 }
 
 // the session clock — mm:ss since the current session opened
@@ -379,24 +427,55 @@ function tickSessionClock() {
     `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 }
 
-// ---------- MODES: instrument (free) vs session (locked) ----------
-// A session binds the instrument to one saved state. In SESSION mode the
-// rig freezes — the controls rail and the lens rail grey out — except the
-// CONSOLE (L·09): the operator can shape within the piece, never rewire it.
-const CONSOLE_LENS = 8;
+// ---------- MODES: free instrument vs named catalogue field ----------
+// A catalogue field is a reproducible base, not a prison. Its name and state
+// remain visible while every observational lens stays available.
 const sessionBadge = document.getElementById('session-badge');
 const sessionBadgeName = document.getElementById('session-badge-name');
+const sessionBadgeMeta = document.getElementById('session-badge-meta');
+const sessionBadgeState = document.getElementById('session-badge-state');
 const exitSessionBtn = document.getElementById('exit-session');
 let mode = 'instrument';
+let activeCatalogueSession = null;
+let catalogueAdapted = false;
+let freeInstrumentSnapshot = null;
 
-function setMode(next, name) {
-  mode = next;
-  const locked = next === 'session';
-  document.body.classList.toggle('session-locked', locked);
-  sessionBadge.hidden = !locked;
-  exitSessionBtn.hidden = !locked;
-  if (locked && name) sessionBadgeName.textContent = name;
+function refreshCatalogueFieldState() {
+  const state = catalogueFieldPresentation({
+    session: activeCatalogueSession,
+    pending: !!pendingSession,
+    engaged: !!audio.engaged,
+    adapted: catalogueAdapted,
+  });
+  sessionBadge.hidden = !state.visible;
+  exitSessionBtn.hidden = !state.visible;
+  if (!state.visible) return;
+  sessionBadgeName.textContent = state.name;
+  sessionBadgeMeta.textContent = state.meta ? ` · ${state.meta}` : '';
+  sessionBadgeState.textContent = `${state.phase} · ${state.guidance}`;
+  sessionBadgeState.dataset.phase = state.phase.toLowerCase();
 }
+
+function setMode(next, session = null) {
+  const previousMode = mode;
+  mode = next;
+  const catalogue = next === 'session';
+  if (catalogue && previousMode !== 'session') freeInstrumentSnapshot = captureRecipe();
+  if (!catalogue || session) catalogueAdapted = false;
+  activeCatalogueSession = catalogue
+    ? (typeof session === 'string' ? { name: session } : session || activeCatalogueSession)
+    : null;
+  document.body.classList.toggle('catalogue-field', catalogue);
+  refreshCatalogueFieldState();
+}
+
+// Shaping never mutates the catalogue object. It creates a visibly declared
+// departure from that reproducible base; future sealing can encode the delta.
+bus.subscribe('field/updated', () => {
+  if (mode !== 'session' || pendingSession || !activeCatalogueSession) return;
+  catalogueAdapted = true;
+  refreshCatalogueFieldState();
+});
 
 // a session must sound identical every time, on every machine — whatever
 // the bench was doing before (waves, extra voices, figuration, the painted
@@ -422,13 +501,12 @@ function resetBench(carrier = 136.10) {
 
 // configure the engine for a session and engage — always called inside a
 // user gesture (first ENGAGE), so the audio context resumes with it.
-// The session keeps its own face (its lens); the console stays reachable
-// through the lock for shaping.
+// The session keeps its own suggested face, but every lens stays reachable.
 function launchSession(session) {
-  setMode('session', session.name);
+  setMode('session', session);
   if (session.kind === 'experience') {
     const exp = EXPERIENCES.find(e => e.id === session.ref);
-    if (exp) startExperience(exp); // configures + engages + sets its lens
+    if (exp) startExperience(exp, session); // configures + engages + sets its lens
   } else if (session.kind === 'seance') {
     if (seance.active) seance.end();
     seanceCtl.state.protocolId = session.ref;
@@ -473,13 +551,14 @@ function launchSession(session) {
   rebuildControls();
   engageBtn.dataset.state = 'engaged';
   engageLabel.textContent = 'STANDBY';
+  refreshCatalogueFieldState();
 }
 
-// arm a session from a library link: locked and named, waiting for ENGAGE.
-// The instrument arrives out of the void — the name first, then the rack.
+// Arm a field from the Library without starting sound. The name arrives first;
+// ENGAGE is still the explicit gesture that lets the field sound.
 function armSession(session) {
   pendingSession = session;
-  setMode('session', session.name);
+  setMode('session', session);
   roSession.textContent = session.name;
   const veil = document.createElement('div');
   veil.id = 'arrival';
@@ -488,20 +567,23 @@ function armSession(session) {
   document.body.appendChild(veil);
   requestAnimationFrame(() => veil.classList.add('off'));
   setTimeout(() => veil.remove(), 4200);
-  enterChamber(session.name); // a library link arrives as a room, not a rack
 }
 
 function exitSession() {
+  const restore = freeInstrumentSnapshot;
   pendingSession = null;
   if (seance.active) seance.end();
   audio.standby();
   exitChamber();
   setMode('instrument');
+  if (restore) applyRecipe(restore);
+  freeInstrumentSnapshot = null;
   engageBtn.dataset.state = 'standby';
   engageLabel.textContent = 'ENGAGE';
   sessionStart = null;
 }
 exitSessionBtn.addEventListener('click', exitSession);
+document.getElementById('session-release').addEventListener('click', exitSession);
 
 // ---------- CHAMBER MODE: the doorway ----------
 // The field alone. Only what a listener needs: ENGAGE, the timer, one
@@ -618,9 +700,9 @@ function applyPandoraField(r) {
 function generateRoom(intention) {
   const bank = PANDORA_BANKS[intention];
   if (!bank) return false;
+  setMode('session', { name: bank.label, code: 'GENERATED FIELD', meta: intention.toUpperCase() });
   const d = pandoraDerive(intention, pandoraSeed());
   applyPandoraField(pandoraResolve(d, bank.intention));
-  setMode('session', bank.label);
   roSession.textContent = bank.label;
   enterChamber(`${bank.label} · ${d.seedHex.slice(0, 4)}`);
   return true;
@@ -630,6 +712,7 @@ function generateRoom(intention) {
 function startBreath(id) {
   const p = BREATH_PLANS.find(x => x.id === id);
   if (!p) return false;
+  setMode('session', { name: p.name, code: 'BREATH FIELD', meta: p.breath.label || '' });
   const f = p.field;
   resetBench(f.carrier);
   [0, 1, 2].forEach(i => audio.setVoice(i, { on: false, wave: 'prophet' }));
@@ -644,7 +727,6 @@ function startBreath(id) {
   audio.ambienceClear();
   breath.setRatio(p.breath.inhale, p.breath.hold, p.breath.exhale);
   setLens(6); // L·07 BREATH — the visual pacer leads the practice
-  setMode('session', p.name);
   roSession.textContent = p.name;
   enterChamber(`BREATH · ${p.name}`);
   return true;
@@ -1045,13 +1127,9 @@ window.addEventListener('drop', async e => {
 window.addEventListener('keydown', e => {
   if (e.target.matches?.('input, textarea, select, [contenteditable]')) return;
   if (LENSES[active].onKey?.(e)) { e.preventDefault(); return; }
-  // SPACE (engage) always works; a locked session blocks lens + carrier
-  // keys — except the console, the one door left open
+  if (e.key === 'Escape' && mode === 'session') { e.preventDefault(); exitSession(); return; }
+  // SPACE (engage) and every lens remain available inside a catalogue field.
   if (e.code === 'Space') { e.preventDefault(); toggleEngage(); return; }
-  if (mode === 'session') {
-    if (parseInt(e.key, 10) === CONSOLE_LENS + 1) setLens(CONSOLE_LENS);
-    return;
-  }
   const n = parseInt(e.key, 10);
   if (n >= 1 && n <= LENSES.length && LENSES[n - 1].id !== HIDDEN_LENS) setLens(n - 1);
   else if (e.key === '0' && LENSES.length >= 10) setLens(9);
@@ -1641,7 +1719,7 @@ try {
 } catch { /* bad link → free instrument */ }
 
 // arriving from the library (index.html?session=<id>): arm it — the
-// instrument opens locked and named, and the first ENGAGE launches it
+// instrument opens named and staged, and the first ENGAGE launches it
 try {
   const wantedSession = new URLSearchParams(location.search).get('session');
   if (wantedSession) {

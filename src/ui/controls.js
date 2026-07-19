@@ -91,8 +91,13 @@ export function buildControls(
   expSec.appendChild(expGrid);
   expSec.appendChild(expPrev);
   const expNote = el('div', 'annotation');
-  expNote.textContent = 'headphones required · the beat lives between the ears';
+  expNote.textContent = 'selecting enters the field · every lens remains available · headphones required for binaural beats';
   expSec.appendChild(expNote);
+  const catalogueLink = el('a', 'plate-btn xp-catalogue-link');
+  catalogueLink.href = 'library.html';
+  catalogueLink.textContent = 'OPEN THE WHOLE CATALOGUE →';
+  catalogueLink.title = 'Natural fields, signals, research, expeditions, instruments, drifts, nappes and compositions';
+  expSec.appendChild(catalogueLink);
 
   // ---------- SÉANCE ----------
   // a scored program: protocol × duration × reading → one deterministic
