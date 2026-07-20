@@ -17,10 +17,18 @@ export const CHAMBERS = [
 const IR_SECONDS = 6;
 const _rawCache = new Map(); // url → ArrayBuffer (decode is per-context)
 
-export function buildImpulse(ctx, { seconds = 3.6, decay = 2.2 } = {}) {
+// The synthesized room — the "handmade" reverb. Longer and slower than a
+// polite ambience: a pre-delay gap so the room reads as a place (not a halo
+// glued to the source), a dense decorrelated early-reflection cluster, an
+// exponential diffuse tail that darkens as it dies, and a slow per-ear
+// amplitude undulation baked into the tail — the shimmer that makes the room
+// breathe even before the wet-path chorus moves it. Deterministic (seeded),
+// so a plate reproduces the exact air.
+export function buildImpulse(ctx, { seconds = 5.2, decay = 1.85 } = {}) {
   const rate = ctx.sampleRate;
   const len = Math.floor(seconds * rate);
   const buffer = ctx.createBuffer(2, len, rate);
+  const preDelay = Math.floor(0.010 * rate); // 10 ms of quiet before the cloud swells
 
   for (let ch = 0; ch < 2; ch++) {
     const data = buffer.getChannelData(ch);
@@ -28,23 +36,32 @@ export function buildImpulse(ctx, { seconds = 3.6, decay = 2.2 } = {}) {
     // so the room opens wide across the head instead of collapsing to the centre
     let seed = ch === 0 ? 0x51ab3 : 0x2f9c7d;
     let lp = 0;
+    // a slow, per-ear amplitude undulation — decorrelated in rate and phase so
+    // the tail sways rather than pulses in lockstep
+    const undRate = ch === 0 ? 2.9 : 3.7;      // Hz
+    const undPhase = ch === 0 ? 0 : Math.PI * 0.6;
     for (let i = 0; i < len; i++) {
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
       const n = seed / 0x3fffffff - 1;
       // the tail darkens: the lowpass closes as the room dies
-      const alpha = 1 - 0.88 * (i / len);
+      const alpha = 1 - 0.9 * (i / len);
       lp += (n - lp) * alpha;
       const t = i / rate;
-      const fadeIn = t < 0.005 ? t / 0.005 : 1; // no direct spike
-      data[i] = lp * Math.exp(-t * decay) * fadeIn;
+      // the diffuse cloud is quiet through the pre-delay, then swells in over
+      // ~35 ms — no direct spike, and a gap the ear reads as room size
+      const build = i < preDelay
+        ? 0.06 * (i / preDelay)
+        : Math.min(1, (i - preDelay) / (0.035 * rate));
+      const und = 1 + 0.16 * Math.sin(2 * Math.PI * undRate * t + undPhase);
+      data[i] = lp * Math.exp(-t * decay) * build * und;
     }
     // early reflections: a denser, decorrelated pattern per ear deepens the room
     const taps = ch === 0
-      ? [0.009, 0.019, 0.031, 0.047, 0.067]
-      : [0.013, 0.026, 0.039, 0.058, 0.079];
+      ? [0.011, 0.019, 0.029, 0.041, 0.056, 0.073, 0.091]
+      : [0.013, 0.023, 0.034, 0.047, 0.061, 0.079, 0.097];
     taps.forEach((tap, k) => {
       const idx = Math.floor(tap * rate);
-      if (idx < len) data[idx] += 0.45 * Math.exp(-tap * 12) * (k % 2 ? -1 : 1) * (ch === 0 ? 1 : -1);
+      if (idx < len) data[idx] += 0.5 * Math.exp(-tap * 9) * (k % 2 ? -1 : 1) * (ch === 0 ? 1 : -1);
     });
   }
   return buffer;

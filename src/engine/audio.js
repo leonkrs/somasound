@@ -22,6 +22,36 @@ const SUITE_LEVELS = [0.17, 0.13, 0.115, 0.10, 0.09]; // bass carries
 
 const STD_WAVES = ['sine', 'triangle', 'sawtooth', 'square'];
 
+// The AIGU shimmer, retuned. It used to be four FIXED absolute frequencies
+// (5.2–9.5 kHz) with no relation to anything played — a static, inharmonic,
+// fatiguing cluster that clashed with every note. Now the four airy voices are
+// high HARMONICS of the live carrier (octaves and octave-fifths of the tonic),
+// so the shimmer is always in tune with the field and glistens on top of the
+// music instead of screaming over it. Clamped to an airy, non-piercing band.
+export const SHIMMER_RATIOS = [16, 24, 32, 48]; // ×carrier: 4/4·5/5·5 octave stack
+export const SHIMMER_MIN = 1500, SHIMMER_MAX = 7200; // Hz — airy, never piercing
+export const shimmerHz = carrier => SHIMMER_RATIOS.map(r =>
+  Math.max(SHIMMER_MIN, Math.min(SHIMMER_MAX, carrier * r)));
+
+// The breath-coupled aperture. The lowpass cutoff is `cutoff * (floor + span *
+// breath)`: the inhale opens it, the exhale settles it. The floor is lifted
+// enough that a bright voice (saw, square) keeps the upper harmonics that give
+// it its identity even at rest — a resting aperture too low made every
+// waveform read as the same dark hum (the "switching is cosmetic" complaint).
+// Shared with tests/voice-spectrum.test.mjs so the guarantee cannot drift.
+export const APERTURE = { floor: 0.72, span: 0.6 };
+
+// Per-waveform makeup so switching waveform reads as a change of VOICE, not of
+// loudness. Standard oscillators differ in RMS at equal amplitude (a square is
+// far hotter than a sine); left uncompensated, an A/B mostly reveals a level
+// jump and the soft-clip then flattens the survivors into the same timbre.
+// These trims equal-loudness the four standard voices so the ear compares
+// harmonic content, not gain. Custom spectra self-normalise in mkWave.
+export const WAVE_MAKEUP = {
+  sine: 1.0, triangle: 0.92, sawtooth: 0.62, square: 0.5,
+};
+export const waveMakeup = wave => WAVE_MAKEUP[wave] ?? 1.0;
+
 // The owned Prophet-5 recordings, by register (base pitch = the note played).
 // The A/B carrier picks the nearest pad and shifts it by playbackRate; the
 // STRIKE picks the nearest struck take. Same files as the field rack.
@@ -197,6 +227,32 @@ export class AudioEngine {
     const dryGain = ctx.createGain();
     dryGain.gain.value = dryGainFor(this.chamber);
 
+    // THE WOO — the wet path is a double stage, not a bare convolution. A slow
+    // modulated pre-delay feeds the room: the pre-delay gap seats the room as a
+    // place, and the ~0.15 Hz sweep smears the reverb input a few ms back and
+    // forth, so the tail shimmers and curves the way sound does through moving
+    // air. A slow autopan on the wet RETURN drifts the whole room around the
+    // head. Movement lives here; the impulse itself stays deterministic.
+    const chamberPre = ctx.createDelay(0.2);
+    chamberPre.delayTime.value = 0.022;
+    const chamberMod = ctx.createOscillator();
+    chamberMod.type = 'sine';
+    chamberMod.frequency.value = 0.15;
+    const chamberModDepth = ctx.createGain();
+    chamberModDepth.gain.value = 0.006; // ±6 ms sweep
+    chamberMod.connect(chamberModDepth);
+    chamberModDepth.connect(chamberPre.delayTime);
+    chamberMod.start();
+    const chamberPan = new StereoPannerNode(ctx, { pan: 0 });
+    const chamberPanLFO = ctx.createOscillator();
+    chamberPanLFO.type = 'sine';
+    chamberPanLFO.frequency.value = 0.05;
+    const chamberPanDepth = ctx.createGain();
+    chamberPanDepth.gain.value = 0.35; // the room sways, never lurches
+    chamberPanLFO.connect(chamberPanDepth);
+    chamberPanDepth.connect(chamberPan.pan);
+    chamberPanLFO.start();
+
     // the echo: a delayed answer, darkened each return
     const echoDelay = ctx.createDelay(2.0);
     echoDelay.delayTime.value = this.echoTime;
@@ -213,8 +269,10 @@ export class AudioEngine {
     shaper.connect(breathGain);
     breathGain.connect(dryGain);
     dryGain.connect(master);
-    breathGain.connect(convolver);
-    convolver.connect(chamberGain);
+    breathGain.connect(chamberPre);
+    chamberPre.connect(convolver);
+    convolver.connect(chamberPan);
+    chamberPan.connect(chamberGain);
     chamberGain.connect(master);
     breathGain.connect(echoDelay);
     echoDelay.connect(echoFilter);
@@ -281,16 +339,17 @@ export class AudioEngine {
     shimmerGain.gain.value = 0;
     const shimmerShelf = ctx.createBiquadFilter();
     shimmerShelf.type = 'highshelf';
-    shimmerShelf.frequency.value = 8500;
-    shimmerShelf.gain.value = -7;
+    shimmerShelf.frequency.value = 6000;
+    shimmerShelf.gain.value = -6;
     shimmerGain.connect(shimmerShelf);
     shimmerShelf.connect(breathGain);
-    const SHIMMER_FREQS = [5236, 6980, 8290, 9520];
-    SHIMMER_FREQS.forEach((f, i) => {
+    const freqs = shimmerHz(this.voices[0].freq);
+    this._shimmerOscs = [];
+    freqs.forEach((f, i) => {
       const o = ctx.createOscillator();
       o.type = 'sine';
       o.frequency.value = f;
-      const pan = new StereoPannerNode(ctx, { pan: (i / (SHIMMER_FREQS.length - 1)) * 2 - 1 });
+      const pan = new StereoPannerNode(ctx, { pan: (i / (freqs.length - 1)) * 2 - 1 });
       const g = ctx.createGain();
       g.gain.value = 0.24;
       const lfo = ctx.createOscillator();       // slow tremolo — the shimmer
@@ -301,6 +360,7 @@ export class AudioEngine {
       lfo.connect(lfoGain); lfoGain.connect(g.gain);
       o.connect(g); g.connect(pan); pan.connect(shimmerGain);
       o.start(); lfo.start();
+      this._shimmerOscs.push({ osc: o, ratio: SHIMMER_RATIOS[i] });
     });
 
     // ---- the ceremony bus: count-in bells + closing tone, post-master ----
@@ -336,9 +396,13 @@ export class AudioEngine {
   // unison pair, with slow stereo drift on non-carrier stacks
   _buildStack(ctx, dest, wave, freq, isCarrier, driftSeed = 0) {
     const gain = ctx.createGain();
+    // equal-loudness makeup so waveform reads as timbre, not level
+    const makeup = ctx.createGain();
+    makeup.gain.value = waveMakeup(wave);
     // the operator's placement in the field, after everything else
     const userPan = new StereoPannerNode(ctx, { pan: 0 });
-    gain.connect(userPan);
+    gain.connect(makeup);
+    makeup.connect(userPan);
     userPan.connect(dest);
 
     const mk = (f, detuneCents = 0) => {
@@ -350,7 +414,7 @@ export class AudioEngine {
       return o;
     };
 
-    const node = { gain, userPan, main: [], unison: [], wave };
+    const node = { gain, makeup, userPan, main: [], unison: [], wave };
 
     if (isCarrier) {
       const oL = mk(freq), oR = mk(freq + this.beat);
@@ -380,9 +444,9 @@ export class AudioEngine {
       gateDepth.connect(gate.gain);
       gateLFO.start();
       node.gate = { gate, lfo: gateLFO, depth: gateDepth };
-      // the gate sits between the voice sum and the operator pan
-      gain.disconnect(userPan);
-      gain.connect(gate);
+      // the gate sits between the makeup stage and the operator pan
+      makeup.disconnect(userPan);
+      makeup.connect(gate);
       gate.connect(userPan);
     } else {
       const o = mk(freq);
@@ -466,8 +530,10 @@ export class AudioEngine {
     if (!this.nodes) return;
     const n = this.nodes.voiceNodes[i];
     const t = this.ctx.currentTime;
-    if (patch.wave !== undefined)
+    if (patch.wave !== undefined) {
       [...n.main, ...n.unison].forEach(o => this._applyWave(o, v.wave));
+      n.makeup.gain.setTargetAtTime(waveMakeup(v.wave), t, 0.05);
+    }
     if (patch.freq !== undefined) {
       if (i === 0) {
         n.main[0].frequency.setTargetAtTime(v.freq, t, 0.08);
@@ -476,6 +542,8 @@ export class AudioEngine {
         n.main[0].frequency.setTargetAtTime(v.freq, t, 0.08);
       }
       n.unison.forEach(o => o.frequency.setTargetAtTime(v.freq, t, 0.08));
+      // the carrier moved — bring the shimmer's harmonics with it
+      if (i === 0) this._retuneShimmer();
       // if the real pad is standing in for this carrier, follow its pitch
       if (i === 0 && this.prophetReal && this._prophetSrc && this._prophetReg)
         this._prophetSrc.playbackRate.setTargetAtTime(v.freq / this._prophetReg.freq, t, 0.1);
@@ -542,8 +610,11 @@ export class AudioEngine {
   setSuiteWave(wave) {
     this.suiteWave = wave;
     if (!this.nodes) return;
-    for (const n of this.nodes.suiteNodes)
+    const t = this.ctx.currentTime;
+    for (const n of this.nodes.suiteNodes) {
       [...n.main, ...n.unison].forEach(o => this._applyWave(o, wave));
+      n.makeup.gain.setTargetAtTime(waveMakeup(wave), t, 0.05);
+    }
   }
 
   // engaging a suite ducks the manual bank to a pedal under the chords
@@ -724,6 +795,15 @@ export class AudioEngine {
     this.echoTime = seconds;
     if (!this.nodes) return;
     this.nodes.echoDelay.delayTime.setTargetAtTime(seconds, this.ctx.currentTime, 0.1);
+  }
+
+  // the shimmer follows the carrier: its airy voices are harmonics of the
+  // tonal root, so a pitch change keeps the top in tune with the field
+  _retuneShimmer() {
+    if (!this._shimmerOscs) return;
+    const freqs = shimmerHz(this.voices[0].freq);
+    const t = this.ctx.currentTime;
+    this._shimmerOscs.forEach((s, i) => s.osc.frequency.setTargetAtTime(freqs[i], t, 0.12));
   }
 
   // the AIGU shimmer level — high tones fatigue, so the real gain is
@@ -1173,7 +1253,7 @@ export class AudioEngine {
   _applyFilter() {
     // the aperture follows breath: inhale opens, exhale settles —
     // and the CYCLE may press it shut for a step
-    const f = this.cutoff * (0.55 + 0.75 * this._breathValue) * this.perf.cutoffMul;
+    const f = this.cutoff * (APERTURE.floor + APERTURE.span * this._breathValue) * this.perf.cutoffMul;
     this.nodes.filter.frequency.setTargetAtTime(Math.max(80, f), this.ctx.currentTime,
       this.perf.cutoffMul < 1 ? 0.06 : 0.25);
   }
@@ -1300,7 +1380,7 @@ export class AudioEngine {
 }
 
 // tanh soft saturation — SoundIP's soft_clip(), as a WaveShaper curve
-function softClipCurve(drive, n = 1024) {
+export function softClipCurve(drive, n = 1024) {
   const curve = new Float32Array(n);
   const norm = Math.tanh(drive);
   for (let i = 0; i < n; i++) {
