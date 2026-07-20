@@ -1,6 +1,6 @@
 # SOMA.TONE Hand Grammar
 
-Version 2.12.0 - experimental practitioner protocol (hybrid)
+Version 2.13.0 - experimental practitioner protocol (hybrid)
 
 ## The instrument, not a menu — finger-addressable facets
 
@@ -74,7 +74,7 @@ the stations. The selected object is the only consumer:
 
 | Object | Coarse movement | Pinched shaping | Explicit refusal |
 |---|---|---|---|
-| APERTURE | hand position moves the filter iris | cutoff and resonance | never changes pitch, room, or level |
+| APERTURE | opening the hand opens the iris | cutoff and resonance | never changes pitch, room, or level |
 | SPACE | height sets the room; two-hand span stretches it | chamber, echo, and width | never changes pitch or spectrum |
 | SPECTRUM | position addresses the partial comb | partial and amplitude | never changes pitch, filter, or room |
 | NODES | horizontal position and pose play root and chord | one voice node: pitch, level, and pan | the only object allowed to retune voices |
@@ -121,7 +121,7 @@ binaural/relational pair. APERTURE and SPECTRUM remain one-hand objects.
 
 | Station | Enter | Object | Shape | Complexity |
 |---|---|---|---|---|
-| APERTURE | index pinch / Shift+1 | filter iris | vertical = cutoff, horizontal = resonance | foundation |
+| APERTURE | index pinch / Shift+1 | filter iris | openness = cutoff (the hand IS the iris), horizontal = resonance | foundation |
 | SPACE | middle pinch / Shift+2 | room | one hand: height = chamber; two hands: span = chamber, height = echo, centre = width | relational |
 | SPECTRUM | ring pinch / Shift+3 | partial comb | horizontal = partial, vertical = amplitude | deep |
 | NODES | pinky pinch / Shift+4 | voice constellation (index/middle/ring name the three voices) | pose = chord; horizontal = root; pinched node = pitch, pan, level; two-hand span = binaural difference | emergent |
@@ -348,6 +348,11 @@ safety stage.
 - 2.10 - the return pass: a returning hand must open once before it can address
   again, and SPACE answers one hand (height sets the room) while a second hand
   adds echo and width.
+- 2.13 - the hand becomes the iris: APERTURE reads OPENNESS rather than height,
+  so closing the hand closes the filter and opening it opens. Range narrowed to
+  180-4140 Hz because this material has little energy above that and the old top
+  third of the travel was inaudible. Paired with engine 2.2.0, where the chamber
+  crossfades dry against wet instead of adding a parallel send.
 - 2.12 - the verbs move onto separate fingers: the index shapes and the PINKY
   leaves, so shaping and leaving cannot collide at all. Timing and stillness had
   both failed because they shared a channel with play, and each fix needed

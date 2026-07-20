@@ -21,7 +21,7 @@ const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2;
 
-export const HAND_GRAMMAR_VERSION = '2.12.0';
+export const HAND_GRAMMAR_VERSION = '2.13.0';
 
 // Inside a station the pinky leaves and the index shapes. Both use the same
 // contact hysteresis as every other grip in the grammar — 0.68 on, 0.55 off —
@@ -30,6 +30,13 @@ export const HAND_GRAMMAR_VERSION = '2.12.0';
 // NODES has three voices and exactly three fingers remain once the pinky is
 // spent on the return, so each voice is addressed directly instead of aimed at.
 export const NODE_FINGER = Object.freeze({ index: 0, middle: 1, ring: 2 });
+
+// The hand's own open/closed span, in handMetrics openness units (mean fingertip
+// distance from the palm, over hand size). A fist reads near APERTURE_CLOSED, a
+// flat spread hand near APERTURE_OPEN. Set by hand — these two numbers decide
+// whether the iris feels like your hand or like a slider.
+export const APERTURE_CLOSED = 0.75;
+export const APERTURE_OPEN = 1.55;
 
 export const STATIONS = Object.freeze([
   { id: 'aperture', label: 'APERTURE', x: 0.25, y: 0.36, hands: 1, depth: 'FOUNDATION', object: 'FILTER IRIS' },
@@ -884,11 +891,20 @@ export class HandProtocol {
 
   _value(v, steps = 10) { return this.focused ? quantize(v, steps) : clamp(v); }
 
+  // THE IRIS — the hand IS the aperture. Closing the hand closes the filter and
+  // opening it opens: the gesture and the parameter are the same motion, which
+  // is what the lens was always called. Position carried the cutoff before, and
+  // position means nothing in particular.
+  //
+  // The range stops at 4200 Hz rather than 7480. This material has little energy
+  // above that, so the old top third of the travel was inaudible — a third of
+  // the gesture spent where nothing happens reads as a dead control.
   _applyAperture(primary) {
+    const openness = clamp((primary.m.openness - APERTURE_CLOSED) /
+      (APERTURE_OPEN - APERTURE_CLOSED));
     const x = this._value(primary.m.sx, 12);
-    const y = this._value(1 - primary.m.py, 12);
     const value = this.values.aperture;
-    value.cutoff = Math.round(220 * Math.pow(34, y));
+    value.cutoff = Math.round(180 * Math.pow(23, this._value(openness, 12)));
     value.resonance = round(0.7 + x * 6.2, 2);
     this.audio?.setCutoff(value.cutoff);
     this.audio?.setResonance(value.resonance);
