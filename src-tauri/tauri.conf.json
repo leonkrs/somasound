@@ -5,7 +5,7 @@
   "identifier": "com.echofield.somastudio",
   "build": {
     "beforeDevCommand": "npm run desktop:serve",
-    "devUrl": "http://127.0.0.1:1420",
+    "devUrl": "http://127.0.0.1:1420/?observe=performance",
     "beforeBuildCommand": "npm run desktop:prepare",
     "frontendDist": "../dist"
   },

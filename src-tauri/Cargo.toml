@@ -22,3 +22,8 @@ base64 = "0.22"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"
+
+# WebView2 grants clipboard only; the hand sensor needs the camera permission
+# answered by the app itself. See allow_media_permissions in lib.rs.
+[target.'cfg(target_os = "windows")'.dependencies]
+webview2-com = "0.38"
