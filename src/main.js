@@ -38,7 +38,7 @@ import consolelens from './lenses/console.js';
 import cyclelens from './lenses/cyclelens.js';
 import chainlens from './lenses/chainlens.js';
 import spatiallens from './lenses/spatial.js';
-import handmadelens from './lenses/handmade.js';
+import handmadelens, { handProtocol } from './lenses/handmade.js';
 import { CycleEngine } from './engine/cycle.js';
 import { StateEngine } from './engine/state.js';
 import { bus, WRITERS } from './core/bus.js';
@@ -345,6 +345,18 @@ polarityStub.querySelector('#pol-coupling').addEventListener('input', (e) => {
 const engageBtn = document.getElementById('engage');
 const engageLabel = document.getElementById('engage-label');
 let pendingSession = null; // a session armed by a library link, run on first ENGAGE
+// STANDBY wipes the record of a performance that is no longer sounding: the
+// state marks, the handprint, and the pokes. The camera and the selected object
+// are left alone — the operator did not ask to leave HANDMADE, only to stop.
+function clearPerformanceTrace() {
+  try {
+    handProtocol.marks.length = 0;
+    handProtocol.recorder.clearTrace();
+    handProtocol.resetPresence();
+  } catch { /* the lens may never have been opened */ }
+  pokes.length = 0;
+}
+
 function toggleEngage() {
   // arriving from the library: the first ENGAGE is the gesture that both
   // resumes audio and launches the session, all at once
@@ -360,6 +372,10 @@ function toggleEngage() {
     engageBtn.dataset.state = 'standby';
     engageLabel.textContent = 'ENGAGE';
     sessionStart = null;
+    // standby returns the glass to a virgin state: the marks and the handprint
+    // of the last performance are the record of a sounding field, and there is
+    // no sounding field any more.
+    clearPerformanceTrace();
   } else {
     audio.engage();
     engageBtn.dataset.state = 'engaged';
