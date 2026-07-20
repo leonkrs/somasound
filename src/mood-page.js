@@ -24,7 +24,7 @@ function status(message, kind = 'neutral', hold = 0) {
   statusEl.dataset.kind = kind;
   clearTimeout(statusTimer);
   if (hold) statusTimer = setTimeout(() => {
-    statusEl.textContent = audio.engaged ? 'IN THE ROOM' : 'SILENCE ? ENGAGE TO ENTER';
+    statusEl.textContent = audio.engaged ? 'IN THE ROOM' : 'SILENCE · ENGAGE TO ENTER';
     statusEl.dataset.kind = 'neutral';
   }, hold);
 }
@@ -65,7 +65,7 @@ function renderRoom() {
     row.append(heading, range);
     roomHandles.append(row);
   }
-  bedButton.textContent = audio.bedEnabled ? 'BED ? PRESENT' : 'BED ? SILENT';
+  bedButton.textContent = audio.bedEnabled ? 'BED · PRESENT' : 'BED · SILENT';
   bedButton.setAttribute('aria-pressed', String(audio.bedEnabled));
 }
 
@@ -85,7 +85,7 @@ engageButton.addEventListener('click', async () => {
     audio.disengage();
     engageButton.textContent = 'ENTER MOOD';
     engageButton.dataset.state = 'standby';
-    status('SILENCE ? ROOM HELD', 'neutral');
+    status('SILENCE · ROOM HELD', 'neutral');
     return;
   }
   await withStatus(async () => {
@@ -106,8 +106,8 @@ for (const button of document.querySelectorAll('[data-route]')) {
       peer.setAttribute('aria-pressed', String(active));
     }
     status(route === 'ring'
-      ? 'RING IT ? INPUT THROUGH BODY AND SPACE'
-      : 'PLACE IT ? INPUT THROUGH SPACE', 'ready', 2600);
+      ? 'RING IT · INPUT THROUGH BODY AND SPACE'
+      : 'PLACE IT · INPUT THROUGH SPACE', 'ready', 2600);
   });
 }
 
@@ -126,10 +126,10 @@ byId('open-material').addEventListener('click', async () => {
     const source = picked[0];
     const bytes = await readBinaryDocument(source);
     const loaded = await audio.loadMaterial(bytes, leafName(source));
-    materialName.textContent = `${loaded.name} ? ${loaded.duration.toFixed(1)} S`;
+    materialName.textContent = `${loaded.name} · ${loaded.duration.toFixed(1)} S`;
     engageButton.textContent = 'LEAVE SOUND';
     engageButton.dataset.state = 'engaged';
-    status(`POURED IN ? ${loaded.name}`.toUpperCase(), 'ready', 2800);
+    status(`POURED IN · ${loaded.name}`.toUpperCase(), 'ready', 2800);
   }, 'READING FROM DISK');
 });
 
@@ -145,7 +145,7 @@ byId('open-live').addEventListener('click', async () => {
 
 byId('stop-material').addEventListener('click', () => {
   audio.stopMaterial();
-  materialName.textContent = 'NO INPUT ? BED OR SILENCE';
+  materialName.textContent = 'NO INPUT · BED OR SILENCE';
   status('INPUT RELEASED', 'neutral', 1800);
 });
 
@@ -156,7 +156,7 @@ byId('open-room').addEventListener('click', async () => {
     const room = parseRoom(await readTextDocument(picked[0]));
     await audio.replaceRoom(room);
     renderRoom();
-    status(`ENTERED ? ${room.name}`, 'ready', 2600);
+    status(`ENTERED · ${room.name}`, 'ready', 2600);
   }, 'READING THE ROOM');
 });
 
@@ -170,7 +170,7 @@ byId('save-room').addEventListener('click', async () => {
     } else {
       await saveTextDocument({ name }, serializeRoom(audio.room), { name, type: 'application/x-soma-room' });
     }
-    status(`FILED ? ${name}`, 'ready', 2600);
+    status(`FILED · ${name}`, 'ready', 2600);
   }, 'FILING THE ROOM');
 });
 
@@ -182,42 +182,94 @@ function resizeCanvas() {
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
 
+// damped visual state — nothing snaps (the physics constitution, §05)
+const V_BANDS = 9;
+const bandSm = new Float32Array(V_BANDS);
+let ampSm = 0;
+let coastPhase = 0;
+
+function strokeArc(x, y, r, a0, a1, stroke, lw = 1) {
+  if (r <= 0) return;
+  context.beginPath();
+  context.arc(x, y, r, a0, a1);
+  context.strokeStyle = stroke;
+  context.lineWidth = lw;
+  context.stroke();
+}
+
+// The room made visible: the live spectrum drives the FDN's reflections as
+// damped rings, the material blooms as phosphor at the focus (dark in silence),
+// a copper dome arcs overhead and a wind-driven coast drifts below. Every
+// moving quantity traces to the analyser — no faked data (§10.7).
 function draw(time) {
   // a hidden tab paints nothing and reads no meter — no work while unseen
   if (document.hidden) { requestAnimationFrame(draw); return; }
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
   const brightness = audio.handles.brightness ?? 0.5;
   const wind = audio.handles.wind ?? 0.4;
   const energy = audio.meter();
-  context.clearRect(0, 0, width, height);
-  const glow = context.createRadialGradient(width * 0.5, height * 0.44, 0, width * 0.5, height * 0.48, width * 0.58);
-  glow.addColorStop(0, `rgba(189, 111, 58, ${0.12 + brightness * 0.16 + energy * 0.16})`);
-  glow.addColorStop(0.48, `rgba(61, 77, 71, ${0.10 + energy * 0.08})`);
-  glow.addColorStop(1, 'rgba(8, 12, 14, 0)');
-  context.fillStyle = glow;
-  context.fillRect(0, 0, width, height);
-  context.save();
-  context.translate(width / 2, height * 0.57);
-  const sway = Math.sin(time * 0.00029) * wind * 18;
-  for (let index = 0; index < 7; index++) {
-    const spread = 0.22 + index * 0.105;
-    context.beginPath();
-    context.ellipse(sway * (index / 7), -index * 4, width * spread, height * (0.12 + index * 0.055), 0, Math.PI, Math.PI * 2);
-    context.strokeStyle = `rgba(205, ${116 + index * 8}, 72, ${0.08 + (7 - index) * 0.035 + energy * 0.12})`;
-    context.lineWidth = index === 0 ? 1.5 : 0.75;
-    context.stroke();
+  const spec = audio.spectrum();
+  ampSm += (energy - ampSm) * 0.1;                       // damped amplitude
+
+  // a handful of bands from the low/mid spectrum — where a room lives
+  for (let i = 0; i < V_BANDS; i++) {
+    let v = 0;
+    if (spec) {
+      const span = spec.length * 0.5;
+      const lo = Math.floor((i / V_BANDS) * span);
+      const hi = Math.floor(((i + 1) / V_BANDS) * span);
+      let s = 0;
+      for (let k = lo; k < hi; k++) s += spec[k];
+      v = s / Math.max(1, hi - lo) / 255;
+    }
+    bandSm[i] += (v - bandSm[i]) * 0.12;                 // damped per band
   }
-  context.restore();
-  const horizon = height * 0.72;
+
+  context.clearRect(0, 0, w, h);
+  const cx = w * 0.5;
+  const cy = h * 0.58;
+  const R = Math.min(w * 0.46, h * 0.62);
+
+  // the copper dome — the great faint arc the room sits beneath
+  strokeArc(cx, cy + h * 0.14, R * 1.18, Math.PI, Math.PI * 2,
+    `rgba(230,225,211,${0.045 + brightness * 0.05})`, 1);
+
+  // the core — the material made light; silence is dark (the phosphor law)
+  const coreR = 8 + ampSm * 120;
+  const bloom = context.createRadialGradient(cx, cy, 0, cx, cy, coreR + 60);
+  bloom.addColorStop(0, `rgba(226,168,110,${0.06 + ampSm * 0.55})`);
+  bloom.addColorStop(0.5, `rgba(198,123,75,${0.03 + ampSm * 0.22})`);
+  bloom.addColorStop(1, 'rgba(8,12,14,0)');
+  context.fillStyle = bloom;
   context.beginPath();
-  context.moveTo(0, horizon);
-  for (let x = 0; x <= width; x += 12) {
-    const y = horizon + Math.sin(x * 0.018 + time * 0.00018) * (2 + wind * 7) + Math.sin(x * 0.051) * 2;
-    context.lineTo(x, y);
+  context.arc(cx, cy, coreR + 60, 0, 6.2832);
+  context.fill();
+
+  // the space — FDN reflections as damped rings, radius and glow from the live
+  // spectrum, each fainter as it recedes: the room's decay made visible
+  for (let i = 0; i < V_BANDS; i++) {
+    const base = R * (0.18 + i * (0.82 / V_BANDS));
+    const r = base + bandSm[i] * 30;
+    const recede = 1 - i / V_BANDS;
+    const glow = (0.035 + bandSm[i] * 0.55) * recede;
+    strokeArc(cx, cy, r, Math.PI * 0.9, Math.PI * 2.1,
+      `rgba(200,150,96,${glow})`, i === 0 ? 1.4 : 0.8);
   }
-  context.strokeStyle = `rgba(154, 174, 164, ${0.12 + wind * 0.2})`;
+
+  // the coast — a horizon carried by the wind and the lowest band
+  coastPhase += 0.0016 + wind * 0.0042;
+  const hy = h * 0.82;
+  const amp = 2 + wind * 9 + bandSm[0] * 12;
+  context.beginPath();
+  context.moveTo(0, hy);
+  for (let x = 0; x <= w; x += 8)
+    context.lineTo(x, hy + Math.sin(x * 0.014 + coastPhase) * amp
+                        + Math.sin(x * 0.045 - coastPhase * 1.7) * 2);
+  context.strokeStyle = `rgba(150,170,160,${0.09 + wind * 0.16})`;
+  context.lineWidth = 1;
   context.stroke();
+
   requestAnimationFrame(draw);
 }
 

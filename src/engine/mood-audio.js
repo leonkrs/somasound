@@ -33,6 +33,7 @@ export class MoodAudio {
     this.materialName = null;
     this.bedError = null;
     this._meterBuf = null;
+    this._specBuf = null;
   }
 
   // never ask a filter to sit above Nyquist — on a 22.05 kHz context a 16 kHz
@@ -302,6 +303,16 @@ export class MoodAudio {
     return Math.min(1, Math.sqrt(energy / data.length) * 3.2);
   }
 
+  // the live spectrum, so the visual traces what actually sounds — never faked
+  // (MANIFESTO §10.7). Null until the graph exists; silence reads as zeros.
+  spectrum() {
+    if (!this.nodes) return null;
+    const a = this.nodes.analyser;
+    const data = this._specBuf || (this._specBuf = new Uint8Array(a.frequencyBinCount));
+    a.getByteFrequencyData(data);
+    return data;
+  }
+
   async close() {
     this.stopMaterial();
     if (this._bedSource) { try { this._bedSource.stop(); } catch { /* already stopped */ } }
@@ -310,6 +321,7 @@ export class MoodAudio {
     this.ctx = null;
     this.nodes = null;
     this._meterBuf = null;
+    this._specBuf = null;
     this.engaged = false;
   }
 }
