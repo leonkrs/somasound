@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0e10">
+  <title>SOMA ? MOOD</title>
+  <link rel="stylesheet" href="assets/fonts/plex-mono.css">
+  <link rel="stylesheet" href="mood.css">
+</head>
+<body>
+  <header class="mood-header">
+    <a class="mood-back" href="index.html" aria-label="Return to the SOMA bench">? BENCH</a>
+    <div class="mood-wordmark"><span>SOMA</span><strong>MOOD</strong></div>
+    <div class="mood-truth">AUTHORED PLACE ? NOT MEASURED</div>
+  </header>
+
+  <main class="mood-layout">
+    <section class="mood-aperture" aria-labelledby="room-name">
+      <canvas id="mood-field" aria-hidden="true"></canvas>
+      <div class="mood-coordinate">43? A / SEED 43A91E27</div>
+      <div class="mood-room-copy">
+        <div class="mood-kicker">ROOM 01 ? AN IMAGINED PLACE</div>
+        <h1 id="room-name">COPPER COAST</h1>
+        <p id="room-image" class="mood-image"></p>
+        <p id="room-intention" class="mood-intention"></p>
+      </div>
+      <div class="mood-chain" aria-label="Room signal path">
+        <span>INPUT</span><i>?</i><span>BODY</span><i>?</i><span>SPACE</span>
+        <b>+</b><span>BED</span>
+      </div>
+      <div class="mood-silence">NO SYNTH SOURCE ? SILENCE IS VALID</div>
+    </section>
+
+    <aside class="mood-bench" aria-label="Mood controls">
+      <section class="mood-section mood-entry">
+        <div class="mood-status-line">
+          <span id="mood-status" role="status" aria-live="polite">SILENCE ? ENGAGE TO ENTER</span>
+          <span id="room-fingerprint">ROOM</span>
+        </div>
+        <button id="mood-engage" class="mood-primary" data-state="standby">ENTER MOOD</button>
+      </section>
+
+      <section class="mood-section">
+        <header><span>01</span><h2>MATERIAL</h2></header>
+        <p id="material-name" class="mood-readout">NO INPUT ? BED OR SILENCE</p>
+        <div class="mood-actions three">
+          <button id="open-material">OPEN SOUND</button>
+          <button id="open-live">LIVE INPUT</button>
+          <button id="stop-material">RELEASE</button>
+        </div>
+      </section>
+
+      <section class="mood-section">
+        <header><span>02</span><h2>PASSAGE</h2></header>
+        <div class="mood-route" role="group" aria-label="Input routing">
+          <button data-route="place" class="active" aria-pressed="true">
+            <strong>PLACE IT</strong><small>SPACE ONLY ? CLEAN AIR</small>
+          </button>
+          <button data-route="ring" aria-pressed="false">
+            <strong>RING IT</strong><small>BODY ? SPACE ? COLOURED</small>
+          </button>
+        </div>
+      </section>
+
+      <section class="mood-section">
+        <header><span>03</span><h2>STEER</h2><em>BOUNDED BY THE AUTHOR</em></header>
+        <div id="room-handles" class="mood-handles"></div>
+      </section>
+
+      <section class="mood-section mood-bed-row">
+        <header><span>04</span><h2>BED</h2></header>
+        <span id="bed-name" class="mood-readout">FRONT WIND</span>
+        <button id="mood-bed" aria-pressed="true">BED ? PRESENT</button>
+      </section>
+
+      <section class="mood-section">
+        <header><span>05</span><h2>ROOM OBJECT</h2></header>
+        <div class="mood-actions two">
+          <button id="open-room">OPEN .ROOM</button>
+          <button id="save-room">FILE .ROOM</button>
+        </div>
+        <p class="mood-note">Same room + same input = same stance. All diffusion and movement derive from the room seed.</p>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="mood-footer">
+    <span>BODY ? MODAL RESONANCE</span>
+    <span>SPACE ? FEEDBACK DELAY NETWORK</span>
+    <span>BED ? AUTHORED LOOP</span>
+    <span>LOCAL ? OFFLINE ? ACCOUNT-FREE</span>
+  </footer>
+  <script type="module" src="src/mood-page.js"></script>
+</body>
+</html>

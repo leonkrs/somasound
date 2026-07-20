@@ -1,5 +1,30 @@
 # SOMA — Tomorrow Master Handoff
 
+
+## 2026-07-20 ? MOOD rooms vertical slice
+MOOD is now implemented as a separate, feature-gated desktop surface. It does
+not extend the HANDMADE SPACE station and it is not another CHAMBER/IR preset.
+Those existing systems were left unchanged by the MOOD pass.
+
+The governing distinction is now executable:
+- MOOD begins from silence or its authored BED. It has no sounding synth source
+  and no mandatory drone.
+- BODY is a seeded modal resonator bank.
+- SPACE is a seeded four-line feedback delay network, not convolution.
+- BED is an authored local ambience loop and remains separately switchable.
+- PLACE IT routes input through SPACE only; RING IT routes BODY -> SPACE.
+- COPPER COAST is the first authored room, with only COPPER LIGHT and WIND FRONT
+  exposed to the player.
+- `.room` files are human-readable, versioned, bounded, seeded, and round-trip
+  without changing the compiled acoustic stance.
+- Desktop audio files are selected through the native dialog and returned over
+  Tauri IPC as a raw array buffer rather than a JSON byte array.
+- `window.__SOMA_FEATURES__.mood = false` ships the doorway and page dark.
+
+Verification: 142 JavaScript tests passed, 5 Rust tests passed, `cargo check --offline` passed,
+desktop preparation passed, and the Windows NSIS build completed. Current installer:
+`C:\Users\echof\Desktop\02_PROJECTS\somatone\src-tauri\target\release\bundle\nsis\SOMA Studio_0.1.0_x64-setup.exe`
+(63,923,154 bytes, built 2026-07-20 23:10 local time).
 Checkpoint updated 2026-07-19 after the HANDMADE acoustic-ownership pass.
 
 ## First instruction tomorrow
@@ -28,7 +53,8 @@ The fresh 2.9 installed build has been played.
 - Do not merge, force-push, reset, or discard existing work.
 - Keep the current SOMA Studio naming until the separate naming migration.
 
-Fresh installer built from implementation commit 2cccbe0:
+Historical 2.9 installer checkpoint from implementation commit 2cccbe0. The
+generated path below is now occupied by the newer MOOD build described above:
 
 C:\Users\echof\Desktop\02_PROJECTS\somatone\src-tauri\target\release\bundle\nsis\SOMA Studio_0.1.0_x64-setup.exe
 

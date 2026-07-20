@@ -52,11 +52,14 @@ import {
 import { LaunchDocumentDeduper, SomaDocumentService } from './documents.js';
 import { RecentSessions } from './recent.js';
 import { RecoveryService, recoveryDecision } from './recovery.js';
+import { mountFeatureLinks } from './features.js';
 
 const LENSES = [
   field, topology, orbital, cymatics, neural, magnetic, breathlens,
   specimen, consolelens, cyclelens, chainlens, spatiallens, handmadelens,
 ];
+
+mountFeatureLinks();
 
 // ---------- state ----------
 const audio = new AudioEngine();

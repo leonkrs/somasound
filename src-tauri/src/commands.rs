@@ -15,7 +15,7 @@ use crate::soma::{
 use base64::Engine as _;
 use serde::Deserialize;
 use std::path::PathBuf;
-use tauri::{AppHandle, Manager, State};
+use tauri::{ipc::Response, AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -122,6 +122,35 @@ pub fn read_text_document(
 ) -> SomaResult<String> {
     let resolved = soma::guard_read(&app, &state, &PathBuf::from(&path))?;
     std::fs::read_to_string(&resolved).map_err(SomaError::io)
+}
+
+/// Audio chosen by the operator crosses IPC as a raw array buffer. Returning
+/// Vec<u8> directly would JSON-serialise every sample byte.
+/// Audio the operator can pour into a room. Capped so a mistaken pick of a
+/// huge file cannot balloon memory across the IPC boundary before decode.
+const MAX_BINARY_BYTES: u64 = 512 * 1024 * 1024; // 512 MB — audio, not a disk image
+
+#[tauri::command]
+pub fn read_binary_document(
+    app: AppHandle,
+    state: State<'_, SomaState>,
+    path: String,
+) -> SomaResult<Response> {
+    let resolved = soma::guard_read(&app, &state, &PathBuf::from(&path))?;
+    let len = std::fs::metadata(&resolved).map_err(SomaError::io)?.len();
+    if len > MAX_BINARY_BYTES {
+        return Err(SomaError::new(
+            "too-large",
+            format!(
+                "file is {} MB; a room accepts up to {} MB",
+                len / (1024 * 1024),
+                MAX_BINARY_BYTES / (1024 * 1024)
+            ),
+        ));
+    }
+    std::fs::read(&resolved)
+        .map(Response::new)
+        .map_err(SomaError::io)
 }
 
 #[tauri::command]

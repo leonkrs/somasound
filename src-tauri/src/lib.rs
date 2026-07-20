@@ -106,6 +106,7 @@ pub fn run() {
             commands::save_text_document,
             commands::save_binary_document,
             commands::read_text_document,
+            commands::read_binary_document,
             commands::list_recent_documents,
             commands::open_file_dialog,
             commands::save_file_dialog,

@@ -111,6 +111,19 @@ export async function readTextDocument(source, runtime = globalThis) {
   throw new TypeError('Browser document reads require a File.');
 }
 
+
+export async function readBinaryDocument(source, runtime = globalThis) {
+  if (isDesktop(runtime)) {
+    const value = await invokeNative('read_binary_document', { path: source }, runtime);
+    if (value instanceof ArrayBuffer) return value;
+    if (ArrayBuffer.isView(value)) {
+      return value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
+    }
+    throw new TypeError('The desktop bridge returned an invalid audio buffer.');
+  }
+  if (source && typeof source.arrayBuffer === 'function') return source.arrayBuffer();
+  throw new TypeError('Browser binary reads require a File.');
+}
 export async function saveTextDocument(target, contents, options = {}) {
   const { name = target?.name || 'untitled.soma', type = 'application/x-soma', runtime = globalThis } = options;
   if (isDesktop(runtime)) return invokeNative('save_text_document', { target, contents }, runtime);
