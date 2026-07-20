@@ -176,3 +176,38 @@ test('the entrance is five groups covering the practice/play/shape/observe/seal 
   for (const id of doorIds) assert.ok(LENS_TRUTH[id], `${id} is a real door`);
   assert.ok(!doorIds.includes('L·06'), 'MAGNETIC has no entrance door');
 });
+
+// ---- the chamber crossfades dry against wet (engine 2.2.0) ----
+// Raising the room used to add reverb on top of an undiminished dry signal, so
+// it never read as distance. Equal power keeps the level steady while the
+// source recedes.
+import { dryGainFor, wetGain } from '../src/engine/audio.js';
+
+test('a dry chamber is present and a full chamber has receded', () => {
+  assert.ok(dryGainFor(0) > 0.99, 'at 0 the source is dry and present');
+  assert.ok(wetGain(0) < 0.01, 'at 0 there is no room');
+  assert.ok(dryGainFor(1) < 0.01, 'at 1 the source has gone into the room');
+  assert.ok(wetGain(1) > 0.99, 'at 1 the room is all there is');
+});
+
+test('the dry recedes as the wet rises — it is a crossfade, not a send', () => {
+  let lastDry = Infinity, lastWet = -Infinity;
+  for (let v = 0; v <= 1.0001; v += 0.1) {
+    const d = dryGainFor(v), w = wetGain(v);
+    assert.ok(d <= lastDry + 1e-9, `dry never rises (at ${v.toFixed(1)})`);
+    assert.ok(w >= lastWet - 1e-9, `wet never falls (at ${v.toFixed(1)})`);
+    lastDry = d; lastWet = w;
+  }
+});
+
+test('the move holds equal power, so distance is not heard as volume', () => {
+  for (let v = 0; v <= 1.0001; v += 0.125) {
+    const power = dryGainFor(v) ** 2 + wetGain(v) ** 2;
+    assert.ok(Math.abs(power - 1) < 1e-9, `equal power at ${v.toFixed(3)}`);
+  }
+});
+
+test('the chamber value is clamped, never inverted by a stray input', () => {
+  assert.equal(dryGainFor(-1), dryGainFor(0));
+  assert.equal(wetGain(2), wetGain(1));
+});

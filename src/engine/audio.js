@@ -49,6 +49,13 @@ function nearestPad(list, f) {
   return best;
 }
 
+// Equal-power crossfade between the direct sound and the room. At chamber 0 the
+// source is dry and present; at 1 it has receded almost entirely into the
+// reverb. cos/sin keeps the perceived level steady across the move, so the
+// gesture reads as distance rather than as volume.
+export const dryGainFor = v => Math.cos(Math.max(0, Math.min(1, v)) * Math.PI / 2);
+export const wetGain = v => Math.sin(Math.max(0, Math.min(1, v)) * Math.PI / 2);
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -177,11 +184,18 @@ export class AudioEngine {
     limiter.attack.value = 0.003;
     limiter.release.value = 0.25;
 
-    // the chamber: dry passes straight, wet answers through the room
+    // THE CHAMBER — you move INTO the room, you do not add a halo around it.
+    //
+    // The dry used to pass at full level whatever the chamber did, so raising it
+    // only stacked reverb on an undiminished source: never a sense of distance,
+    // only more sound. The dry now recedes as the wet rises, on an equal-power
+    // curve so the room changes without the level lurching.
     const convolver = ctx.createConvolver();
     convolver.buffer = buildImpulse(ctx);
     const chamberGain = ctx.createGain();
-    chamberGain.gain.value = this.chamber;
+    chamberGain.gain.value = wetGain(this.chamber);
+    const dryGain = ctx.createGain();
+    dryGain.gain.value = dryGainFor(this.chamber);
 
     // the echo: a delayed answer, darkened each return
     const echoDelay = ctx.createDelay(2.0);
@@ -197,7 +211,8 @@ export class AudioEngine {
     sum.connect(filter);
     filter.connect(shaper);
     shaper.connect(breathGain);
-    breathGain.connect(master);
+    breathGain.connect(dryGain);
+    dryGain.connect(master);
     breathGain.connect(convolver);
     convolver.connect(chamberGain);
     chamberGain.connect(master);
@@ -297,7 +312,7 @@ export class AudioEngine {
     this.nodes = {
       bankGain, suiteGain, bassGain, figureGain, bassOsc, sum, filter,
       shaper, breathGain, analyser, master, limiter, voiceNodes,
-      suiteNodes, noiseGain, convolver, chamberGain, tapeDest,
+      suiteNodes, noiseGain, convolver, chamberGain, dryGain, tapeDest,
       echoDelay, echoGain, shimmerGain, ceremonyGain, bedGain, inputGain,
       ambGain, adaptiveGain,
     };
@@ -694,7 +709,9 @@ export class AudioEngine {
   setChamber(v) {
     this.chamber = v;
     if (!this.nodes) return;
-    this.nodes.chamberGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.2);
+    const t = this.ctx.currentTime;
+    this.nodes.chamberGain.gain.setTargetAtTime(wetGain(v), t, 0.2);
+    this.nodes.dryGain.gain.setTargetAtTime(dryGainFor(v), t, 0.2);
   }
 
   setEcho(v) {
