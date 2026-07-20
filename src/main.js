@@ -459,6 +459,20 @@ let activeCatalogueSession = null;
 let catalogueAdapted = false;
 let freeInstrumentSnapshot = null;
 
+// The ribbon is a label, not a mode: hiding it never touches the field. The
+// choice is remembered, so an operator who wants the glass clear keeps it clear.
+const badgeHideBtn = document.getElementById('session-badge-hide');
+const badgeShowBtn = document.getElementById('session-badge-show');
+const RIBBON_KEY = 'somatone.fieldRibbonHidden';
+let ribbonHidden = localStorage.getItem(RIBBON_KEY) === '1';
+function setRibbonHidden(hidden) {
+  ribbonHidden = hidden;
+  try { localStorage.setItem(RIBBON_KEY, hidden ? '1' : '0'); } catch { /* private mode */ }
+  refreshCatalogueFieldState();
+}
+badgeHideBtn?.addEventListener('click', () => setRibbonHidden(true));
+badgeShowBtn?.addEventListener('click', () => setRibbonHidden(false));
+
 function refreshCatalogueFieldState() {
   const state = catalogueFieldPresentation({
     session: activeCatalogueSession,
@@ -466,8 +480,9 @@ function refreshCatalogueFieldState() {
     engaged: !!audio.engaged,
     adapted: catalogueAdapted,
   });
-  sessionBadge.hidden = !state.visible;
+  sessionBadge.hidden = !state.visible || ribbonHidden;
   exitSessionBtn.hidden = !state.visible;
+  if (badgeShowBtn) badgeShowBtn.hidden = !state.visible || !ribbonHidden;
   if (!state.visible) return;
   sessionBadgeName.textContent = state.name;
   sessionBadgeMeta.textContent = state.meta ? ` · ${state.meta}` : '';

@@ -17,7 +17,12 @@
   <span id="session-badge-state" role="status" aria-live="polite">STAGED · ENGAGE TO HEAR</span>
   <a href="library.html" class="sb-action">CATALOGUE</a>
   <button id="session-release" class="sb-action" type="button">RELEASE</button>
+  <!-- the ribbon names the field; it must never stand in front of it -->
+  <button id="session-badge-hide" class="sb-hide" type="button"
+          title="hide the ribbon — the field stays loaded" aria-label="hide the field ribbon">×</button>
 </div>
+<button id="session-badge-show" class="sb-restore" type="button" hidden
+        title="show the field ribbon" aria-label="show the field ribbon">◃ FIELD</button>
 
 <!-- the STATE ENGINE strip — product indices, shown only while the loop is
      on. These are SOMA.TONE's own metrics (behavioural, non-diagnostic),
