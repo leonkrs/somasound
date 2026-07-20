@@ -9,6 +9,7 @@ export default {
   id: 'L·06',
   name: 'MAGNETIC',
   measure: 'observing the field around the disturbance',
+  provenance: 'physics',
   _axis: 0,
 
   init() {},

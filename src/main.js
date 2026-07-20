@@ -309,6 +309,9 @@ function setLens(i) {
   // a lens may declare its epistemic tier — appended to the measure line
   const prov = LENSES[i].provenance ? ` · ${PROVENANCE[LENSES[i].provenance].tag}` : '';
   document.getElementById('lens-caption-measure').textContent = LENSES[i].measure + prov;
+  // an observe-only lens states it (a poke still excites; nothing here shapes)
+  document.getElementById('lens-caption-observed').hidden =
+    typeof LENSES[i].onPointer === 'function';
   truthFooter.set(LENSES[i].id);        // the epistemic footer follows the lens
   polarityStub.hidden = LENSES[i].id !== 'L·03'; // POLARITY lives inside ORBITAL
   instrumentUi?.setContext(LENSES[i], LENSES[i].instrumentContext);
@@ -1812,6 +1815,8 @@ catch { entrance.close(); }
 document.querySelector('#masthead .wordmark')?.addEventListener('click', () => entrance.open());
 
 truthFooter.set(LENSES[active].id); // seed the footer for the opening lens
+document.getElementById('lens-caption-observed').hidden =
+  typeof LENSES[active].onPointer === 'function';
 
 // operator console access — the laboratory notebook's back door
 window.SOMA = {

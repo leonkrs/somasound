@@ -11,6 +11,7 @@ export default {
   id: 'L·05',
   name: 'NEURAL',
   measure: 'observing propagation through a living network',
+  provenance: 'physics',
   _paths: [],       // polylines from soma to each terminal
   _pulses: [],      // { path, dist, speed, energy }
   _emitAccum: 0,

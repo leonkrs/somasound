@@ -239,8 +239,10 @@ body {
   left: 32px;
   bottom: 24px;
   display: flex;
-  gap: 14px;
+  gap: 8px 14px;
   align-items: baseline;
+  flex-wrap: wrap;
+  max-width: calc(100% - 64px);
   pointer-events: none;
 }
 #lens-caption-id {
@@ -260,6 +262,16 @@ body {
   color: var(--ash);
   white-space: nowrap;
 }
+/* an observe-only lens says so, deadpan — a silently dead surface is a lie */
+#lens-caption-observed {
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  color: var(--ash);
+  border: 1px solid var(--rule-soft);
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+#lens-caption-observed[hidden] { display: none; }
 @media (max-width: 900px) {
   #lens-caption-measure { display: none; }
 }
@@ -299,6 +311,47 @@ body {
 #controls { padding: 16px; display: flex; flex-direction: column; gap: 24px; }
 #instrument-controls { display: none; }
 
+/* ---- the paged bench: five surfaces, not one scroll ---- */
+/* the bar rides the top of the rail; each page shows only its own family */
+.bench-pages {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  gap: 0;
+  margin: -16px -16px 0;
+  padding: 10px 12px 0;
+  background: var(--void-warm);
+  border-bottom: 1px solid var(--rule);
+}
+.bench-page {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: var(--ash);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 6px 2px 8px;
+  cursor: pointer;
+}
+.bench-page:hover { color: var(--ivory-dim); }
+.bench-page.active {
+  color: var(--ivory);
+  border-bottom-color: var(--amber);
+}
+.bench-page-note { margin: -14px 0 -12px; min-height: 12px; }
+
+/* a section sits on exactly one page */
+#controls[data-page="play"]   > .ctl-section:not([data-page="play"]),
+#controls[data-page="voices"] > .ctl-section:not([data-page="voices"]),
+#controls[data-page="chain"]  > .ctl-section:not([data-page="chain"]),
+#controls[data-page="field"]  > .ctl-section:not([data-page="field"]),
+#controls[data-page="bank"]   > .ctl-section:not([data-page="bank"]) { display: none; }
+
 /* middle depth: one lens, three to five nearby controls, full truth caveats */
 body.instrument #controls { display: none; }
 body.instrument #instrument-controls {
@@ -322,9 +375,91 @@ body.instrument #rail-grip { cursor: default; opacity: 0.45; pointer-events: non
   font-size: 11px;
   letter-spacing: .22em;
 }
-.instrument-depth-chips { display: flex; flex-wrap: wrap; gap: 5px; }
-.instrument-depth-row { min-height: 28px; }
-.instrument-depth-row input[type='range'] { min-width: 0; }
+/* the selection readout (rule 1): one control — name, value, unit — and
+   the caveat it can never be separated from */
+.id-selected {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 12px 10px;
+  background: var(--plate);
+  border: 1px solid var(--rule-soft);
+  margin-bottom: 4px;
+}
+.id-sel-name {
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  color: var(--ash);
+}
+.id-sel-valuerow { display: flex; align-items: baseline; gap: 8px; }
+.id-sel-value {
+  font-size: 28px;
+  font-weight: 200;
+  letter-spacing: 0;
+  color: var(--ivory);
+  font-variant-numeric: tabular-nums;
+}
+.id-sel-unit {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--ash);
+}
+.id-selected .tier-tag { align-self: flex-start; }
+
+/* a control row: the drawn bar IS the handle (rule 5) — press-drag catches */
+.id-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 2px 0;
+  cursor: ew-resize;
+  touch-action: none;
+  outline: none;
+}
+.id-label {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--ash);
+  width: 64px;
+  flex: 0 0 64px;
+}
+.id-row.selected .id-label { color: var(--ivory-dim); }
+.id-track {
+  position: relative;
+  flex: 1;
+  height: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.id-fill {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--ivory-dim);
+  opacity: 0.55;
+}
+.id-row.selected .id-fill { background: var(--amber); opacity: 0.8; }
+.id-mark {
+  position: absolute;
+  bottom: -7px;
+  width: 3px;
+  height: 13px;
+  margin-left: -1px;
+  background: var(--ivory-dim);
+}
+.id-row.selected .id-mark { background: var(--ivory); }
+.id-row.caught .id-mark { background: var(--amber); }
+.id-row:focus-visible .id-label { color: var(--ivory); }
+.id-val {
+  font-size: 9px;
+  color: var(--ivory-dim);
+  flex: 0 0 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.id-foot { padding-top: 8px; border-top: 1px solid var(--rule-soft); }
 
 .ctl-section { display: flex; flex-direction: column; gap: 10px; }
 .ctl-section-label {
@@ -1212,10 +1347,17 @@ body.chamber #masthead {
   position: absolute; top: 0; left: 0; right: 0; z-index: 55;
   border-bottom: none; background: transparent; pointer-events: none;
 }
-body.chamber #masthead .wordmark { opacity: 0.55; transition: opacity 1.2s ease; }
-body.chamber #lens-caption { opacity: 0.45; }
+body.chamber #masthead .wordmark { opacity: 0.35; transition: opacity 1.2s ease; }
+body.chamber #lens-caption { opacity: 0.25; transition: opacity 1.2s ease; }
 /* the lock badge recedes in the room — present, never loud */
 body.chamber #session-badge { opacity: 0.5; border-top-color: var(--rule); }
+/* the room recedes further: registration marks and bench stubs go; the
+   epistemic footer stays — provenance survives the room — but quietly */
+body.chamber .reg-mark { display: none; }
+body.chamber #polarity-stub { display: none; }
+body.chamber .truth-footer { opacity: 0.55; transition: opacity 0.6s ease; }
+body.chamber .truth-footer:hover { opacity: 1; }
+body.chamber .truth-chip { background: transparent; }
 
 /* the chamber bar: one quiet instrument strip — a plate, not glass */
 #chamber-bar {
@@ -1298,6 +1440,8 @@ body.chamber #session-badge { opacity: 0.5; border-top-color: var(--rule); }
   bottom: 12px;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: calc(100% - 28px);
   gap: 5px;
   z-index: 6;
   pointer-events: auto;
@@ -1367,23 +1511,37 @@ body.chamber #session-badge { opacity: 0.5; border-top-color: var(--rule); }
   justify-content: center;
   max-width: 900px;
 }
-.entrance-group { display: flex; flex-direction: column; gap: 8px; min-width: 130px; }
-.entrance-group-label { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
-.eg-key { font-size: 11px; letter-spacing: 0.28em; color: var(--amber); }
+.entrance-group { display: flex; flex-direction: column; gap: 8px; min-width: 148px; }
+.entrance-group-label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule-soft);
+}
+.eg-key { font-size: 10px; font-weight: 500; letter-spacing: 0.28em; color: var(--amber); }
 .eg-hint { font-size: 9px; letter-spacing: 0.1em; color: var(--ash); }
 .entrance-door {
-  padding: 9px 12px;
-  background: var(--plate);
+  padding: 10px 14px;
+  background: var(--void-warm);
   border: 1px solid var(--rule);
+  border-left: 1px solid var(--rule);
   color: var(--ivory-dim);
   font-family: var(--mono);
   font-size: 11px;
   letter-spacing: 0.2em;
   text-align: left;
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s;
+  transition: color 0.45s, border-color 0.45s, background 0.45s;
 }
-.entrance-door:hover { color: var(--ivory); border-color: var(--amber); }
+.entrance-door:hover, .entrance-door:focus-visible {
+  color: var(--ivory);
+  border-color: var(--ash);
+  border-left-color: var(--amber);
+  background: var(--plate);
+  outline: none;
+}
 .entrance-bench {
   background: none;
   border: none;
@@ -1400,5 +1558,6 @@ body.entrance-open #masthead .wordmark { cursor: default; }
    restore it so hidden actually hides (POLARITY off ORBITAL, empty footer) */
 #polarity-stub[hidden] { display: none; }
 .truth-footer[hidden] { display: none; }
-/* lift the footer clear of the lens caption */
-.truth-footer { bottom: 34px; }
+/* lift the footer clear of the lens caption (which now also carries the
+   OBSERVED · NOT SHAPED chip on observe-only lenses) */
+.truth-footer { bottom: 52px; }
