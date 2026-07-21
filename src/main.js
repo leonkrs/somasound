@@ -1165,9 +1165,21 @@ window.addEventListener('drop', async e => {
 });
 
 // ---------- keyboard: operators use keys ----------
+// the bottom drawers must be dismissable at a moment, not only via their own
+// button — Escape closes whichever is open (bank, recovery, plate, save form).
+function closeAnyDrawer() {
+  let closed = false;
+  for (const id of ['bank-drawer', 'recovery-drawer', 'plate-drawer', 'session-drawer']) {
+    const d = document.getElementById(id);
+    if (d && !d.hidden) { d.hidden = true; closed = true; }
+  }
+  return closed;
+}
+
 window.addEventListener('keydown', e => {
   if (e.target.matches?.('input, textarea, select, [contenteditable]')) return;
   if (LENSES[active].onKey?.(e)) { e.preventDefault(); return; }
+  if (e.key === 'Escape' && closeAnyDrawer()) { e.preventDefault(); return; }
   if (e.key === 'Escape' && inChamber) { e.preventDefault(); exitChamber(); return; }
   if (e.key === 'Escape' && mode === 'session') { e.preventDefault(); exitSession(); return; }
   // SPACE (engage) and every lens remain available inside a catalogue field.
