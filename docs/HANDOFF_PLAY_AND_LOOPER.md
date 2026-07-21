@@ -57,6 +57,47 @@ Live layering, NOT a timeline editor (capture-never-edit law holds). Design:
 - Caveat: loops-to-destination bypass MASTER output + limiter and won't show in the visuals —
   acceptable for v1; note it or route through a post-analyser looper bus later.
 
+## PRIORITY NEXT: the SPINE (global instrument grammar) — turn-key spec
+Operator's vision, fully endorsed. Fixes the real flaw: global controls are scattered
+(played voice + BPM under FIELD/HARMONIC SUITES; MASTER under VOICES; PLAY in the bottom bar).
+NOT a DAW, NOT another tab. One axis resolves it:
+  TOP = what is MEASURED (emergent, read-only). BOTTOM = what is SET (governed, always visible).
+  CENTER = the world (lens). RIGHT rail = shapes the current world (contextual only).
+
+BOTTOM = a persistent SPINE of 5 blocks. Each is a compact always-visible readout; clicking it
+opens a SMALL drawer UPWARD for detail (reuse closeAnyDrawer + Escape). No timeline/tracks/grid.
+  1. STATE   ■ PLAYING / ■ STANDBY · phase 0.86      → toggleEngage
+  2. PULSE   FREE  or  72 BPM · 1/4                   → drawer: free/clocked, BPM, division, swing,
+             (the temporal CLOCK — NOT beat)            click, loop-length. Wire to suite.bpm +
+                                                        suite.click + the free-play metronome (main.js
+                                                        loop) + looper length later.
+  3. TUNE    176 Hz · +0 ST                           → drawer: semitones, cents, carrier, interval
+             (GLOBAL — move out of VOICES/xpose)        (move the existing MASTER/xpose transpose here)
+  4. MIX     SOURCE 50 / SYNTH 50 · OUT 29%           → drawer: balance (setBalance) + output
+             (rename from MASTER — drop DAW word)        (setMasterLevel). Both already exist in audio.js.
+  5. CAPTURE ● TAPE · MARK                            → drawer: tape / mark / stems
+
+CRUCIAL SEPARATION: PULSE (temporal clock: free/BPM/division/click/loop) is NOT BEAT (binaural /
+entrainment: Δ/θ/α/β/γ Hz). BEAT stays in VOICES. They never share a section.
+
+MOVE OFF the bottom bar → into the BANK tab (or a compact FILE menu/drawer):
+  FILE PLATE · LOAD · SAVE · STEMS · LIBRARY · SAVE SESSION.
+MOVE INSTRUMENT / OBSERVE → a small 2-state switch near the CENTER view (not among file/record cmds).
+
+TOP masthead = ONLY emergent measurements (cannot be set): AMPLITUDE · COHERENCE/RATIO · BREATH
+phase · MIDI activity · SESSION time. Carrier LEAVES the top (it is set → lives in TUNE).
+
+RIGHT rail tabs stay contextual: PLAY (immediate playing) · VOICES (oscillator identity + BEAT) ·
+CHAIN (timbre/fx/routing) · FIELD (harmonic/spatial organisation) · BANK (stored sounds/rooms/
+plates + file/session actions). A lens changes the center + its own params but can NEVER hide the spine.
+
+Touch points: index.html (rebuild `.transport`/`.mode-controls` → `.spine` w/ 5 `.spine-block` +
+hidden `.spine-drawer`; relocate file/session buttons). styles.css (`.spine` fixed-bottom 5-col,
+`.spine-drawer` opens-up, measured-masthead top). main.js (per-block drawer toggle; populate readouts
+each frame in `loop()`; PULSE→suite.bpm/click; TUNE→xpose logic; MIX→setBalance/setMasterLevel).
+controls.js (MASTER/xpose content moves into TUNE+MIX drawers). RISK: transport is load-bearing —
+build behind the current bar or a flag, test EACH drawer, never ship half. Do it as a dedicated session.
+
 ## Still deferred (from the original 15-point audit — operator's call, not blockers)
 Spatial DSP (#3 — distance filtering/HRTF), node *dialogue* (#5 — inter-node coupling),
 SUB decision (#8), Spectrum sculptor discoverability (#10). Latent bug: `applyPerf` writes
