@@ -111,6 +111,7 @@ export class AudioEngine {
     this.shimmer = 0;      // the AIGU register: high airy tones, 0..1
     this.adaptiveGain = 1; // the STATE ENGINE's live trim on the whole room
     this.masterLevel = 1;  // the operator's master output trim (post-analyser)
+    this.balance = 0;      // synth ↔ source: −1 all instrument, +1 all recorded
     this.masterTune = 0;   // global pitch, semitones (shifts the bank)
     this.perf = { cutoffMul: 1 }; // performance modulation (the CYCLE's hand)
     this._lastPerfDrive = null;
@@ -168,24 +169,32 @@ export class AudioEngine {
     const figureGain = ctx.createGain();
     figureGain.gain.value = 1;
     const sum = ctx.createGain();
-    bankGain.connect(sum);
-    suiteGain.connect(sum);
-    bassGain.connect(sum);
-    figureGain.connect(sum);
+    // two sub-buses feed the sum, so the operator can balance the synthesised
+    // instrument against the recorded / field material (MASTER · BALANCE).
+    const synthBus = ctx.createGain();   // bank, suite, bass, figure, breath air
+    const sourceBus = ctx.createGain();  // bed, live input, the field library
+    synthBus.gain.value = this.balance > 0 ? 1 - this.balance : 1;
+    sourceBus.gain.value = this.balance < 0 ? 1 + this.balance : 1;
+    synthBus.connect(sum);
+    sourceBus.connect(sum);
+    bankGain.connect(synthBus);
+    suiteGain.connect(synthBus);
+    bassGain.connect(synthBus);
+    figureGain.connect(synthBus);
 
     // the studio door: a bed player and a live input, both entering the
     // chain BEFORE the filter — the instrument processes them like its
     // own voices (aperture, drive, breath, chamber, echo, the CYCLE)
     const bedGain = ctx.createGain();
     bedGain.gain.value = 0;
-    bedGain.connect(sum);
+    bedGain.connect(sourceBus);
     const inputGain = ctx.createGain();
     inputGain.gain.value = 0;
-    inputGain.connect(sum);
+    inputGain.connect(sourceBus);
     // the field library: stacked ambient layers, each with its own hand
     const ambGain = ctx.createGain();
     ambGain.gain.value = 1;
-    ambGain.connect(sum);
+    ambGain.connect(sourceBus);
 
     // the bass stem: one deep voice that follows the chord root
     const bassOsc = ctx.createOscillator();
@@ -334,7 +343,7 @@ export class AudioEngine {
     noiseGain.gain.value = 0;
     noiseSrc.connect(noiseFilter);
     noiseFilter.connect(noiseGain);
-    noiseGain.connect(sum);
+    noiseGain.connect(synthBus);
     noiseSrc.start();
 
     // ---- the shimmer: the AIGU high register (the Swizard territory) ----
@@ -381,7 +390,7 @@ export class AudioEngine {
       shaper, breathGain, analyser, master, limiter, voiceNodes,
       suiteNodes, noiseGain, convolver, chamberGain, dryGain, tapeDest,
       echoDelay, echoGain, shimmerGain, ceremonyGain, bedGain, inputGain,
-      ambGain, adaptiveGain, masterOut,
+      ambGain, adaptiveGain, masterOut, synthBus, sourceBus,
     };
     this._timeData = new Float32Array(analyser.fftSize);
     this._freqData = new Uint8Array(analyser.frequencyBinCount);
@@ -819,6 +828,19 @@ export class AudioEngine {
     this.shimmer = Math.min(1, Math.max(0, v));
     if (!this.nodes) return;
     this.nodes.shimmerGain.gain.setTargetAtTime(this.shimmer * 0.085, this.ctx.currentTime, 0.5);
+  }
+
+  // the balance between the synthesised instrument and the recorded / field
+  // material. Center holds both full; toward one side attenuates the other, so
+  // the operator can foreground the synth or the samples without cutting either
+  // at rest. −1 = all instrument, 0 = both, +1 = all recorded.
+  setBalance(v) {
+    this.balance = Math.max(-1, Math.min(1, v));
+    if (!this.nodes) return this.balance;
+    const t = this.ctx.currentTime;
+    this.nodes.synthBus.gain.setTargetAtTime(this.balance > 0 ? 1 - this.balance : 1, t, 0.08);
+    this.nodes.sourceBus.gain.setTargetAtTime(this.balance < 0 ? 1 + this.balance : 1, t, 0.08);
+    return this.balance;
   }
 
   // the operator's master output level — the final body of the instrument,

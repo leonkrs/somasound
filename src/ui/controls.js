@@ -618,6 +618,10 @@ export function buildControls(
   const xpose = section(root, 'MASTER', 'voices');
   sliderRow(xpose, 'OUTPUT', 0, 100, Math.round(audio.masterLevel * 100),
     v => audio.setMasterLevel(v / 100), v => (v / 100).toFixed(2));
+  // BALANCE — the synthesised instrument against the recorded / field material
+  sliderRow(xpose, 'BALANCE', -100, 100, Math.round(audio.balance * 100),
+    v => audio.setBalance(v / 100),
+    v => v === 0 ? 'CENTER' : (v < 0 ? `SYNTH ${-v}` : `SOURCE ${v}`));
   let semInt = Math.trunc(audio.masterTune);
   let centsInt = Math.round((audio.masterTune - semInt) * 100);
   const xVals = {};
