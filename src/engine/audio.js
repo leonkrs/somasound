@@ -110,6 +110,7 @@ export class AudioEngine {
     this.sculpt = [...DEFAULT_SCULPT]; // the operator-drawn spectrum
     this.shimmer = 0;      // the AIGU register: high airy tones, 0..1
     this.adaptiveGain = 1; // the STATE ENGINE's live trim on the whole room
+    this.masterLevel = 1;  // the operator's master output trim (post-analyser)
     this.masterTune = 0;   // global pitch, semitones (shifts the bank)
     this.perf = { cutoffMul: 1 }; // performance modulation (the CYCLE's hand)
     this._lastPerfDrive = null;
@@ -284,9 +285,15 @@ export class AudioEngine {
     // analyser — so the measurement reads the true field, never the trim
     const adaptiveGain = ctx.createGain();
     adaptiveGain.gain.value = 1;
+    // the master output trim — post-analyser, so setting it does not dim the
+    // visuals (the analyser still measures the true field); pre-limiter, so the
+    // safety stage always has the final word.
+    const masterOut = ctx.createGain();
+    masterOut.gain.value = this.masterLevel;
     master.connect(analyser);
     analyser.connect(adaptiveGain);
-    adaptiveGain.connect(limiter);
+    adaptiveGain.connect(masterOut);
+    masterOut.connect(limiter);
     limiter.connect(ctx.destination);
 
     // the tape head: whatever leaves the limiter can be recorded live
@@ -374,7 +381,7 @@ export class AudioEngine {
       shaper, breathGain, analyser, master, limiter, voiceNodes,
       suiteNodes, noiseGain, convolver, chamberGain, dryGain, tapeDest,
       echoDelay, echoGain, shimmerGain, ceremonyGain, bedGain, inputGain,
-      ambGain, adaptiveGain,
+      ambGain, adaptiveGain, masterOut,
     };
     this._timeData = new Float32Array(analyser.fftSize);
     this._freqData = new Uint8Array(analyser.frequencyBinCount);
@@ -812,6 +819,15 @@ export class AudioEngine {
     this.shimmer = Math.min(1, Math.max(0, v));
     if (!this.nodes) return;
     this.nodes.shimmerGain.gain.setTargetAtTime(this.shimmer * 0.085, this.ctx.currentTime, 0.5);
+  }
+
+  // the operator's master output level — the final body of the instrument,
+  // independent of the engage ramp and of the visuals (post-analyser).
+  setMasterLevel(v) {
+    this.masterLevel = Math.max(0, Math.min(1, v));
+    if (this.nodes)
+      this.nodes.masterOut.gain.setTargetAtTime(this.masterLevel, this.ctx.currentTime, 0.08);
+    return this.masterLevel;
   }
 
   // the STATE ENGINE's trim on the whole room — smoothed, so a per-second

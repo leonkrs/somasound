@@ -614,7 +614,10 @@ export function buildControls(
   // ---------- TRANSPOSE — the master pitch, made visible ----------
   // the whole bank shifted at once, read like a pitch-shifter: semitones
   // and cents in, the interval, the ratio, and source → destination Hz out
-  const xpose = section(root, 'TRANSPOSE', 'voices');
+  // MASTER — the instrument's final body: an output trim over the general pitch
+  const xpose = section(root, 'MASTER', 'voices');
+  sliderRow(xpose, 'OUTPUT', 0, 100, Math.round(audio.masterLevel * 100),
+    v => audio.setMasterLevel(v / 100), v => (v / 100).toFixed(2));
   let semInt = Math.trunc(audio.masterTune);
   let centsInt = Math.round((audio.masterTune - semInt) * 100);
   const xVals = {};
