@@ -96,6 +96,24 @@ engageButton.addEventListener('click', async () => {
   }, 'OPENING THE ROOM');
 });
 
+const masterFader = byId('master-fader');
+const masterOut = byId('master-out');
+if (masterFader) masterFader.addEventListener('input', () => {
+  const v = audio.setMaster(masterFader.value);
+  if (masterOut) masterOut.textContent = String(Math.round(v * 100));
+});
+
+// leaving is graceful: the room settles before the page turns, so the return
+// never chops the tail (a hard nav would kill the context mid-sound)
+const backLink = document.querySelector('.mood-back');
+if (backLink) backLink.addEventListener('click', event => {
+  if (!audio.nodes) return;                 // nothing sounding — let it navigate at once
+  event.preventDefault();
+  audio.disengage(0.35);                     // settle the tail, then turn the page
+  status('SETTLING · RETURNING TO THE BENCH', 'neutral');
+  setTimeout(() => { window.location.href = backLink.href; }, 1300);
+});
+
 for (const button of document.querySelectorAll('[data-route]')) {
   button.addEventListener('click', () => {
     const route = button.dataset.route;

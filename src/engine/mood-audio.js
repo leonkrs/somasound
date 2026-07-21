@@ -34,6 +34,15 @@ export class MoodAudio {
     this.bedError = null;
     this._meterBuf = null;
     this._specBuf = null;
+    this.masterLevel = 0.82;   // the room's overall body — the master fader
+  }
+
+  // the master: overall room level, live while engaged
+  setMaster(v) {
+    this.masterLevel = Math.max(0, Math.min(1, Number(v)));
+    if (this.nodes && this.engaged)
+      target(this.nodes.master.gain, this.masterLevel, this.ctx, 0.1);
+    return this.masterLevel;
   }
 
   // never ask a filter to sit above Nyquist — on a 22.05 kHz context a 16 kHz
@@ -46,7 +55,7 @@ export class MoodAudio {
     if (!this.nodes) this._build();
     if (this.ctx.state === 'suspended') await this.ctx.resume();
     this.engaged = true;
-    target(this.nodes.master.gain, 0.82, this.ctx, 0.18);
+    target(this.nodes.master.gain, this.masterLevel, this.ctx, 0.18);
     // The bed is atmosphere, not the room — a missing or unreadable asset must
     // never fail engage() and strand the graph (nodes torn down, controls inert
     // — the dead-page bug). The room still sounds; the bed simply stays silent
@@ -57,10 +66,14 @@ export class MoodAudio {
     }
   }
 
-  disengage() {
+  // Leaving is a settling, not a cut. A long release lets the FDN tail ring
+  // out so the room keeps sounding as it fades — the feeling of continuation.
+  // The return path passes a shorter release so the page can turn without a
+  // hard chop of the context mid-tail.
+  disengage(release = 0.9) {
     if (!this.nodes) return;
     this.engaged = false;
-    target(this.nodes.master.gain, 0, this.ctx, 0.12);
+    target(this.nodes.master.gain, 0, this.ctx, release);
   }
 
   _build() {
