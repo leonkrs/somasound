@@ -389,6 +389,18 @@ function toggleEngage() {
 }
 engageBtn.addEventListener('click', toggleEngage);
 
+// a played note IS the gesture — bring the instrument up on the first key/MIDI
+// note and reflect it in the transport, so no one has to arm STANDBY to play.
+function ensureEngaged() {
+  if (audio.engaged) return;
+  if (pendingSession) { toggleEngage(); return; }   // a staged session launches instead
+  audio.engage();
+  engageBtn.dataset.state = 'engaged';
+  engageLabel.textContent = 'STANDBY';
+  markSessionStart();
+  refreshCatalogueFieldState();
+}
+
 // ---------- the one-tap door ----------
 // an experience configures the whole instrument around a binaural beat
 // and plays. Reuses existing setters only; deterministic, plate-able.
@@ -1231,7 +1243,7 @@ window.addEventListener('keydown', e => {
   if (idx < 0) return;
   if (!keyboardPlay) return; // not armed — let the key pass through untouched
   e.preventDefault();
-  if (!audio.nodes) audio.engage();  // playing brings the field up
+  if (!audio.engaged) ensureEngaged();  // playing brings the field up
   const rootMidi = Math.round(69 + 12 * Math.log2(audio.voices[0].freq / 440));
   const note = rootMidi + playLadder(idx);
   audio.midiNoteOn(note, 0.7);
@@ -1653,6 +1665,7 @@ for (const l of LENSES) l.init();
 // ---------- the loop ----------
 let last = performance.now();
 let frame = 0;
+let metroAccum = 0, metroBeat = 0;  // free-play click clock (ticks when no suite runs)
 
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -1665,6 +1678,17 @@ function loop(now) {
   suite.update(dt, breath);
   arranger.update(dt);
   seance.update(dt);
+
+  // the click keeps laboratory time even with no suite running, so a played
+  // take lands on the grid (and exports tempo-locked to a DAW). When a suite
+  // sounds, its own clock ticks the beat — so exactly one metronome is heard.
+  if (suite.click && audio.engaged && !audio.suiteActive) {
+    metroAccum += dt;
+    const beat = 60 / suite.bpm;
+    while (metroAccum >= beat) { metroAccum -= beat; audio.clickTick(metroBeat % 4 === 0); metroBeat++; }
+  } else {
+    metroAccum = 0; metroBeat = 0;
+  }
   cycle.update(dt);
   driveStateEngine(dt); // the closed loop: observe → estimate → adapt
 
@@ -1845,6 +1869,7 @@ initMidi(audio, {
   onState: (count) => {
     roMidi.textContent = count > 0 ? `${count} IN` : '—';
   },
+  onEngage: ensureEngaged,   // a MIDI note brings the instrument up
 }).then(m => { if (!m.supported) roMidi.textContent = 'N/A'; });
 
 // ---------- the entrance: intention groups as the front door (contract §2) ----------
