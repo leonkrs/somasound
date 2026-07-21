@@ -21,11 +21,12 @@ import { PROTOCOLS } from './engine/seance.js';
 import { SUITES } from './engine/suites.js';
 
 export const LIB_KEY = 'somatone.library.v1';
-export const LIBRARY_REVISION = '3.1';
+export const LIBRARY_REVISION = '3.2';
 
 // the five categories, in order, each with its one-line register
 export const CATEGORIES = [
   ['NATURAL FIELDS', 'recordings · facts only — where and what, no adjectives'],
+  ['ROOM INTENTIONS', 'atmospheres poured into a room · the field library, curved through a chosen space'],
   ['SIGNALS', 'engineered tones and broadband masks · a parameter, not a promise'],
   ['RESEARCH', 'protocols with a literature · tap SOURCES for the papers'],
   ['EXPEDITIONS', 'data made audible · the far places, where beauty is allowed'],
@@ -97,6 +98,51 @@ const NATURAL = [
     config: { carrier: 110, suiteId: 'noct-2', chamber: 'deep', lens: 5,
       ambience: [{ id: 'thunder-rain', file: 'thunder_rain.ogg', level: 0.6 },
                  { id: 'brown-smooth', file: 'brown_noise_smoothed.ogg', level: 0.3 }] } },
+];
+
+// ---- CATEGORY · ROOM INTENTIONS — atmospheres poured into a room ----
+// Not a factual recording (that is NATURAL FIELDS) but a composed PLACE: two or
+// three sources of the field library curved through a chosen room, so the
+// intention IS the space — a dome, a chapel, an abyss. Drone off: the recordings
+// are the sound, the chamber is the architecture. Every source is rights-clean
+// (see assets/bank/manifest.json). Deterministic — a plate reproduces the room.
+const ROOM_INTENTIONS = [
+  { id: 'ri-copper-dome', kind: 'compose', code: 'RI-01', name: 'COPPER DOME', meta: 'birds · wind · metal',
+    rev: '1.0', tier: 'room intention · field + chamber',
+    note: 'a dawn chorus and strong wind through pines, curved through a bright metal dome — the outside brought in and made to ring.',
+    config: { drone: false, chamber: 'glass', lens: 3,
+      ambience: [{ id: 'dawn-chorus', file: 'dawn_chorus.ogg', level: 0.5 },
+                 { id: 'wind-trees', file: 'wind_trees.ogg', level: 0.42 }] } },
+  { id: 'ri-stone-chapel', kind: 'compose', code: 'RI-02', name: 'STONE CHAPEL', meta: 'loon · water · stone',
+    rev: '1.0', tier: 'room intention · field + chamber',
+    note: 'a loon across still water and thin water over stone, held in a grain of stone reverb — a chapel beside a lake.',
+    config: { drone: false, chamber: 'grain', lens: 5,
+      ambience: [{ id: 'loon', file: 'loon.ogg', level: 0.5 },
+                 { id: 'water-trickle', file: 'water_trickle.ogg', level: 0.34 }] } },
+  { id: 'ri-glass-glacier', kind: 'compose', code: 'RI-03', name: 'GLASS GLACIER', meta: 'ice · wind · shimmer',
+    rev: '1.0', tier: 'room intention · field + chamber',
+    note: 'a frozen lake speaking in glissandi and wind over the ice, opened into a shimmering hall — a cathedral of cold.',
+    config: { drone: false, chamber: 'shimmer', lens: 7,
+      ambience: [{ id: 'singing-ice', file: 'singing_ice.ogg', level: 0.5 },
+                 { id: 'wind-trees', file: 'wind_trees.ogg', level: 0.3 }] } },
+  { id: 'ri-the-deep', kind: 'compose', code: 'RI-04', name: 'THE DEEP', meta: 'whale · sub · abyss',
+    rev: '1.0', tier: 'room intention · field + chamber',
+    note: 'the largest voice on earth, far off, under a brown floor — the deepest room the bank holds, an abyssal hall.',
+    config: { drone: false, chamber: 'deep', lens: 6,
+      ambience: [{ id: 'blue-whale', file: 'blue_whale.ogg', level: 0.55 },
+                 { id: 'brown-smooth', file: 'brown_noise_smoothed.ogg', level: 0.28 }] } },
+  { id: 'ri-rain-atrium', kind: 'compose', code: 'RI-05', name: 'RAIN ATRIUM', meta: 'storm · birds · glass',
+    rev: '1.0', tier: 'room intention · field + chamber',
+    note: 'rain and distant thunder with one robin, run through a glass atrium — weather heard from inside a bright room.',
+    config: { drone: false, chamber: 'glass', lens: 4,
+      ambience: [{ id: 'thunder-rain', file: 'thunder_rain.ogg', level: 0.5 },
+                 { id: 'dawn-chorus', file: 'dawn_chorus.ogg', level: 0.3 }] } },
+  { id: 'ri-mars-observatory', kind: 'compose', code: 'RI-06', name: 'MARS OBSERVATORY', meta: 'mars wind · moon · grain',
+    rev: '1.0', tier: 'room intention · field + chamber',
+    note: 'the first wind recorded on another planet and a moon’s magnetosphere shifted into hearing, held in a domed observatory of stone.',
+    config: { drone: false, chamber: 'grain', lens: 1,
+      ambience: [{ id: 'mars-wind', file: 'mars_wind.ogg', level: 0.55 },
+                 { id: 'ganymede', file: 'ganymede.ogg', level: 0.35 }] } },
 ];
 
 // ---- CATEGORY 02 · SIGNALS — engineered tones + masks ----
@@ -315,6 +361,7 @@ const COMPOSITIONS = PROTOCOLS.map((p, i) => ({
 
 export const BUILTIN_SESSIONS = [
   ...tag(NATURAL, 'NATURAL FIELDS'),
+  ...tag(ROOM_INTENTIONS, 'ROOM INTENTIONS'),
   ...tag([...SIGNAL_TONES, ...SIGNAL_MASKS], 'SIGNALS'),
   ...tag(RESEARCH, 'RESEARCH'),
   ...tag(EXPEDITIONS, 'EXPEDITIONS'),

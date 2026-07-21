@@ -1,4 +1,8 @@
-export const FEATURE_DEFAULTS = Object.freeze({ mood: true });
+// MOOD (the separate authored-room page) is paused — its intent now lives as
+// the ROOM INTENTIONS library category, which plays through the instrument
+// itself. The page and its code remain in the tree/history, dark behind this
+// flag, in case the standalone room returns.
+export const FEATURE_DEFAULTS = Object.freeze({ mood: false });
 
 export function featureEnabled(name, runtime = globalThis) {
   const override = runtime?.__SOMA_FEATURES__?.[name];

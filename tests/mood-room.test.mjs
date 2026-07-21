@@ -66,17 +66,17 @@ test('invalid room files refuse instead of silently changing meaning', () => {
   assert.throws(() => normaliseRoom(invalid), /four FDN delay lines/);
 });
 
-test('MOOD can be shipped dark from one runtime flag', () => {
-  assert.equal(featureEnabled('mood', {}), true);
-  assert.equal(featureEnabled('mood', { __SOMA_FEATURES__: { mood: false } }), false);
+test('MOOD ships dark by default; one runtime flag can light it', () => {
+  assert.equal(featureEnabled('mood', {}), false);                                   // paused — dark by default
+  assert.equal(featureEnabled('mood', { __SOMA_FEATURES__: { mood: true } }), true); // the flag lights it
   const elements = [
-    { dataset: { feature: 'mood' }, hidden: true, setAttribute(name, value) { this[name] = value; } },
+    { dataset: { feature: 'mood' }, hidden: false, setAttribute(name, value) { this[name] = value; } },
   ];
   mountFeatureLinks({ querySelectorAll: () => elements }, {});
-  assert.equal(elements[0].hidden, false);
-  mountFeatureLinks({ querySelectorAll: () => elements }, { __SOMA_FEATURES__: { mood: false } });
-  assert.equal(elements[0].hidden, true);
-  assert.equal(elements[0]['aria-hidden'], 'true');
+  assert.equal(elements[0].hidden, true);                                            // hidden by default
+  mountFeatureLinks({ querySelectorAll: () => elements }, { __SOMA_FEATURES__: { mood: true } });
+  assert.equal(elements[0].hidden, false);                                           // lit by the flag
+  assert.equal(elements[0]['aria-hidden'], 'false');
 });
 
 test('desktop audio reads use the raw binary command and preserve bytes', async () => {
