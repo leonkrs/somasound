@@ -1,14 +1,16 @@
 :root {
   color-scheme: dark;
-  --ink: #e5dfd0;
-  --muted: #8b918a;
-  --faint: #4b5351;
-  --line: rgba(177, 187, 178, 0.17);
-  --room-copper: #c67b4b;
-  --room-copper-bright: #e1a06d;
-  --sea: #78988e;
-  --paper: #0a0e10;
-  --panel: rgba(11, 16, 18, 0.88);
+  /* MOOD speaks the bench's pigment atlas now (common.js PIG / MANIFESTO §02),
+     so the room reads as the same instrument, not a separate app. */
+  --ink: #e6e1d3;                  /* PIG.ivory */
+  --muted: #a39e91;                /* PIG.ivory-dim */
+  --faint: #6c675f;                /* PIG.ash */
+  --line: rgba(43, 39, 51, 0.9);   /* the bench's structural rule (--rule) */
+  --room-copper: #c4a06a;          /* PIG.amber — the carrier pigment, as on the bench */
+  --room-copper-bright: #d4b079;
+  --sea: #6fa08c;                  /* PIG.copper */
+  --paper: #141218;                /* PIG.void — the observatory ground */
+  --panel: rgba(28, 25, 34, 0.88); /* PIG.plate */
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
 }
 
@@ -18,9 +20,9 @@ body {
   min-height: 100vh;
   overflow-x: hidden;
   background:
-    linear-gradient(90deg, transparent 49.94%, rgba(255,255,255,.025) 50%, transparent 50.06%),
-    radial-gradient(circle at 36% 42%, rgba(117, 65, 39, .12), transparent 42%),
-    #090d0f;
+    linear-gradient(90deg, transparent 49.94%, rgba(230,225,211,.02) 50%, transparent 50.06%),
+    radial-gradient(circle at 36% 42%, rgba(196, 160, 106, .10), transparent 42%),
+    #141218;
   letter-spacing: .035em;
 }
 
@@ -153,7 +155,7 @@ h1 {
 .mood-actions button, .mood-bed-row button { padding: 10px 7px; font-size: 8px; }
 .mood-route { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mood-route button { padding: 13px 10px; text-align: left; }
-.mood-route button.active { border-color: rgba(198, 123, 75, .58); background: rgba(156, 83, 47, .12); }
+.mood-route button.active { border-color: rgba(196, 160, 106, .55); background: rgba(196, 160, 106, .10); }
 .mood-route strong { display: block; color: var(--ink); font-size: 9px; font-weight: 500; margin-bottom: 6px; }
 .mood-route small { display: block; color: var(--muted); font-size: 7px; line-height: 1.4; }
 .mood-handles { display: grid; gap: 18px; }

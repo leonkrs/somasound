@@ -1,5 +1,6 @@
 import { featureEnabled } from './features.js';
 import { MoodAudio } from './engine/mood-audio.js';
+import specimen from './lenses/specimen.js';
 import {
   COPPER_COAST, parseRoom, roomFingerprint, serializeRoom,
 } from './engine/room.js';
@@ -200,96 +201,67 @@ function resizeCanvas() {
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
 
-// damped visual state — nothing snaps (the physics constitution, §05)
-const V_BANDS = 9;
-const bandSm = new Float32Array(V_BANDS);
-let ampSm = 0;
-let coastPhase = 0;
+// ---- MOOD's lens IS the SPECIMEN — the forged harmonic sphere (L.08) ----
+// The room is a place, and its window holds the impossible object turning: a
+// spherical-harmonic body forged in Blender, ivory wireframe, amber phosphor,
+// squash-and-stretch physics. It is driven here by the ROOM's own sound -- the
+// live spectrum becomes the voices that ripple the body, the meter its
+// amplitude -- so the instrument's own creature breathes to whatever the room
+// holds. No new visual invented; the same one the bench observes (Manifesto 06).
+specimen._form = 1;                       // FORM I . TURNTABLE -- the turning sphere
 
-function strokeArc(x, y, r, a0, a1, stroke, lw = 1) {
-  if (r <= 0) return;
-  context.beginPath();
-  context.arc(x, y, r, a0, a1);
-  context.strokeStyle = stroke;
-  context.lineWidth = lw;
-  context.stroke();
-}
+// the room's spectrum, read as SPECIMEN voices: fixed musical rates carry the
+// jelly waves, the live bands decide which sing and how loud (never faked)
+const PSEUDO_FREQS = [92, 148, 232, 352];
+const voiceSm = new Float32Array(PSEUDO_FREQS.length);
+let lastT = 0;
+let breathPhase = 0;
 
-// The room made visible: the live spectrum drives the FDN's reflections as
-// damped rings, the material blooms as phosphor at the focus (dark in silence),
-// a copper dome arcs overhead and a wind-driven coast drifts below. Every
-// moving quantity traces to the analyser — no faked data (§10.7).
-function draw(time) {
-  // a hidden tab paints nothing and reads no meter — no work while unseen
+function draw(now) {
+  // a hidden tab paints nothing and reads no meter -- no work while unseen
   if (document.hidden) { requestAnimationFrame(draw); return; }
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
-  const brightness = audio.handles.brightness ?? 0.5;
-  const wind = audio.handles.wind ?? 0.4;
-  const energy = audio.meter();
-  const spec = audio.spectrum();
-  ampSm += (energy - ampSm) * 0.1;                       // damped amplitude
+  const t = now / 1000;
+  const dt = Math.min(0.05, lastT ? t - lastT : 0.016);
+  lastT = t;
 
-  // a handful of bands from the low/mid spectrum — where a room lives
-  for (let i = 0; i < V_BANDS; i++) {
+  const amp = audio.meter();
+  const spec = audio.spectrum();
+  for (let i = 0; i < PSEUDO_FREQS.length; i++) {
     let v = 0;
     if (spec) {
       const span = spec.length * 0.5;
-      const lo = Math.floor((i / V_BANDS) * span);
-      const hi = Math.floor(((i + 1) / V_BANDS) * span);
-      let s = 0;
-      for (let k = lo; k < hi; k++) s += spec[k];
-      v = s / Math.max(1, hi - lo) / 255;
+      const lo = Math.floor((i / PSEUDO_FREQS.length) * span);
+      const hi = Math.floor(((i + 1) / PSEUDO_FREQS.length) * span);
+      let sum = 0;
+      for (let k = lo; k < hi; k++) sum += spec[k];
+      v = sum / Math.max(1, hi - lo) / 255;
     }
-    bandSm[i] += (v - bandSm[i]) * 0.12;                 // damped per band
+    voiceSm[i] += (v - voiceSm[i]) * 0.14;
   }
+  breathPhase += dt * 0.16;                          // a slow, patient respiration
+  const brightness = audio.handles.brightness ?? 0.5;
 
-  context.clearRect(0, 0, w, h);
-  const cx = w * 0.5;
-  const cy = h * 0.58;
-  const R = Math.min(w * 0.46, h * 0.62);
+  const voices = PSEUDO_FREQS.map((f, i) => ({
+    on: voiceSm[i] > 0.02 || amp > 0.03,
+    freq: f * (0.82 + brightness * 0.5),             // COPPER LIGHT tilts the register
+    level: 0.18 + voiceSm[i] * 0.9,
+  }));
 
-  // the copper dome — the great faint arc the room sits beneath
-  strokeArc(cx, cy + h * 0.14, R * 1.18, Math.PI, Math.PI * 2,
-    `rgba(230,225,211,${0.045 + brightness * 0.05})`, 1);
-
-  // the core — the material made light; silence is dark (the phosphor law)
-  const coreR = 8 + ampSm * 120;
-  const bloom = context.createRadialGradient(cx, cy, 0, cx, cy, coreR + 60);
-  bloom.addColorStop(0, `rgba(226,168,110,${0.06 + ampSm * 0.55})`);
-  bloom.addColorStop(0.5, `rgba(198,123,75,${0.03 + ampSm * 0.22})`);
-  bloom.addColorStop(1, 'rgba(8,12,14,0)');
-  context.fillStyle = bloom;
-  context.beginPath();
-  context.arc(cx, cy, coreR + 60, 0, 6.2832);
-  context.fill();
-
-  // the space — FDN reflections as damped rings, radius and glow from the live
-  // spectrum, each fainter as it recedes: the room's decay made visible
-  for (let i = 0; i < V_BANDS; i++) {
-    const base = R * (0.18 + i * (0.82 / V_BANDS));
-    const r = base + bandSm[i] * 30;
-    const recede = 1 - i / V_BANDS;
-    const glow = (0.035 + bandSm[i] * 0.55) * recede;
-    strokeArc(cx, cy, r, Math.PI * 0.9, Math.PI * 2.1,
-      `rgba(200,150,96,${glow})`, i === 0 ? 1.4 : 0.8);
-  }
-
-  // the coast — a horizon carried by the wind and the lowest band
-  coastPhase += 0.0016 + wind * 0.0042;
-  const hy = h * 0.82;
-  const amp = 2 + wind * 9 + bandSm[0] * 12;
-  context.beginPath();
-  context.moveTo(0, hy);
-  for (let x = 0; x <= w; x += 8)
-    context.lineTo(x, hy + Math.sin(x * 0.014 + coastPhase) * amp
-                        + Math.sin(x * 0.045 - coastPhase * 1.7) * 2);
-  context.strokeStyle = `rgba(150,170,160,${0.09 + wind * 0.16})`;
-  context.lineWidth = 1;
-  context.stroke();
+  specimen.render(context, w, h, {
+    t, dt, amp,
+    breath: { value: 0.5 + 0.5 * Math.sin(breathPhase) },
+    voices,
+    engaged: audio.engaged,
+    pokes: [],
+  });
 
   requestAnimationFrame(draw);
 }
+
+// press 8, as on the bench, to alternate FORM I (turntable) / FORM II (metamorph)
+addEventListener('keydown', event => { if (event.key === '8') specimen.alternate(); });
 
 if (!featureEnabled('mood')) {
   document.body.classList.add('feature-disabled');
