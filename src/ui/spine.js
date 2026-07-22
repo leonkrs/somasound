@@ -7,6 +7,8 @@
 // down out of the scattered rack; the engine setters are unchanged.
 // ============================================================
 
+import { PLAYED, current as currentPlayed, set as setPlayed, labelFor } from '../played.js';
+
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -208,7 +210,56 @@ export function mountSpine(deps) {
     block.addEventListener('click', () => { if (!drawer.hidden) syncers.forEach(fn => fn()); });
   }
 
+  // ---------------- PLAYED — the instrument under your hands ----------------
+  // One action, listed once. The rows that cannot be selected yet are shown
+  // greyed with the engine version they wait for, because a missing row reads
+  // as a missing feature while a greyed one reads as a schedule.
+  const playedDrawer = document.getElementById('played-drawer');
+  if (playedDrawer) {
+    const lede = el('div', 'spine-drawer-row spine-drawer-lede');
+    lede.append(el('span', 'spine-drawer-k', 'PLAYED'),
+      el('span', 'spine-drawer-say',
+        'What the keys, MIDI and the play row sound. Changing it leaves the FIELD untouched.'));
+    playedDrawer.appendChild(lede);
+
+    const row = el('div', 'spine-drawer-row');
+    row.appendChild(el('span', 'spine-drawer-k', 'INSTRUMENT'));
+    const grid = el('div', 'played-grid');
+    const buttons = [];
+    for (const inst of PLAYED) {
+      const b = el('button', 'spine-opt played-opt', inst.label);
+      b.title = inst.pending
+        ? `${inst.note} · arrives at engine ${inst.pending}`
+        : inst.note;
+      if (inst.pending) { b.classList.add('pending'); b.disabled = true; }
+      b.addEventListener('click', () => {
+        const r = setPlayed(audio, inst.id);
+        if (r.ok) { syncPlayed(); refresh(); }
+      });
+      buttons.push([inst, b]);
+      grid.appendChild(b);
+    }
+    row.appendChild(grid);
+    playedDrawer.appendChild(row);
+
+    const foot = el('div', 'spine-drawer-row spine-drawer-lede');
+    foot.append(el('span', 'spine-drawer-k', ''),
+      el('span', 'spine-drawer-say',
+        'PROPHET II and STEINWAY LITE are registered and measured. They become playable when a '
+        + 'material can be sealed into a moment — offering them sooner would mean a moment that '
+        + 'does not reproduce what you heard.'));
+    playedDrawer.appendChild(foot);
+
+    var syncPlayed = () => {
+      const now = currentPlayed(audio);
+      for (const [inst, b] of buttons) b.classList.toggle('active', inst.id === now.id);
+    };
+    syncPlayed();
+    syncers.push(syncPlayed);
+  }
+
   // ---------------- the readouts on the blocks themselves ----------------
+  const roPlayed = document.getElementById('spine-played-v');
   const roPulse = document.getElementById('spine-pulse-v');
   const roTuneSt = document.getElementById('spine-tune-st');
   const roMix = document.getElementById('spine-mix-v');
@@ -217,8 +268,13 @@ export function mountSpine(deps) {
   const capturePhase = document.getElementById('capture-phase');
   const capturePhaseFill = capturePhase?.querySelector('i');
   const tapeBtn = document.getElementById('tape');
+  const freezeStateEl = document.getElementById('freeze-state-v');
+  const loopBtn = document.getElementById('loop');
 
   function refresh() {
+    // PLAYED — read from the engine, never from a remembered selection, so a
+    // recipe load or a session recall reports correctly without being told
+    if (roPlayed) roPlayed.textContent = labelFor(currentPlayed(audio));
     // PULSE
     const clocked = suite.clockMode === 'bpm';
     roPulse.textContent = (clocked ? `${suite.bpm} BPM` : 'FREE') + (suite.click ? ' · ♩' : '');
@@ -233,11 +289,29 @@ export function mountSpine(deps) {
     // and pulse the whole block while recording so it's unmistakable anywhere
     const taping = tapeBtn?.classList.contains('taping');
     const recording = audio.looperRecording || taping;
-    roCap.textContent = audio.looperRecording ? '● CAPTURING'
-      : audio.looperCount > 0 ? `◉ ${audio.looperCount} FROZEN`
+    const n = audio.looperCount;
+    // The cycle law only means something once a layer exists, so it is appended
+    // rather than always shown: CAPTURE · 2 FROZEN · LOCK 1B tells you the count
+    // AND the law in one reading, which is what you need mid-performance.
+    const bars = audio.freezeCycleBars;
+    const law = audio.freezeMode === 'lock'
+      ? (bars > 0 ? `LOCK ${bars}B` : 'LOCK')
+      : 'FREE';
+    roCap.textContent = audio.looperRecording ? '● RECORDING'
+      : n > 0 ? `◉ ${n} FROZEN · ${law}`
       : taping ? '● REC'
-      : '● TAPE · MARK';
+      : '● READY';
     captureBlock?.classList.toggle('recording', !!recording);
+    // the same state, spelled out where there is room for words
+    if (freezeStateEl) {
+      freezeStateEl.textContent = audio.looperRecording ? 'CAPTURING'
+        : n === 0 ? 'NO LAYERS'
+        : n === 1 ? '1 FROZEN'
+        : `${n} FROZEN`;
+      freezeStateEl.classList.toggle('live', !!audio.looperRecording);
+    }
+    // the action names what it will do next, so the button is never ambiguous
+    if (loopBtn) loopBtn.textContent = audio.looperRecording ? '■ STOP & FREEZE' : '◉ FREEZE LAYER';
     // the collapsed cycle: the oldest layer is the reference the ear follows
     if (capturePhase) {
       const layers = audio.looperLayers();

@@ -24,6 +24,7 @@ import { getSession, saveSession } from './library.js';
 import { buildControls } from './ui/controls.js';
 import { buildInstrumentDepth } from './ui/instrument-depth.js';
 import { mountSpine } from './ui/spine.js';
+import { PLAYED as PLAYED_INSTRUMENTS, current as playedCurrent, set as playedSet } from './played.js';
 import { catalogueFieldPresentation, clampRailWidth } from './ui/library-flow.js';
 import { PIG, wash } from './lenses/common.js';
 
@@ -2193,6 +2194,17 @@ window.SOMA = {
   // the FREEZE performance actions — the same entry points a MIDI footswitch
   // will call once pedal mapping arrives
   freeze: { arm: freezeArm, undo: freezeUndo, clear: freezeClear },
+  // THE PLAYED INSTRUMENT — one named action, so MIDI learn, a hardware
+  // controller and a future plugin parameter all drive the same path instead
+  // of each reaching for the spine's DOM node. `set` returns {ok, id, reason}
+  // rather than throwing: an out-of-range value from a controller is an
+  // ordinary event. `get` reads the engine, so it stays true across a recipe
+  // load without anyone republishing it.
+  play: {
+    list: () => PLAYED_INSTRUMENTS.map(p => ({ id: p.id, label: p.label, playable: !p.pending })),
+    get: () => playedCurrent(audio).id,
+    set: (id) => { const r = playedSet(audio, id); if (r.ok) spine.refresh(); return r; },
+  },
 };
 
 resize();

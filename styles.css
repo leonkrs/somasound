@@ -1117,6 +1117,38 @@ input[type="range"]::-moz-range-thumb {
 .spine-opt.active { color: var(--copper); border-color: var(--copper); }
 /* offered but not yet meaningful — clicking says why, rather than doing nothing */
 .spine-opt.unavailable { opacity: 0.45; }
+
+/* ---- PLAYED — the instrument under your hands ---- */
+.spine-cell-played { flex: 0 0 auto; gap: 6px; }
+.played-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Registered and measured, but not yet sealable into a moment. Struck through
+   rather than hidden: a missing row reads as a missing feature, a struck one
+   reads as a schedule. The title says which engine version it waits for. */
+.played-opt.pending {
+  opacity: 0.38;
+  cursor: not-allowed;
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.played-opt.pending:hover { color: var(--ivory-dim); border-color: var(--rule); }
+
+/* a drawer's opening sentence — quieter than a control, still comfortably read */
+.spine-drawer-lede { align-items: flex-start; }
+.spine-drawer-say {
+  font-size: 10px;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  color: var(--ivory-dim);
+  max-width: 52ch;
+}
+/* the spelled-out FREEZE state, where there is room for words */
+.spine-drawer-state {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--ivory);
+  font-variant-numeric: tabular-nums;
+}
+.spine-drawer-state.live { color: var(--copper); }
 .spine-readout-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
