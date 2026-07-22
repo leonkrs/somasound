@@ -193,6 +193,18 @@ body {
 }
 .desktop-status[data-kind='error'] { border-color: var(--iron); color: var(--ivory); }
 .desktop-status[data-kind='ok'] { border-color: var(--amber); }
+.ds-action {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  margin-left: 12px;
+  padding: 3px 8px;
+  background: none;
+  border: 1px solid var(--amber);
+  color: var(--amber);
+  cursor: pointer;
+}
+.ds-action:hover { background: color-mix(in srgb, var(--amber) 14%, transparent); }
 .recent-sessions { display: grid; gap: 4px; margin: 12px 0 6px; }
 .recent-session { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .recent-session .plate-btn { flex: 1; text-align: left; }

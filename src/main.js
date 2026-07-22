@@ -78,10 +78,21 @@ let documentService = null;
 let recoveryService = null;
 let instrumentUi = null;
 
-function showDesktopStatus(message, kind = 'info', hold = 4200) {
+function showDesktopStatus(message, kind = 'info', hold = 4200, action = null) {
   const status = document.getElementById('desktop-status');
   if (!status) return;
-  status.textContent = message;
+  status.textContent = '';
+  const span = document.createElement('span');
+  span.textContent = message;
+  status.appendChild(span);
+  // an optional affordance — e.g. SHOW IN FOLDER on a filed take
+  if (action?.label) {
+    const btn = document.createElement('button');
+    btn.className = 'ds-action';
+    btn.textContent = action.label;
+    btn.addEventListener('click', () => { try { action.onClick?.(); } catch { /* the affordance is best-effort */ } });
+    status.appendChild(btn);
+  }
   status.dataset.kind = kind;
   status.hidden = false;
   clearTimeout(showDesktopStatus.timer);
@@ -1706,7 +1717,17 @@ tapeBtn.addEventListener('click', async () => {
       const saved = await deliver(encodeWav(buf), name, 'audio/wav', 'recordings');
       const receipt = saved.renamed ? `FILED AS ${saved.name}` : `FILED · ${saved.name}`;
       tapeBtn.textContent = 'FILED';
-      showDesktopStatus(isDesktop() ? `${receipt} · RECORDINGS` : `DOWNLOADED · ${saved.name}`, 'ok', 8000);
+      // the take must be findable: on the desktop, name the folder and offer to
+      // reveal it in the file manager; in a browser, it lands in Downloads.
+      if (isDesktop() && saved.path) {
+        showDesktopStatus(`${receipt} · RECORDINGS`, 'ok', 10000, {
+          label: 'SHOW IN FOLDER',
+          onClick: () => void revealInFileManager(saved.path)
+            .catch(e => showOperationError(e, 'The recordings folder could not be opened.')),
+        });
+      } else {
+        showDesktopStatus(`SAVED · ${saved.name} → YOUR DOWNLOADS FOLDER`, 'ok', 8000);
+      }
     } catch (error) {
       tapeBtn.textContent = 'FAILED';
       showOperationError(error, 'The lossless tape could not be delivered.');

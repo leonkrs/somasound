@@ -180,14 +180,14 @@ export function mountSpine(deps) {
     // BALANCE as a crossfade: −100 all SYNTH · 0 even · +100 all SOURCE
     const bal = sliderRow('BALANCE', -100, 100, Math.round(audio.balance * 100),
       (v) => audio.setBalance(v / 100),
-      (v) => v === 0 ? 'CENTER' : (v < 0 ? `SYNTH ${-v}` : `SOURCE ${v}`));
+      (v) => v === 0 ? 'CENTER' : (v < 0 ? `VOICE ${-v}` : `FIELD ${v}`));
     const play = sliderRow('PLAYED', 0, 150, Math.round(audio.playLevel * 100),
       (v) => audio.setPlayLevel(v / 100),
       (v) => `${v}%`);
     const out = sliderRow('OUTPUT', 0, 100, Math.round(audio.masterLevel * 100),
       (v) => audio.setMasterLevel(v / 100),
       (v) => `${v}%`);
-    const note = el('div', 'annotation', 'the synthesised instrument against the recorded field · how loud the notes you play sit · then the master body');
+    const note = el('div', 'annotation', 'VOICE (the instrument you play) against FIELD (the recorded material) · how loud your played notes sit · then the output');
     d.append(bal.row, play.row, out.row, note);
     syncers.push(() => {
       bal.set(Math.round(audio.balance * 100));
@@ -215,9 +215,9 @@ export function mountSpine(deps) {
     // TUNE (carrier Hz is set by updateCarrierReadout into #ro-carrier)
     const st = Math.round(audio.masterTune);
     roTuneSt.textContent = `${st >= 0 ? '+' : ''}${st} ST`;
-    // MIX — one language with the drawer's BALANCE slider: CENTER / SOURCE n / SYNTH n
+    // MIX — one language with the drawer's BALANCE slider: CENTER / FIELD n / VOICE n
     const b = Math.round(audio.balance * 100);
-    const bal = b === 0 ? 'CENTER' : (b > 0 ? `SOURCE ${b}` : `SYNTH ${-b}`);
+    const bal = b === 0 ? 'CENTER' : (b > 0 ? `FIELD ${b}` : `VOICE ${-b}`);
     roMix.textContent = `${bal} · OUT ${Math.round(audio.masterLevel * 100)}%`;
     // CAPTURE
     roCap.textContent = tapeBtn?.classList.contains('taping') ? '● REC' : '● TAPE · MARK';
