@@ -1,9 +1,18 @@
-# SOMA — Handoff (2026-07-22)
+# SOMA — Handoff (2026-07-23)
 
-Branch `feat/performance-flow`, pushed to `origin` (github.com/echofield/somasound).
+**`feat/performance-flow` is merged into `main`** (`3c100d2`, a `--no-ff` merge of
+97 commits) and pushed. The two branches are level; new work starts from `main`.
 App **0.1.1** · engine **SM-01 2.3.0** (hash `ec828b4d`) · recipe **v1**.
-Full suite: `node --test tests/*.test.mjs` → **168 pass**.
-Commit as **Martial FOE**, no AI trailer. Pushing is authorised.
+Full suite: `node --test tests/*.test.mjs` → **204 pass**.
+Commit as **Mars `<echofield@outlook.fr>`**, no AI trailer. Pushing is authorised.
+
+### Deployment reality, checked 2026-07-23
+Earlier notes said main deploys to Vercel prod. **No Vercel project exists under
+the `recursive-100` team**, and the GitHub repo is **private**. So merging to main
+publishes nothing today — the exposure that `.vercelignore` guards against is
+*future*, not current. Keep the guard: it is exactly what gets forgotten on the
+day the domain and Vercel go up. Re-check the deploy wiring before launch rather
+than trusting either that note or this one.
 
 ## Environment
 - `cargo` lives at `C:\Users\echof\.cargo\bin` — **not on PATH**, prepend it.
