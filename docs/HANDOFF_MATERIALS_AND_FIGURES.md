@@ -45,32 +45,66 @@ but not this one), so the rings read soft next to the scope. The rings also use
 only a ~96 px circle inside a 272 px canvas, leaving the box looking empty either
 side. Both are design calls, not bugs.
 
-## NEXT: Materials & Figures — approved, specced, not started
+## NEXT: Materials & Figures
 Read **`docs/FIGURE_KERNEL.md`** (the event model) and **`docs/VERSION_CONTRACT.md`** (the migration law) before writing code. Both are approved and load-bearing.
 
-Stage 1 (version audit) and Stage 2 (fundamentals) are **done**. Stage 2.5 (auditions) is **rendered and awaiting the operator's ears**.
+Stages 1, 2, 2.5 and **3 are done**. The engine is still **SM-01 2.3.0 / `ec828b4d`** — creating materials is correctly not a bump.
 
-### Blocked on listening — do not integrate any sample until these return
-Auditions are in the session scratchpad `auditions/` (10 files, shared phrase, SOMA's own `glass` IR, −20 LUFS). Regenerate with `mkaudition.mjs` if lost.
-1. **DARK or BRIGHT** — which is PROPHET II?
-2. Is DARK distinct from Prophet I *musically*? (Objectively it is: Prophet I is 96.3 % in 120–400 Hz; DARK is 64.7 % in 400 Hz–1.2 kHz.)
-3. Does the bloom transform, or merely stack?
-4. C4 — measured evidence says **keep it**: without it, 4.2 % of energy lands in 1.2–3.5 kHz as stretch artifact; with it, 0 %.
-5. C6 — evidence says **defer**: only 1.7 % → 0.7 %.
+### PROPHET II is the BRIGHT family (operator's call, 2026-07-22)
+DARK is not used. Questions 2 and 3 of the old audition list (is DARK distinct;
+does the bloom transform) died with that decision. C4 is kept, C6 stays deferred.
 
-### Measured fundamentals (use these, not the ideal C)
-Both instruments run sharp. **Store the measured Hz in the register map** so `playbackRate = target / measured` self-corrects. *(Prophet I's `PROPHET_PADS` stores idealised values — correct for Prophet I, do not touch.)*
+### ⚠ Correction: BRIGHT DOES have a C4 anchor
+The previous note — *"the BRIGHT family has no C4 anchor, HAUTMED2 measures C3"* —
+was **wrong, and it was an autocorrelation octave error.** Goertzel partial
+magnitudes on `PROPHET_HAUTMED2_NEW.wav`:
 
-    PROPHET II DARK   SUB 32.71(C1) · BASSE 65.41(C2) · BASMED 130.88(C3)
-                      HAUTMED 262.59(C4) · AIGU 524.83(C5)
-    STEINWAY LITE     C2 65.65 · C3 131.19 · C4 262.46 · C5 524.30 · (C6 1052.61)
+    131 Hz  −83.5 dB   (nothing)      262 Hz  −1.2 dB      523 Hz  0.0 dB
 
-Excluded: **NOISE** (unpitched, conf 0.57) · **LONGBASSE** (periodicity collapses mid-file) · **LONGAIGU** (redundant with AIGU). The **BRIGHT family has no C4 anchor** — HAUTMED2 measures C3, not C4.
+A note has no fundamental 83 dB under its own partials. BRIGHT is bright enough
+that the 2nd harmonic slightly exceeds the fundamental, so the period correlates
+just as well at 2T. Control: true-C5 `AIGU2` reads −87.4 dB at 262 Hz, i.e.
+genuinely absent. Range-constrained autocorrelation returns **261.80 Hz, +1
+cent, confidence 0.99** — the highest in the family. *When a fundamental looks
+an octave off, check the partials before believing it.*
 
-**Steinway loudness:** align the *onset*, never whole-file RMS. Applied compensation `C2 −1.9 · C3 −2.2 · C4 0 · C5 +2.2 · C6 +2.2 dB` (60 % of the delta, so the natural 13 dB register decay survives). **C5 is the register that disappears** — lowest onset and fastest decay.
+### The register maps as shipped (`src/engine/material.js`)
+Unlike DARK, **BRIGHT is essentially in tune** — 0 to +2 cents across the family,
+so nothing "runs sharp" here.
+
+    PROPHET II (BRIGHT)  C1 32.70 · C2 65.46 · C3 130.83 · C4 261.80 · C5 523.88
+    STEINWAY LITE        C2 65.65 · C3 131.19 · C4 262.46 · C5 524.30
+
+With C4 present, no pitch in C1–C5 is stretched more than **5.97 semitones** —
+bounded by a tritone, pinned by a test. Prophet I keeps its **declared** values
+and is pinned separately: re-measuring it would silently re-pitch every sealed
+moment. Excluded: **NOISE** (unpitched, conf 0.57) · **LONGBASSE** (periodicity
+collapses) · **LONGAIGU** (redundant with AIGU). C6 deferred (1.7 % → 0.7 %).
+
+**Steinway loudness:** align the *onset*, never whole-file RMS. `C2 −1.9 · C3 −2.2 · C4 0 · C5 +2.2 dB` (60 % of the delta, so the natural 13 dB register decay survives). **C5 is the register that disappears.** These live as `trimDb` in the register map, not baked into the files.
+
+⚠ **Steinway provenance needs your confirmation before sale.** The files are
+University of Iowa Electronic Music Studios recordings. That library is widely
+treated as free to use, but the bank manifest claims to be rights-clean and SOMA
+is about to be sold under a licence. Confirm the terms, or replace the material.
+
+### Loops: built per register, and the player must clamp them
+The 60 s pads loop. Two constructions were built for every anchor — a straight
+cut, and an equal-power crossfade where the wrap is a real continuation — and
+**the one that measured better was kept**, because neither wins everywhere.
+Seam quality as the wrap delta over the median sample motion in the 100 ms
+around it (under ~3 is continuous):
+
+    sub 3.08→0.31 · basse 17.47→2.52 · hautmed 8.61→0.05   (crossfade kept)
+    basmed 1.21 · aigu 0.11                                (straight kept)
+
+Also: **Vorbis decodes long.** Chrome returns up to 960 samples past the encoded
+end, and looping through that padding breaks the seam (75th percentile vs 22nd
+when clamped). Pads therefore carry `loopSeconds` and consumers must set
+`loopEnd` from it, never from `buffer.duration`. `setProphetReal` now does.
 
 ### Stage order (approved)
-1. ~~engine-version audit~~ ✔ 2. ~~fundamentals~~ ✔ 3. create PROPHET II + STEINWAY LITE 4. explicit `when` scheduling 5. generalise the Arranger into a pure deterministic Figure generator 6. consume it from both the live lookahead scheduler and the offline renderer 7. STILL → PULSE → MURMUR 8. MURMUR I 9. minimum Library surface.
+1. ~~engine-version audit~~ ✔ 2. ~~fundamentals~~ ✔ 3. ~~create PROPHET II + STEINWAY LITE~~ ✔ 4. explicit `when` scheduling 5. generalise the Arranger into a pure deterministic Figure generator 6. consume it from both the live lookahead scheduler and the offline renderer 7. STILL → PULSE → MURMUR 8. MURMUR I 9. minimum Library surface.
 
 **Bump `ENGINE_VERSION` to 2.4.0 only at the commit where `material`/`figure` first enter `captureRecipe()`** — and ship the conditional legacy door in that same commit. Legacy acceptance requires the `ec828b4d` hash **and** a genuinely v1 recipe with no material/figure/body/room/form; normalise in memory to `material=none, figure=STILL`; refuse malformed legacy-hash Moments bearing v2 behaviour; **never rewrite a stored Moment on opening.** `tests/fixtures/moment-sm01-2.3.0.json` is the golden baseline — **never regenerate it**.
 

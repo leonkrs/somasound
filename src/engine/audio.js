@@ -13,6 +13,7 @@
 
 import { buildImpulse, getImpulse, shapeImpulse } from './chamber.js';
 import { extractPartials } from './sample.js';
+import { MATERIALS, nearestAnchor } from './material.js';
 
 // a gentle default for the operator's own spectrum — near-harmonic
 const DEFAULT_SCULPT = [1, 0.5, 0.33, 0.25, 0.2, 0.16, 0.13, 0.11, 0.09, 0.07, 0.05, 0.04, 0, 0, 0, 0];
@@ -55,29 +56,17 @@ export const waveMakeup = wave => WAVE_MAKEUP[wave] ?? 1.0;
 // The owned Prophet-5 recordings, by register (base pitch = the note played).
 // The A/B carrier picks the nearest pad and shifts it by playbackRate; the
 // STRIKE picks the nearest struck take. Same files as the field rack.
-const PROPHET_PADS = [
-  { id: 'prophet_sub',   freq: 32.70 },
-  { id: 'prophet_grave', freq: 65.41 },
-  { id: 'prophet_bas',   freq: 130.81 },
-  { id: 'prophet_haut',  freq: 261.63 },
-  { id: 'prophet_aigu',  freq: 523.25 },
-];
-const PROPHET_STRIKES = [
-  { id: 'prophet_strike_sub',   freq: 32.70 },
-  { id: 'prophet_strike_grave', freq: 65.41 },
-  { id: 'prophet_strike_med',   freq: 130.81 },
-  { id: 'prophet_strike_aigu',  freq: 523.25 },
-];
+//
+// These now come from the MATERIAL registry so there is a single definition of
+// "which recording sounds which register". The frequencies are unchanged and
+// deliberately so: Prophet I's anchors are DECLARED, faithful to the shipping
+// instrument, and every moment already sealed against them must keep
+// reproducing. `tests/material.test.mjs` pins them against re-measurement.
+const PROPHET_PADS = MATERIALS.prophet1.anchors;
+const PROPHET_STRIKES = MATERIALS.prophet1Strike.anchors;
 // nearest register in octave (log-2) distance — a fifth away still reads as
 // the same instrument, so we only ever shift by a small amount
-function nearestPad(list, f) {
-  let best = list[0], bd = Infinity;
-  for (const r of list) {
-    const d = Math.abs(Math.log2(f / r.freq));
-    if (d < bd) { bd = d; best = r; }
-  }
-  return best;
-}
+const nearestPad = (list, f) => nearestAnchor({ anchors: list }, f);
 
 // Equal-power crossfade between the direct sound and the room. At chamber 0 the
 // source is dry and present; at 1 it has receded almost entirely into the
@@ -1042,6 +1031,11 @@ export class AudioEngine {
       if (this._prophetSrc) { try { this._prophetSrc.stop(); } catch { /* gone */ } }
       const src = ctx.createBufferSource();
       src.buffer = buf; src.loop = true;
+      // Loop the ENCODED length, not the decoded one. Vorbis hands back a few
+      // hundred samples of padding past the end; looping through it walks off
+      // the material and breaks the seam the pads were built to hide.
+      const loopSec = MATERIALS.prophet1.loopSeconds;
+      if (loopSec && buf.duration >= loopSec) { src.loopStart = 0; src.loopEnd = loopSec; }
       src.playbackRate.value = f / reg.freq;
       const g = ctx.createGain(); g.gain.value = 0;
       src.connect(g); g.connect(this.nodes.bankGain);
