@@ -115,6 +115,7 @@ export class AudioEngine {
     this.masterTune = 0;   // global pitch, semitones (shifts the bank)
     this.clickLevel = 0.7; // metronome loudness, 0..1 (operator-handled)
     this.adaptiveCutoffMul = 1; // the STATE ENGINE's hand on the aperture (1 = released)
+    this.playLevel = 1;    // how loud the played voices (keys/MIDI) sit in the field
     this.perf = { cutoffMul: 1 }; // performance modulation (the CYCLE's hand)
     this._lastPerfDrive = null;
     // the studio door
@@ -173,6 +174,11 @@ export class AudioEngine {
     bassGain.gain.value = 0;
     const figureGain = ctx.createGain();
     figureGain.gain.value = 1;
+    // the PLAYED voices (keyboard + live MIDI) get their own bus so the
+    // operator can seat what they play against the running field — separate
+    // from the suite's own figure, which stays on figureGain.
+    const playGain = ctx.createGain();
+    playGain.gain.value = this.playLevel;
     const sum = ctx.createGain();
     // two sub-buses feed the sum, so the operator can balance the synthesised
     // instrument against the recorded / field material (MASTER · BALANCE).
@@ -186,6 +192,7 @@ export class AudioEngine {
     suiteGain.connect(synthBus);
     bassGain.connect(synthBus);
     figureGain.connect(synthBus);
+    playGain.connect(synthBus);
 
     // the studio door: a bed player and a live input, both entering the
     // chain BEFORE the filter — the instrument processes them like its
@@ -391,7 +398,7 @@ export class AudioEngine {
 
     this.ctx = ctx;
     this.nodes = {
-      bankGain, suiteGain, bassGain, figureGain, bassOsc, sum, filter,
+      bankGain, suiteGain, bassGain, figureGain, playGain, bassOsc, sum, filter,
       shaper, breathGain, analyser, master, limiter, voiceNodes,
       suiteNodes, noiseGain, convolver, chamberGain, dryGain, tapeDest,
       echoDelay, echoGain, shimmerGain, ceremonyGain, bedGain, inputGain,
@@ -731,6 +738,14 @@ export class AudioEngine {
   setClickLevel(v) {
     this.clickLevel = Math.max(0, Math.min(1, v));
     return this.clickLevel;
+  }
+
+  // seat the played voices (keyboard + MIDI) against the running field — from
+  // silent to well forward of the drone. Held voices follow at once.
+  setPlayLevel(v) {
+    this.playLevel = Math.max(0, Math.min(1.5, v));
+    if (this.nodes) this.nodes.playGain.gain.setTargetAtTime(this.playLevel, this.ctx.currentTime, 0.05);
+    return this.playLevel;
   }
 
   // ---- global stages ----
@@ -1363,7 +1378,7 @@ export class AudioEngine {
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(0.22 * velocity, t + 0.03);
-    gain.connect(this.nodes.figureGain);
+    gain.connect(this.nodes.playGain);
     const oscs = [0, this.detune, -this.detune].map((det, i) => {
       const o = ctx.createOscillator();
       this._applyWave(o, this.suiteWave);

@@ -181,13 +181,17 @@ export function mountSpine(deps) {
     const bal = sliderRow('BALANCE', -100, 100, Math.round(audio.balance * 100),
       (v) => audio.setBalance(v / 100),
       (v) => v === 0 ? 'CENTER' : (v < 0 ? `SYNTH ${-v}` : `SOURCE ${v}`));
+    const play = sliderRow('PLAYED', 0, 150, Math.round(audio.playLevel * 100),
+      (v) => audio.setPlayLevel(v / 100),
+      (v) => `${v}%`);
     const out = sliderRow('OUTPUT', 0, 100, Math.round(audio.masterLevel * 100),
       (v) => audio.setMasterLevel(v / 100),
       (v) => `${v}%`);
-    const note = el('div', 'annotation', 'the synthesised instrument against the recorded field · then the master body');
-    d.append(bal.row, out.row, note);
+    const note = el('div', 'annotation', 'the synthesised instrument against the recorded field · how loud the notes you play sit · then the master body');
+    d.append(bal.row, play.row, out.row, note);
     syncers.push(() => {
       bal.set(Math.round(audio.balance * 100));
+      play.set(Math.round(audio.playLevel * 100));
       out.set(Math.round(audio.masterLevel * 100));
     });
   }

@@ -1309,7 +1309,10 @@ window.addEventListener('keydown', e => {
   if (!keyboardPlay) return; // not armed — let the key pass through untouched
   e.preventDefault();
   if (!audio.engaged) ensureEngaged();  // playing brings the field up
-  const rootMidi = Math.round(69 + 12 * Math.log2(audio.voices[0].freq / 440));
+  // root the scale where the field actually sings: the carrier PLUS the suite's
+  // transposition — so the keys stay in key with the running harmony, not just
+  // the drone. (Hardware MIDI keyboards still play their literal notes.)
+  const rootMidi = Math.round(69 + 12 * Math.log2(audio.voices[0].freq / 440)) + suite.pitch;
   const note = rootMidi + playLadder(idx);
   audio.midiNoteOn(note, 0.7);
   heldPlayKeys.set(k, note);
