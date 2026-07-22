@@ -1278,6 +1278,7 @@ window.addEventListener('keydown', e => {
   if (n >= 1 && n <= LENSES.length && LENSES[n - 1].id !== HIDDEN_LENS) setLens(n - 1);
   else if (e.key === '0' && LENSES.length >= 10) setLens(9);
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    if (e.shiftKey) { shiftPlayOctave(e.key === 'ArrowUp' ? 1 : -1); return; }
     const d = e.key === 'ArrowUp' ? 0.5 : -0.5;
     // ROUTE (migration audit): the carrier nudge flows through the store
     bus.publish('intent/param',
@@ -1287,6 +1288,14 @@ window.addEventListener('keydown', e => {
     updateCarrierReadout();
   }
 });
+
+// PLAY OCTAVE — Shift+Up/Down lifts or drops the letter-key register, so the
+// pentatonic ladder reaches beyond its home span. Hardware MIDI is unaffected.
+let playOctave = 0;
+function shiftPlayOctave(d) {
+  playOctave = Math.max(-3, Math.min(3, playOctave + d));
+  showDesktopStatus(`PLAY OCTAVE ${playOctave > 0 ? '+' : ''}${playOctave}`, 'info', 1600);
+}
 
 // ---------- KEYBOARD PLAY — a language you can't play wrong ----------
 // The AZERTY letter keys play the field. The scale is locked to a no-third
@@ -1324,7 +1333,7 @@ window.addEventListener('keydown', e => {
   // transposition — so the keys stay in key with the running harmony, not just
   // the drone. (Hardware MIDI keyboards still play their literal notes.)
   const rootMidi = Math.round(69 + 12 * Math.log2(audio.voices[0].freq / 440)) + suite.pitch;
-  const note = rootMidi + playLadder(idx);
+  const note = rootMidi + playLadder(idx) + 12 * playOctave;
   audio.midiNoteOn(note, 0.7);
   heldPlayKeys.set(k, note);
   pokes.push({ x: W * (0.14 + 0.72 * (idx / PLAY_KEYS.length)), y: H * 0.5, age: 0 });
@@ -1406,7 +1415,14 @@ function applyTune(total) {          // the whole bank shifts together
   ui.refreshVoices();
   updateCarrierReadout();
 }
-const spine = mountSpine({ audio, suite, nudgeCarrier, applyTune, updateCarrierReadout });
+function setCarrier(hz) {            // an absolute carrier set (quick-tunings)
+  bus.publish('intent/param',
+    { target: 'carrier', param: 'freqHz', value: Math.round(hz * 100) / 100, source: 'spine' },
+    WRITERS.SHELL);
+  ui.refreshVoices();
+  updateCarrierReadout();
+}
+const spine = mountSpine({ audio, suite, nudgeCarrier, applyTune, setCarrier, updateCarrierReadout });
 
 // ---------- observation plates ----------
 // the current state IS a recipe: capture, sign, reproduce (Manifesto §07 —

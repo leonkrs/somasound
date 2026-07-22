@@ -151,12 +151,19 @@ export function mountSpine(deps) {
     const kv = (k) => { const r = el('div', 'spine-kv'); r.append(el('span', 'spine-kv-k', k)); const v = el('span', 'spine-kv-v'); r.appendChild(v); grid.appendChild(r); return v; };
     const vInterval = kv('INTERVAL'), vRatio = kv('RATIO'), vDest = kv('DEST');
 
-    const reset = el('button', 'plate-btn', 'UNISON');
-    reset.title = 'return the master to concert pitch — 0 ST, 0 ¢';
+    // quick tunings: reset the transpose, or set a named carrier (432 Hz)
+    const quick = el('div', 'spine-toggle');
+    quick.append(el('span', 'spine-step-k', 'QUICK'));
+    const reset = el('button', 'spine-opt', 'UNISON');
+    reset.title = 'return the transpose to 0 ST, 0 ¢';
     reset.addEventListener('click', () => { semInt = 0; centsInt = 0; apply(); });
+    const p432 = el('button', 'spine-opt', '432 Hz');
+    p432.title = 'set the carrier to 432 Hz';
+    p432.addEventListener('click', () => { deps.setCarrier?.(432); syncReadouts(); });
+    quick.append(reset, p432);
 
     const note = el('div', 'annotation', 'the whole bank shifts together · destination is what sounds');
-    d.append(carrier.row, semis.row, cents.row, grid, reset, note);
+    d.append(carrier.row, semis.row, cents.row, grid, quick, note);
 
     function syncReadouts() {
       const total = semInt + centsInt / 100;
@@ -206,6 +213,7 @@ export function mountSpine(deps) {
   const roTuneSt = document.getElementById('spine-tune-st');
   const roMix = document.getElementById('spine-mix-v');
   const roCap = document.getElementById('spine-capture-v');
+  const captureBlock = document.getElementById('spine-capture');
   const tapeBtn = document.getElementById('tape');
 
   function refresh() {
@@ -219,11 +227,15 @@ export function mountSpine(deps) {
     const b = Math.round(audio.balance * 100);
     const bal = b === 0 ? 'CENTER' : (b > 0 ? `FIELD ${b}` : `VOICE ${-b}`);
     roMix.textContent = `${bal} · OUT ${Math.round(audio.masterLevel * 100)}%`;
-    // CAPTURE — surface a live freeze/tape state so the block reads as active
+    // CAPTURE — surface a live freeze/tape state so the block reads as active,
+    // and pulse the whole block while recording so it's unmistakable anywhere
+    const taping = tapeBtn?.classList.contains('taping');
+    const recording = audio.looperRecording || taping;
     roCap.textContent = audio.looperRecording ? '● CAPTURING'
       : audio.looperCount > 0 ? `◉ ${audio.looperCount} FROZEN`
-      : tapeBtn?.classList.contains('taping') ? '● REC'
+      : taping ? '● REC'
       : '● TAPE · MARK';
+    captureBlock?.classList.toggle('recording', !!recording);
   }
   refresh();
 

@@ -896,6 +896,12 @@ input[type="range"]::-moz-range-thumb {
   text-overflow: ellipsis;
 }
 .spine-block[aria-expanded="true"] .sb-v { color: var(--ivory); }
+/* CAPTURE pulses red while a take or a freeze is being recorded — unmistakable */
+.spine-block.recording {
+  border-color: var(--iron);
+  animation: tapelamp 1.6s ease-in-out infinite;
+}
+.spine-block.recording .sb-v { color: var(--iron); }
 
 /* STATE keeps the engage lamp + its engaged glow */
 .engage-lamp {
