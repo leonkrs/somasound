@@ -9,6 +9,36 @@
 
 import { PLAYED, current as currentPlayed, set as setPlayed, labelFor } from '../played.js';
 
+// `.sb-v` ellipsizes on overflow, which silently eats the value: TUNE reads
+// "136.10 Hz · …" and the transpose is simply gone. A cell must degrade
+// SEMANTICALLY instead — drop the least load-bearing part and keep a complete
+// reading. `fit` writes the fullest form that actually fits.
+//
+// It measures rather than guessing a breakpoint, because the breakpoint is not
+// knowable from CSS width alone: under Windows display scaling at 125% or 150%
+// the same physical window is a much narrower CSS viewport, and a media query
+// written against CSS pixels reports everything is fine while the operator is
+// looking at an ellipsis. Measuring is the only thing that survives that.
+const fitCache = new WeakMap();
+function fit(el, forms) {
+  if (!el) return;
+  // Key on the CELL, never on the value's own box. `.sb-v` shrinks to its
+  // content, so once a compact form is written its own clientWidth stays
+  // small - key on that and the cache never sees room reappear, leaving the
+  // ladder ONE-WAY: it degrades when the window narrows and stays degraded
+  // when the window is widened again. The cell is laid out by flex and is
+  // the honest measure of how much room there actually is.
+  const cell = el.closest('.spine-cell') || el.parentElement;
+  const key = (cell ? cell.clientWidth : 0) + '|' + forms.join(' ');
+  if (fitCache.get(el) === key) return;   // nothing moved; skip the reflow
+  for (let i = 0; i < forms.length; i++) {
+    el.textContent = forms[i];
+    // the last form is the floor: something legible always survives
+    if (i === forms.length - 1 || el.scrollWidth <= el.clientWidth + 1) break;
+  }
+  fitCache.set(el, key);
+}
+
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -270,21 +300,34 @@ export function mountSpine(deps) {
   const tapeBtn = document.getElementById('tape');
   const freezeStateEl = document.getElementById('freeze-state-v');
   const loopBtn = document.getElementById('loop');
+  const tuneVal = document.getElementById('spine-tune-v');
+  const tuneRest = document.getElementById('spine-tune-rest');
 
   function refresh() {
     // PLAYED — read from the engine, never from a remembered selection, so a
     // recipe load or a session recall reports correctly without being told
-    if (roPlayed) roPlayed.textContent = labelFor(currentPlayed(audio));
-    // PULSE
+    const nowPlayed = currentPlayed(audio);
+    fit(roPlayed, [labelFor(nowPlayed), labelFor(nowPlayed, true)]);
+    // PULSE — the tempo is the value; the unit and the click are decoration
     const clocked = suite.clockMode === 'bpm';
-    roPulse.textContent = (clocked ? `${suite.bpm} BPM` : 'FREE') + (suite.click ? ' · ♩' : '');
-    // TUNE (carrier Hz is set by updateCarrierReadout into #ro-carrier)
+    const beat = suite.click ? ' · ♩' : '';
+    fit(roPulse, clocked
+      ? [`${suite.bpm} BPM${beat}`, `${suite.bpm}${beat}`, `${suite.bpm}`]
+      : [`FREE${beat}`, 'FREE']);
+    // TUNE (carrier Hz is set by updateCarrierReadout into #ro-carrier).
+    // The carrier is the value you steer by, so the transpose yields first —
+    // and it is HIDDEN rather than ellipsed, so what remains is still true.
     const st = Math.round(audio.masterTune);
     roTuneSt.textContent = `${st >= 0 ? '+' : ''}${st} ST`;
+    if (tuneVal && tuneRest) {
+      tuneRest.style.display = '';
+      if (tuneVal.scrollWidth > tuneVal.clientWidth + 1) tuneRest.style.display = 'none';
+    }
     // MIX — one language with the drawer's BALANCE slider: CENTER / FIELD n / VOICE n
     const b = Math.round(audio.balance * 100);
     const bal = b === 0 ? 'CENTER' : (b > 0 ? `FIELD ${b}` : `VOICE ${-b}`);
-    roMix.textContent = `${bal} · OUT ${Math.round(audio.masterLevel * 100)}%`;
+    const out = Math.round(audio.masterLevel * 100);
+    fit(roMix, [`${bal} · OUT ${out}%`, `${bal} · ${out}%`, bal]);
     // CAPTURE — surface a live freeze/tape state so the block reads as active,
     // and pulse the whole block while recording so it's unmistakable anywhere
     const taping = tapeBtn?.classList.contains('taping');
@@ -297,10 +340,12 @@ export function mountSpine(deps) {
     const law = audio.freezeMode === 'lock'
       ? (bars > 0 ? `LOCK ${bars}B` : 'LOCK')
       : 'FREE';
-    roCap.textContent = audio.looperRecording ? '● RECORDING'
-      : n > 0 ? `◉ ${n} FROZEN · ${law}`
-      : taping ? '● REC'
-      : '● READY';
+    // the count and the law both matter mid-performance, so the WORD yields
+    // before either of them does: 2 FROZEN · LOCK 1B → 2F · LOCK 1B → 2F
+    fit(roCap, audio.looperRecording ? ['● RECORDING', '● REC']
+      : n > 0 ? [`◉ ${n} FROZEN · ${law}`, `◉ ${n}F · ${law}`, `◉ ${n}F`]
+      : taping ? ['● REC']
+      : ['● READY']);
     captureBlock?.classList.toggle('recording', !!recording);
     // the same state, spelled out where there is room for words
     if (freezeStateEl) {
