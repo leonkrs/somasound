@@ -13,6 +13,7 @@
 
 import { buildImpulse, getImpulse, shapeImpulse } from './chamber.js';
 import { extractPartials } from './sample.js';
+import { MATERIALS, nearestAnchor } from './material.js';
 
 // a gentle default for the operator's own spectrum — near-harmonic
 const DEFAULT_SCULPT = [1, 0.5, 0.33, 0.25, 0.2, 0.16, 0.13, 0.11, 0.09, 0.07, 0.05, 0.04, 0, 0, 0, 0];
@@ -22,32 +23,57 @@ const SUITE_LEVELS = [0.17, 0.13, 0.115, 0.10, 0.09]; // bass carries
 
 const STD_WAVES = ['sine', 'triangle', 'sawtooth', 'square'];
 
+// The AIGU shimmer, retuned. It used to be four FIXED absolute frequencies
+// (5.2–9.5 kHz) with no relation to anything played — a static, inharmonic,
+// fatiguing cluster that clashed with every note. Now the four airy voices are
+// high HARMONICS of the live carrier (octaves and octave-fifths of the tonic),
+// so the shimmer is always in tune with the field and glistens on top of the
+// music instead of screaming over it. Clamped to an airy, non-piercing band.
+export const SHIMMER_RATIOS = [16, 24, 32, 48]; // ×carrier: 4/4·5/5·5 octave stack
+export const SHIMMER_MIN = 1500, SHIMMER_MAX = 7200; // Hz — airy, never piercing
+export const shimmerHz = carrier => SHIMMER_RATIOS.map(r =>
+  Math.max(SHIMMER_MIN, Math.min(SHIMMER_MAX, carrier * r)));
+
+// The breath-coupled aperture. The lowpass cutoff is `cutoff * (floor + span *
+// breath)`: the inhale opens it, the exhale settles it. The floor is lifted
+// enough that a bright voice (saw, square) keeps the upper harmonics that give
+// it its identity even at rest — a resting aperture too low made every
+// waveform read as the same dark hum (the "switching is cosmetic" complaint).
+// Shared with tests/voice-spectrum.test.mjs so the guarantee cannot drift.
+export const APERTURE = { floor: 0.72, span: 0.6 };
+
+// Per-waveform makeup so switching waveform reads as a change of VOICE, not of
+// loudness. Standard oscillators differ in RMS at equal amplitude (a square is
+// far hotter than a sine); left uncompensated, an A/B mostly reveals a level
+// jump and the soft-clip then flattens the survivors into the same timbre.
+// These trims equal-loudness the four standard voices so the ear compares
+// harmonic content, not gain. Custom spectra self-normalise in mkWave.
+export const WAVE_MAKEUP = {
+  sine: 1.0, triangle: 0.92, sawtooth: 0.62, square: 0.5,
+};
+export const waveMakeup = wave => WAVE_MAKEUP[wave] ?? 1.0;
+
 // The owned Prophet-5 recordings, by register (base pitch = the note played).
 // The A/B carrier picks the nearest pad and shifts it by playbackRate; the
 // STRIKE picks the nearest struck take. Same files as the field rack.
-const PROPHET_PADS = [
-  { id: 'prophet_sub',   freq: 32.70 },
-  { id: 'prophet_grave', freq: 65.41 },
-  { id: 'prophet_bas',   freq: 130.81 },
-  { id: 'prophet_haut',  freq: 261.63 },
-  { id: 'prophet_aigu',  freq: 523.25 },
-];
-const PROPHET_STRIKES = [
-  { id: 'prophet_strike_sub',   freq: 32.70 },
-  { id: 'prophet_strike_grave', freq: 65.41 },
-  { id: 'prophet_strike_med',   freq: 130.81 },
-  { id: 'prophet_strike_aigu',  freq: 523.25 },
-];
+//
+// These now come from the MATERIAL registry so there is a single definition of
+// "which recording sounds which register". The frequencies are unchanged and
+// deliberately so: Prophet I's anchors are DECLARED, faithful to the shipping
+// instrument, and every moment already sealed against them must keep
+// reproducing. `tests/material.test.mjs` pins them against re-measurement.
+const PROPHET_PADS = MATERIALS.prophet1.anchors;
+const PROPHET_STRIKES = MATERIALS.prophet1Strike.anchors;
 // nearest register in octave (log-2) distance — a fifth away still reads as
 // the same instrument, so we only ever shift by a small amount
-function nearestPad(list, f) {
-  let best = list[0], bd = Infinity;
-  for (const r of list) {
-    const d = Math.abs(Math.log2(f / r.freq));
-    if (d < bd) { bd = d; best = r; }
-  }
-  return best;
-}
+const nearestPad = (list, f) => nearestAnchor({ anchors: list }, f);
+
+// Equal-power crossfade between the direct sound and the room. At chamber 0 the
+// source is dry and present; at 1 it has receded almost entirely into the
+// reverb. cos/sin keeps the perceived level steady across the move, so the
+// gesture reads as distance rather than as volume.
+export const dryGainFor = v => Math.cos(Math.max(0, Math.min(1, v)) * Math.PI / 2);
+export const wetGain = v => Math.sin(Math.max(0, Math.min(1, v)) * Math.PI / 2);
 
 export class AudioEngine {
   constructor() {
@@ -73,7 +99,12 @@ export class AudioEngine {
     this.sculpt = [...DEFAULT_SCULPT]; // the operator-drawn spectrum
     this.shimmer = 0;      // the AIGU register: high airy tones, 0..1
     this.adaptiveGain = 1; // the STATE ENGINE's live trim on the whole room
+    this.masterLevel = 1;  // the operator's master output trim (post-analyser)
+    this.balance = 0;      // synth ↔ source: −1 all instrument, +1 all recorded
     this.masterTune = 0;   // global pitch, semitones (shifts the bank)
+    this.clickLevel = 0.7; // metronome loudness, 0..1 (operator-handled)
+    this.adaptiveCutoffMul = 1; // the STATE ENGINE's hand on the aperture (1 = released)
+    this.playLevel = 1;    // how loud the played voices (keys/MIDI) sit in the field
     this.perf = { cutoffMul: 1 }; // performance modulation (the CYCLE's hand)
     this._lastPerfDrive = null;
     // the studio door
@@ -98,6 +129,15 @@ export class AudioEngine {
     this._bassFreq = null;
     this.nodes = null;      // built lazily on first engage (user gesture)
     this._midiVoices = new Map();
+    // the LOOPER: stack live takes as independent layers (see looperArm below)
+    this._loopRec = null;   // the capture in progress, or null when idle
+    this._loops = [];        // banked loops: [{ src, gain, startedAt, duration }]
+    this.freezeLevel = 1;    // one global level for every frozen layer
+    this.freezeMode = 'free'; // 'free' | 'lock' — one global duration law
+    this._barLen = null;     // seconds per bar, supplied by the clock when LOCK
+    this._cycleLen = null;   // the locked cycle, set by the first locked layer
+    this._cycleOrigin = null;// audio time that cycle began, so layers share phase
+    this.onLooperChange = null; // the UI hook — a locked take closes itself
     this.amp = 0;           // smoothed RMS 0..1
     this._breathValue = 0;
     this._timeData = null;
@@ -129,25 +169,39 @@ export class AudioEngine {
     bassGain.gain.value = 0;
     const figureGain = ctx.createGain();
     figureGain.gain.value = 1;
+    // the PLAYED voices (keyboard + live MIDI) get their own bus so the
+    // operator can seat what they play against the running field — separate
+    // from the suite's own figure, which stays on figureGain.
+    const playGain = ctx.createGain();
+    playGain.gain.value = this.playLevel;
     const sum = ctx.createGain();
-    bankGain.connect(sum);
-    suiteGain.connect(sum);
-    bassGain.connect(sum);
-    figureGain.connect(sum);
+    // two sub-buses feed the sum, so the operator can balance the synthesised
+    // instrument against the recorded / field material (MASTER · BALANCE).
+    const synthBus = ctx.createGain();   // bank, suite, bass, figure, breath air
+    const sourceBus = ctx.createGain();  // bed, live input, the field library
+    synthBus.gain.value = this.balance > 0 ? 1 - this.balance : 1;
+    sourceBus.gain.value = this.balance < 0 ? 1 + this.balance : 1;
+    synthBus.connect(sum);
+    sourceBus.connect(sum);
+    bankGain.connect(synthBus);
+    suiteGain.connect(synthBus);
+    bassGain.connect(synthBus);
+    figureGain.connect(synthBus);
+    playGain.connect(synthBus);
 
     // the studio door: a bed player and a live input, both entering the
     // chain BEFORE the filter — the instrument processes them like its
     // own voices (aperture, drive, breath, chamber, echo, the CYCLE)
     const bedGain = ctx.createGain();
     bedGain.gain.value = 0;
-    bedGain.connect(sum);
+    bedGain.connect(sourceBus);
     const inputGain = ctx.createGain();
     inputGain.gain.value = 0;
-    inputGain.connect(sum);
+    inputGain.connect(sourceBus);
     // the field library: stacked ambient layers, each with its own hand
     const ambGain = ctx.createGain();
     ambGain.gain.value = 1;
-    ambGain.connect(sum);
+    ambGain.connect(sourceBus);
 
     // the bass stem: one deep voice that follows the chord root
     const bassOsc = ctx.createOscillator();
@@ -177,11 +231,44 @@ export class AudioEngine {
     limiter.attack.value = 0.003;
     limiter.release.value = 0.25;
 
-    // the chamber: dry passes straight, wet answers through the room
+    // THE CHAMBER — you move INTO the room, you do not add a halo around it.
+    //
+    // The dry used to pass at full level whatever the chamber did, so raising it
+    // only stacked reverb on an undiminished source: never a sense of distance,
+    // only more sound. The dry now recedes as the wet rises, on an equal-power
+    // curve so the room changes without the level lurching.
     const convolver = ctx.createConvolver();
     convolver.buffer = buildImpulse(ctx);
     const chamberGain = ctx.createGain();
-    chamberGain.gain.value = this.chamber;
+    chamberGain.gain.value = wetGain(this.chamber);
+    const dryGain = ctx.createGain();
+    dryGain.gain.value = dryGainFor(this.chamber);
+
+    // THE WOO — the wet path is a double stage, not a bare convolution. A slow
+    // modulated pre-delay feeds the room: the pre-delay gap seats the room as a
+    // place, and the ~0.15 Hz sweep smears the reverb input a few ms back and
+    // forth, so the tail shimmers and curves the way sound does through moving
+    // air. A slow autopan on the wet RETURN drifts the whole room around the
+    // head. Movement lives here; the impulse itself stays deterministic.
+    const chamberPre = ctx.createDelay(0.2);
+    chamberPre.delayTime.value = 0.022;
+    const chamberMod = ctx.createOscillator();
+    chamberMod.type = 'sine';
+    chamberMod.frequency.value = 0.15;
+    const chamberModDepth = ctx.createGain();
+    chamberModDepth.gain.value = 0.006; // ±6 ms sweep
+    chamberMod.connect(chamberModDepth);
+    chamberModDepth.connect(chamberPre.delayTime);
+    chamberMod.start();
+    const chamberPan = new StereoPannerNode(ctx, { pan: 0 });
+    const chamberPanLFO = ctx.createOscillator();
+    chamberPanLFO.type = 'sine';
+    chamberPanLFO.frequency.value = 0.05;
+    const chamberPanDepth = ctx.createGain();
+    chamberPanDepth.gain.value = 0.35; // the room sways, never lurches
+    chamberPanLFO.connect(chamberPanDepth);
+    chamberPanDepth.connect(chamberPan.pan);
+    chamberPanLFO.start();
 
     // the echo: a delayed answer, darkened each return
     const echoDelay = ctx.createDelay(2.0);
@@ -194,26 +281,46 @@ export class AudioEngine {
     const echoGain = ctx.createGain();
     echoGain.gain.value = this.echo;
 
+    // LIVE against FROZEN. The instrument's live signal collects on liveBus and
+    // the FREEZE tap listens THERE — so a new capture never re-records the
+    // layers already running. Frozen playback returns on freezeBus. Both rejoin
+    // at master, so engage/standby, the analyser, OUTPUT and the limiter govern
+    // live and frozen alike (a loop is part of the performance, not beside it).
+    const liveBus = ctx.createGain();
+    const freezeBus = ctx.createGain();
+    freezeBus.gain.value = this.freezeLevel;
+    liveBus.connect(master);
+    freezeBus.connect(master);
+
     sum.connect(filter);
     filter.connect(shaper);
     shaper.connect(breathGain);
-    breathGain.connect(master);
-    breathGain.connect(convolver);
-    convolver.connect(chamberGain);
-    chamberGain.connect(master);
+    breathGain.connect(dryGain);
+    dryGain.connect(liveBus);
+    breathGain.connect(chamberPre);
+    chamberPre.connect(convolver);
+    convolver.connect(chamberPan);
+    chamberPan.connect(chamberGain);
+    chamberGain.connect(liveBus);
     breathGain.connect(echoDelay);
     echoDelay.connect(echoFilter);
     echoFilter.connect(echoFb);
     echoFb.connect(echoDelay);
     echoFilter.connect(echoGain);
-    echoGain.connect(master);
+    echoGain.connect(liveBus);
     // the adaptive trim: the STATE ENGINE softens the room here, AFTER the
     // analyser — so the measurement reads the true field, never the trim
     const adaptiveGain = ctx.createGain();
     adaptiveGain.gain.value = 1;
+    // the master output trim — post-analyser, so setting it does not dim the
+    // visuals (the analyser still measures the true field); pre-limiter, so the
+    // safety stage always has the final word.
+    const masterOut = ctx.createGain();
+    masterOut.gain.value = this.masterLevel;
     master.connect(analyser);
     analyser.connect(adaptiveGain);
-    adaptiveGain.connect(limiter);
+    adaptiveGain.connect(masterOut);
+    masterOut.connect(limiter);
     limiter.connect(ctx.destination);
 
     // the tape head: whatever leaves the limiter can be recorded live
@@ -254,7 +361,7 @@ export class AudioEngine {
     noiseGain.gain.value = 0;
     noiseSrc.connect(noiseFilter);
     noiseFilter.connect(noiseGain);
-    noiseGain.connect(sum);
+    noiseGain.connect(synthBus);
     noiseSrc.start();
 
     // ---- the shimmer: the AIGU high register (the Swizard territory) ----
@@ -266,16 +373,17 @@ export class AudioEngine {
     shimmerGain.gain.value = 0;
     const shimmerShelf = ctx.createBiquadFilter();
     shimmerShelf.type = 'highshelf';
-    shimmerShelf.frequency.value = 8500;
-    shimmerShelf.gain.value = -7;
+    shimmerShelf.frequency.value = 6000;
+    shimmerShelf.gain.value = -6;
     shimmerGain.connect(shimmerShelf);
     shimmerShelf.connect(breathGain);
-    const SHIMMER_FREQS = [5236, 6980, 8290, 9520];
-    SHIMMER_FREQS.forEach((f, i) => {
+    const freqs = shimmerHz(this.voices[0].freq);
+    this._shimmerOscs = [];
+    freqs.forEach((f, i) => {
       const o = ctx.createOscillator();
       o.type = 'sine';
       o.frequency.value = f;
-      const pan = new StereoPannerNode(ctx, { pan: (i / (SHIMMER_FREQS.length - 1)) * 2 - 1 });
+      const pan = new StereoPannerNode(ctx, { pan: (i / (freqs.length - 1)) * 2 - 1 });
       const g = ctx.createGain();
       g.gain.value = 0.24;
       const lfo = ctx.createOscillator();       // slow tremolo — the shimmer
@@ -286,6 +394,7 @@ export class AudioEngine {
       lfo.connect(lfoGain); lfoGain.connect(g.gain);
       o.connect(g); g.connect(pan); pan.connect(shimmerGain);
       o.start(); lfo.start();
+      this._shimmerOscs.push({ osc: o, ratio: SHIMMER_RATIOS[i] });
     });
 
     // ---- the ceremony bus: count-in bells + closing tone, post-master ----
@@ -295,11 +404,11 @@ export class AudioEngine {
 
     this.ctx = ctx;
     this.nodes = {
-      bankGain, suiteGain, bassGain, figureGain, bassOsc, sum, filter,
+      bankGain, suiteGain, bassGain, figureGain, playGain, bassOsc, sum, filter,
       shaper, breathGain, analyser, master, limiter, voiceNodes,
-      suiteNodes, noiseGain, convolver, chamberGain, tapeDest,
+      suiteNodes, noiseGain, convolver, chamberGain, dryGain, tapeDest,
       echoDelay, echoGain, shimmerGain, ceremonyGain, bedGain, inputGain,
-      ambGain, adaptiveGain,
+      ambGain, adaptiveGain, masterOut, synthBus, sourceBus, liveBus, freezeBus,
     };
     this._timeData = new Float32Array(analyser.fftSize);
     this._freqData = new Uint8Array(analyser.frequencyBinCount);
@@ -321,9 +430,13 @@ export class AudioEngine {
   // unison pair, with slow stereo drift on non-carrier stacks
   _buildStack(ctx, dest, wave, freq, isCarrier, driftSeed = 0) {
     const gain = ctx.createGain();
+    // equal-loudness makeup so waveform reads as timbre, not level
+    const makeup = ctx.createGain();
+    makeup.gain.value = waveMakeup(wave);
     // the operator's placement in the field, after everything else
     const userPan = new StereoPannerNode(ctx, { pan: 0 });
-    gain.connect(userPan);
+    gain.connect(makeup);
+    makeup.connect(userPan);
     userPan.connect(dest);
 
     const mk = (f, detuneCents = 0) => {
@@ -335,7 +448,7 @@ export class AudioEngine {
       return o;
     };
 
-    const node = { gain, userPan, main: [], unison: [], wave };
+    const node = { gain, makeup, userPan, main: [], unison: [], wave };
 
     if (isCarrier) {
       const oL = mk(freq), oR = mk(freq + this.beat);
@@ -365,9 +478,9 @@ export class AudioEngine {
       gateDepth.connect(gate.gain);
       gateLFO.start();
       node.gate = { gate, lfo: gateLFO, depth: gateDepth };
-      // the gate sits between the voice sum and the operator pan
-      gain.disconnect(userPan);
-      gain.connect(gate);
+      // the gate sits between the makeup stage and the operator pan
+      makeup.disconnect(userPan);
+      makeup.connect(gate);
       gate.connect(userPan);
     } else {
       const o = mk(freq);
@@ -451,8 +564,10 @@ export class AudioEngine {
     if (!this.nodes) return;
     const n = this.nodes.voiceNodes[i];
     const t = this.ctx.currentTime;
-    if (patch.wave !== undefined)
+    if (patch.wave !== undefined) {
       [...n.main, ...n.unison].forEach(o => this._applyWave(o, v.wave));
+      n.makeup.gain.setTargetAtTime(waveMakeup(v.wave), t, 0.05);
+    }
     if (patch.freq !== undefined) {
       if (i === 0) {
         n.main[0].frequency.setTargetAtTime(v.freq, t, 0.08);
@@ -461,6 +576,8 @@ export class AudioEngine {
         n.main[0].frequency.setTargetAtTime(v.freq, t, 0.08);
       }
       n.unison.forEach(o => o.frequency.setTargetAtTime(v.freq, t, 0.08));
+      // the carrier moved — bring the shimmer's harmonics with it
+      if (i === 0) this._retuneShimmer();
       // if the real pad is standing in for this carrier, follow its pitch
       if (i === 0 && this.prophetReal && this._prophetSrc && this._prophetReg)
         this._prophetSrc.playbackRate.setTargetAtTime(v.freq / this._prophetReg.freq, t, 0.1);
@@ -527,8 +644,11 @@ export class AudioEngine {
   setSuiteWave(wave) {
     this.suiteWave = wave;
     if (!this.nodes) return;
-    for (const n of this.nodes.suiteNodes)
+    const t = this.ctx.currentTime;
+    for (const n of this.nodes.suiteNodes) {
       [...n.main, ...n.unison].forEach(o => this._applyWave(o, wave));
+      n.makeup.gain.setTargetAtTime(waveMakeup(wave), t, 0.05);
+    }
   }
 
   // engaging a suite ducks the manual bank to a pedal under the chords
@@ -609,13 +729,29 @@ export class AudioEngine {
     osc.type = 'sine';
     osc.frequency.value = accent ? 1780 : 1320;
     const g = ctx.createGain();
+    const peak = (accent ? 0.26 : 0.16) * this.clickLevel;
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(accent ? 0.10 : 0.06, t + 0.004);
+    g.gain.linearRampToValueAtTime(Math.max(0.0002, peak), t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     osc.connect(g);
     g.connect(this.nodes.master);
     osc.start(t);
     osc.stop(t + 0.07);
+  }
+
+  // the metronome's loudness — a real handle, so the click can sit forward
+  // of the field or tuck under it. 0 is silent (but the ticks still schedule).
+  setClickLevel(v) {
+    this.clickLevel = Math.max(0, Math.min(1, v));
+    return this.clickLevel;
+  }
+
+  // seat the played voices (keyboard + MIDI) against the running field — from
+  // silent to well forward of the drone. Held voices follow at once.
+  setPlayLevel(v) {
+    this.playLevel = Math.max(0, Math.min(1.5, v));
+    if (this.nodes) this.nodes.playGain.gain.setTargetAtTime(this.playLevel, this.ctx.currentTime, 0.05);
+    return this.playLevel;
   }
 
   // ---- global stages ----
@@ -694,7 +830,9 @@ export class AudioEngine {
   setChamber(v) {
     this.chamber = v;
     if (!this.nodes) return;
-    this.nodes.chamberGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.2);
+    const t = this.ctx.currentTime;
+    this.nodes.chamberGain.gain.setTargetAtTime(wetGain(v), t, 0.2);
+    this.nodes.dryGain.gain.setTargetAtTime(dryGainFor(v), t, 0.2);
   }
 
   setEcho(v) {
@@ -709,6 +847,15 @@ export class AudioEngine {
     this.nodes.echoDelay.delayTime.setTargetAtTime(seconds, this.ctx.currentTime, 0.1);
   }
 
+  // the shimmer follows the carrier: its airy voices are harmonics of the
+  // tonal root, so a pitch change keeps the top in tune with the field
+  _retuneShimmer() {
+    if (!this._shimmerOscs) return;
+    const freqs = shimmerHz(this.voices[0].freq);
+    const t = this.ctx.currentTime;
+    this._shimmerOscs.forEach((s, i) => s.osc.frequency.setTargetAtTime(freqs[i], t, 0.12));
+  }
+
   // the AIGU shimmer level — high tones fatigue, so the real gain is
   // capped low and eased in slowly
   setShimmer(v) {
@@ -717,12 +864,43 @@ export class AudioEngine {
     this.nodes.shimmerGain.gain.setTargetAtTime(this.shimmer * 0.085, this.ctx.currentTime, 0.5);
   }
 
+  // the balance between the synthesised instrument and the recorded / field
+  // material. Center holds both full; toward one side attenuates the other, so
+  // the operator can foreground the synth or the samples without cutting either
+  // at rest. −1 = all instrument, 0 = both, +1 = all recorded.
+  setBalance(v) {
+    this.balance = Math.max(-1, Math.min(1, v));
+    if (!this.nodes) return this.balance;
+    const t = this.ctx.currentTime;
+    this.nodes.synthBus.gain.setTargetAtTime(this.balance > 0 ? 1 - this.balance : 1, t, 0.08);
+    this.nodes.sourceBus.gain.setTargetAtTime(this.balance < 0 ? 1 + this.balance : 1, t, 0.08);
+    return this.balance;
+  }
+
+  // the operator's master output level — the final body of the instrument,
+  // independent of the engage ramp and of the visuals (post-analyser).
+  setMasterLevel(v) {
+    this.masterLevel = Math.max(0, Math.min(1, v));
+    if (this.nodes)
+      this.nodes.masterOut.gain.setTargetAtTime(this.masterLevel, this.ctx.currentTime, 0.08);
+    return this.masterLevel;
+  }
+
   // the STATE ENGINE's trim on the whole room — smoothed, so a per-second
   // bias never stair-steps. 1 = untouched; below 1 = softened.
   setAdaptiveGain(g) {
     this.adaptiveGain = Math.max(0.4, Math.min(1, g));
     if (this.nodes)
       this.nodes.adaptiveGain.gain.setTargetAtTime(this.adaptiveGain, this.ctx.currentTime, 0.4);
+  }
+
+  // the STATE ENGINE's slow hand on the aperture — an arousal reading eases the
+  // lowpass shut, calm opens it. Multiplies the operator's cutoff, never
+  // overwrites it, and coexists with the CYCLE's own step. 1 = released.
+  setAdaptiveAperture(mul) {
+    this.adaptiveCutoffMul = Math.max(0.45, Math.min(1, mul));
+    if (this.nodes) this._applyFilter();
+    return this.adaptiveCutoffMul;
   }
 
   // cold first: the shimmer (the AIGU top) never arrives at the threshold.
@@ -852,6 +1030,12 @@ export class AudioEngine {
       if (!this.prophetReal) return; // toggled off while the fetch settled
       if (this._prophetSrc) { try { this._prophetSrc.stop(); } catch { /* gone */ } }
       const src = ctx.createBufferSource();
+      // Prophet I loops the WHOLE decoded buffer, Vorbis padding included.
+      // That is a real defect (see `loopSecondsDeferred` in material.js) and it
+      // is deliberately left in place: moments sealed under SM-01 2.3.0 were
+      // recorded against this behaviour, and clamping loopEnd here would change
+      // how existing material reproduces. It is corrected at the next engine
+      // boundary, not before. New materials declare `loopSeconds` and clamp.
       src.buffer = buf; src.loop = true;
       src.playbackRate.value = f / reg.freq;
       const g = ctx.createGain(); g.gain.value = 0;
@@ -932,10 +1116,13 @@ export class AudioEngine {
   // the live LINE IN — the studio enters the instrument. All browser
   // "helpfulness" (echo cancel, noise suppression, AGC) is refused:
   // this is a music signal, not a phone call. Headphones, or feedback.
-  async openInput() {
+  async openInput(deviceId) {
+    if (this.inputOpen && (!deviceId || deviceId === this._inputDeviceId)) return;
+    if (this._inputStream) this.closeInput();
     if (!this.nodes) this._build();
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
+        ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
         echoCancellation: false,
         noiseSuppression: false,
         autoGainControl: false,
@@ -943,6 +1130,13 @@ export class AudioEngine {
       },
     });
     this._inputStream = stream;
+    this._inputDeviceId =
+      stream.getAudioTracks()[0]?.getSettings?.().deviceId || deviceId || '';
+    for (const track of stream.getTracks()) {
+      track.addEventListener?.('ended', () => {
+        if (this._inputStream === stream) this.closeInput();
+      }, { once: true });
+    }
     this._inputSrc = this.ctx.createMediaStreamSource(stream);
     this._inputSrc.connect(this.nodes.inputGain);
     // a private analyser on the RAW input — the meter reads what arrives,
@@ -954,6 +1148,12 @@ export class AudioEngine {
     this.nodes.inputGain.gain.setTargetAtTime(this.inputLevel, this.ctx.currentTime, 0.3);
   }
 
+  async listInputDevices() {
+    if (!this.inputOpen) throw new Error('Input permission is required before listing devices.');
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices.filter(device => device.kind === 'audioinput');
+  }
+
   closeInput() {
     this.inputOpen = false;
     if (this.nodes)
@@ -962,6 +1162,7 @@ export class AudioEngine {
     if (this._inputStream) this._inputStream.getTracks().forEach(t => t.stop());
     this._inputSrc = null;
     this._inputStream = null;
+    this._inputDeviceId = '';
     this._inputAnalyser = null;
   }
 
@@ -1057,6 +1258,205 @@ export class AudioEngine {
     return out;
   }
 
+  // ---- the LOOPER: record one layer, another, another — stack them ----
+  // Live layering, not a timeline editor (the capture-never-edit law holds).
+  // It reuses the TAPE capture idea (a ScriptProcessor → PCM), but taps the
+  // LIVE bus: the next capture therefore hears only the live instrument, never
+  // the layers already running, so layers stay independent instead of
+  // cumulatively re-recording each other. The banked loop returns on freezeBus
+  // and rejoins master, so engage/standby, the analyser, OUTPUT and the limiter
+  // govern frozen audio exactly as they govern the live field.
+  // Runs parallel to TAPE state so the two never fight over the tape head.
+
+  // FREE (default) preserves the original law exactly: start and stop on the
+  // press, each layer keeps its own captured length, and layers drift against
+  // one another — that drift is the character.
+  //
+  // LOCK makes the cycle musical, and never by rounding a finished take. The
+  // first press ARMS: recording begins on the next bar line. The second press
+  // asks to stop on the next bar line. The first locked layer establishes an
+  // N-whole-bar cycle; every later layer starts on that same cycle phase and
+  // captures exactly one cycle. One global mode — no per-layer quantisation.
+  setFreezeMode(mode, barLen = null) {
+    this.freezeMode = mode === 'lock' ? 'lock' : 'free';
+    if (barLen > 0) this._barLen = barLen;
+    return this.freezeMode;
+  }
+
+  // the cycle in whole bars, once a locked layer has defined it (else null)
+  get freezeCycleBars() {
+    if (!this._cycleLen || !this._barLen) return null;
+    return Math.max(1, Math.round(this._cycleLen / this._barLen));
+  }
+  get freezeArmed() { return !!(this._loopRec && this._loopRec.startAt > this.ctx.currentTime); }
+  get freezePendingStop() { return !!(this._loopRec && this._loopRec.stopAt != null); }
+
+  // one button: arm a capture, or ask the one in progress to close.
+  looperArm(barLen = null) {
+    if (barLen > 0) this._barLen = barLen;
+    const lock = this.freezeMode === 'lock' && this._barLen > 0;
+    if (this._loopRec) {
+      if (!lock) return this._loopStop();
+      // a locked capture closes on the next bar line, not on the press
+      const r = this._loopRec;
+      if (r.stopAt == null) {
+        const now = this.ctx.currentTime;
+        const bars = Math.max(1, Math.ceil((now - r.startAt) / this._barLen));
+        r.stopAt = r.startAt + bars * this._barLen;
+        this._changed();
+      }
+      return this._loops.length;
+    }
+    this._loopStart(lock);
+    this._changed();
+    return this._loops.length;
+  }
+
+  _loopStart(lock = false) {
+    if (!this.nodes) this._build();
+    if (this._loopRec) return false;
+    const ctx = this.ctx, chans = 2;
+    const now = ctx.currentTime;
+    // where this capture's kept region begins, and (when the cycle is known)
+    // where it must end. We tap immediately and trim to the musical window, so
+    // the boundary is sample-accurate rather than press-accurate.
+    let startAt = now, stopAt = null;
+    if (lock) {
+      if (this._cycleLen && this._cycleOrigin != null) {
+        const k = Math.ceil((now - this._cycleOrigin) / this._cycleLen);
+        startAt = this._cycleOrigin + Math.max(0, k) * this._cycleLen;
+        stopAt = startAt + this._cycleLen;   // later layers take exactly one cycle
+      } else {
+        startAt = now + this._barLen;        // one bar of count-in
+      }
+    }
+    const proc = ctx.createScriptProcessor(4096, chans, chans);
+    const mute = ctx.createGain(); mute.gain.value = 0; // a silent sink, only to pull the node
+    const grabbed = [[], []];
+    const rec = { proc, mute, grabbed, chans, sr: ctx.sampleRate, tapStart: now, startAt, stopAt, lock };
+    proc.onaudioprocess = e => {
+      for (let c = 0; c < chans; c++)
+        grabbed[c].push(e.inputBuffer.getChannelData(c).slice());
+      // a locked capture closes itself the moment its window is complete
+      if (rec.stopAt != null && ctx.currentTime >= rec.stopAt) this._loopStop();
+    };
+    // tap the LIVE bus, never the master path — the layers already running
+    // return on freezeBus downstream, so they are never re-recorded
+    this.nodes.liveBus.connect(proc);
+    proc.connect(mute); mute.connect(ctx.destination);
+    this._loopRec = rec;
+    return true;
+  }
+
+  // assemble the captured PCM into a looping source; empty captures bank nothing
+  _loopStop() {
+    const r = this._loopRec;
+    this._loopRec = null;
+    if (!r) return this._loops.length;
+    r.proc.onaudioprocess = null;
+    try { this.nodes.liveBus.disconnect(r.proc); } catch { /* fine */ }
+    try { r.proc.disconnect(); r.mute.disconnect(); } catch { /* fine */ }
+    let n = 0;
+    for (const blk of r.grabbed[0]) n += blk.length;
+    if (!n) { this._changed(); return this._loops.length; }
+    const ctx = this.ctx;
+    // trim the tap to the musical window (LOCK); FREE keeps everything
+    let from = 0, to = n;
+    if (r.lock) {
+      from = Math.max(0, Math.round((r.startAt - r.tapStart) * r.sr));
+      const end = r.stopAt != null ? Math.round((r.stopAt - r.tapStart) * r.sr) : n;
+      to = Math.min(n, end);
+    }
+    const len = to - from;
+    if (len <= 0) { this._changed(); return this._loops.length; }
+    const buf = ctx.createBuffer(r.chans, len, r.sr);
+    for (let c = 0; c < r.chans; c++) {
+      const d = buf.getChannelData(c);
+      let off = 0, written = 0;
+      for (const blk of r.grabbed[c]) {
+        const s = Math.max(from, off), e2 = Math.min(to, off + blk.length);
+        if (e2 > s) { d.set(blk.subarray(s - off, e2 - off), written); written += e2 - s; }
+        off += blk.length;
+      }
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const gain = ctx.createGain();
+    gain.gain.value = 1;
+    src.connect(gain);
+    gain.connect(this.nodes.freezeBus); // rejoins master → OUTPUT → limiter
+    // the first locked layer defines the cycle; later ones join its phase
+    let startedAt = ctx.currentTime;
+    if (r.lock) {
+      if (!this._cycleLen) { this._cycleLen = buf.duration; this._cycleOrigin = r.startAt; }
+      const k = Math.ceil((ctx.currentTime - this._cycleOrigin) / this._cycleLen);
+      startedAt = this._cycleOrigin + Math.max(0, k) * this._cycleLen;
+      src.start(startedAt);
+    } else {
+      src.start();
+    }
+    this._loops.push({ src, gain, startedAt, duration: buf.duration });
+    this._changed();
+    return this._loops.length;
+  }
+
+  // the UI listens here, because a locked capture closes itself on a bar line
+  // rather than on a press
+  _changed() { try { this.onLooperChange?.(); } catch { /* the hook is advisory */ } }
+
+  // stop every layer and abandon any capture in progress
+  looperClear() {
+    for (const l of this._loops) {
+      try { l.src.stop(); } catch { /* already stopped */ }
+      try { l.src.disconnect(); l.gain.disconnect(); } catch { /* fine */ }
+    }
+    this._loops = [];
+    const r = this._loopRec;
+    this._loopRec = null;
+    if (r) {
+      r.proc.onaudioprocess = null;
+      try { this.nodes.liveBus.disconnect(r.proc); } catch { /* fine */ }
+      try { r.proc.disconnect(); r.mute.disconnect(); } catch { /* fine */ }
+    }
+    // an empty stack has no cycle — the next locked layer defines a fresh one
+    this._cycleLen = null;
+    this._cycleOrigin = null;
+    this._changed();
+  }
+
+  // release only the most recent layer — the performer's undo
+  looperUndo() {
+    const l = this._loops.pop();
+    if (!l) return 0;
+    try { l.src.stop(); } catch { /* already stopped */ }
+    try { l.src.disconnect(); l.gain.disconnect(); } catch { /* fine */ }
+    if (!this._loops.length) { this._cycleLen = null; this._cycleOrigin = null; }
+    this._changed();
+    return this._loops.length;
+  }
+
+  // one global level for every frozen layer (no per-layer mixer, by design)
+  setFreezeLevel(v) {
+    this.freezeLevel = Math.max(0, Math.min(1.5, v));
+    if (this.nodes)
+      this.nodes.freezeBus.gain.setTargetAtTime(this.freezeLevel, this.ctx.currentTime, 0.05);
+    return this.freezeLevel;
+  }
+
+  // what the CAPTURE block draws: each layer's length and where it currently
+  // sits in its own cycle (0..1). Duration and phase are the performance facts.
+  looperLayers() {
+    const now = this.ctx ? this.ctx.currentTime : 0;
+    return this._loops.map(l => ({
+      duration: l.duration,
+      phase: l.duration > 0 ? ((now - l.startedAt) / l.duration) % 1 : 0,
+    }));
+  }
+
+  get looperRecording() { return !!this._loopRec; }
+  get looperCount() { return this._loops.length; }
+
   setInputLevel(v) {
     this.inputLevel = Math.min(1.5, Math.max(0, v));
     if (this.nodes && this.inputOpen)
@@ -1105,7 +1505,7 @@ export class AudioEngine {
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(0.22 * velocity, t + 0.03);
-    gain.connect(this.nodes.figureGain);
+    gain.connect(this.nodes.playGain);
     const oscs = [0, this.detune, -this.detune].map((det, i) => {
       const o = ctx.createOscillator();
       this._applyWave(o, this.suiteWave);
@@ -1139,7 +1539,9 @@ export class AudioEngine {
   _applyFilter() {
     // the aperture follows breath: inhale opens, exhale settles —
     // and the CYCLE may press it shut for a step
-    const f = this.cutoff * (0.55 + 0.75 * this._breathValue) * this.perf.cutoffMul;
+    // base × breath aperture × the CYCLE's step × the STATE ENGINE's slow hand
+    const f = this.cutoff * (APERTURE.floor + APERTURE.span * this._breathValue)
+      * this.perf.cutoffMul * this.adaptiveCutoffMul;
     this.nodes.filter.frequency.setTargetAtTime(Math.max(80, f), this.ctx.currentTime,
       this.perf.cutoffMul < 1 ? 0.06 : 0.25);
   }
@@ -1266,7 +1668,7 @@ export class AudioEngine {
 }
 
 // tanh soft saturation — SoundIP's soft_clip(), as a WaveShaper curve
-function softClipCurve(drive, n = 1024) {
+export function softClipCurve(drive, n = 1024) {
   const curve = new Float32Array(n);
   const norm = Math.tanh(drive);
   for (let i = 0; i < n; i++) {

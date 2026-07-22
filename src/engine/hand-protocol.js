@@ -1,43 +1,53 @@
 // HANDMADE - hybrid hand grammar.
 //
-// Two layers, always both present:
-//   CONTINUOUS  a smoothed musical bed under everything. A hand present moves
-//               the field immediately - horizontal is pitch, vertical is
-//               brightness, hand size is intensity, pinch is focus/resonance,
-//               a second hand opens space, motion strikes an accent. This
-//               responds BEFORE you enter a station or pinch.
+// Two contextual layers:
+//   HOME        a neutral selector. Tracking and hover stay visible while the
+//               existing acoustic field holds unchanged.
+//   CONTINUOUS  after a station is entered, the hand moves a smoothed musical
+//               bed - horizontal is pitch, vertical is brightness, hand size
+//               is intensity, pinch is focus, and a second hand opens relation.
 //   STATIONS    a visible grammar on top. Position enters a station (one hand,
 //               every station), an object appears, a held pinch SHAPES that one
 //               facet with precision, a fist HOLDS the sound and marks the
 //               state, a swipe moves on, an open palm at HOME releases.
 //
 // Nothing here claims a fist makes an independent sounding layer: a fist holds
-// the current sound and files a state mark you can read back.
+// the current sound and files a state snapshot. Mark recall is not implemented.
 
 import { PhraseRecorder } from './hand-phrase.js';
+import { timeAdjustedAlpha } from './hand-tracking-clock.js';
 
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2;
 
-export const HAND_GRAMMAR_VERSION = '2.7.0';
+export const HAND_GRAMMAR_VERSION = '2.13.0';
+
+// Inside a station the pinky leaves and the index shapes. Both use the same
+// contact hysteresis as every other grip in the grammar — 0.68 on, 0.55 off —
+// so there is nothing here left to tune.
+//
+// NODES has three voices and exactly three fingers remain once the pinky is
+// spent on the return, so each voice is addressed directly instead of aimed at.
+export const NODE_FINGER = Object.freeze({ index: 0, middle: 1, ring: 2 });
+
+// The hand's own open/closed span, in handMetrics openness units (mean fingertip
+// distance from the palm, over hand size). A fist reads near APERTURE_CLOSED, a
+// flat spread hand near APERTURE_OPEN. Set by hand — these two numbers decide
+// whether the iris feels like your hand or like a slider.
+export const APERTURE_CLOSED = 0.75;
+export const APERTURE_OPEN = 1.55;
 
 export const STATIONS = Object.freeze([
-  { id: 'aperture', label: 'APERTURE', x: 0.24, y: 0.28, hands: 1, depth: 'FOUNDATION', object: 'FILTER IRIS' },
-  { id: 'space', label: 'SPACE', x: 0.50, y: 0.19, hands: 2, depth: 'RELATIONAL', object: 'ROOM' },
-  { id: 'binaural', label: 'BINAURAL', x: 0.76, y: 0.28, hands: 2, depth: 'RELATIONAL', object: 'TWIN FIELD' },
-  { id: 'spectrum', label: 'SPECTRUM', x: 0.76, y: 0.63, hands: 1, depth: 'DEEP', object: 'PARTIAL COMB' },
-  { id: 'nodes', label: 'NODES', x: 0.50, y: 0.74, hands: 1, depth: 'EMERGENT', object: 'VOICE CONSTELLATION' },
-  { id: 'master', label: 'MASTER', x: 0.24, y: 0.63, hands: 2, depth: 'GUARDED', object: 'SOURCE' },
+  { id: 'aperture', label: 'APERTURE', x: 0.25, y: 0.36, hands: 1, depth: 'FOUNDATION', object: 'FILTER IRIS' },
+  { id: 'space', label: 'SPACE', x: 0.50, y: 0.22, hands: 2, depth: 'RELATIONAL', object: 'ROOM' },
+  { id: 'spectrum', label: 'SPECTRUM', x: 0.75, y: 0.36, hands: 1, depth: 'DEEP', object: 'PARTIAL COMB' },
+  { id: 'nodes', label: 'NODES', x: 0.50, y: 0.68, hands: 1, depth: 'EMERGENT', object: 'VOICE CONSTELLATION' },
 ]);
 
-// stations whose object OWNS the voices; while one of these is grabbed, the
-// continuous bed leaves the voices to the station (but still shapes timbre)
-const VOICE_STATIONS = new Set(['nodes', 'binaural', 'master']);
-
-// FINGER-ADDRESSABLE FACETS — the instrument, not a menu. Which finger meets the
-// thumb selects which facet you grip; open hand is the general bed. Depth lives
-// in the hand, not in the UI. (BINAURAL/MASTER stay two-hand/relational.)
+// FINGER-ADDRESSABLE FACETS — the instrument, not a menu. At HOME, which finger
+// meets the thumb selects a facet. Inside it, every pinch shapes that selected
+// noun until HOME is explicitly recalled. The four fingers name the four objects.
 const FINGER_FACET = Object.freeze({ index: 'aperture', middle: 'space', ring: 'spectrum', pinky: 'nodes' });
 const FINGER_TIP = Object.freeze({ index: 8, middle: 12, ring: 16, pinky: 20 });
 export const STATION_FINGER = Object.freeze({ aperture: 'INDEX', space: 'MIDDLE', spectrum: 'RING', nodes: 'PINKY' });
@@ -54,7 +64,7 @@ for (let octave = 0; octave < 3; octave++)
 const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const noteName = midi => `${NOTE_NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
 
-// pose -> the chord the continuous bed voices. A fist is not here: it HOLDS.
+// pose -> the chord NODES voices. No other object may alter pitch.
 const CHORDS = Object.freeze({
   point: { word: 'VOICE', offsets: [0] },
   peace: { word: 'FIFTH', offsets: [0, 7] },
@@ -75,31 +85,32 @@ const CHORDS = Object.freeze({
 // of musical sentence the gesture makes, not merely which knob it turns.
 export const GRAMMAR_CODEX = Object.freeze([
   {
-    title: 'CONTINUOUS · A HAND ALREADY PLAYS',
-    note: 'smoothed, immediate — before any station',
+    title: 'PLAY · ONE OBJECT OWNS THE HAND',
+    note: 'everything outside the selected object holds',
     rows: [
-      { glyph: 'move',    name: 'MOVE',      meaning: 'THE HAND SOUNDS AS IT GOES — PITCH RISES, LIGHT OPENS' },
+      { glyph: 'move',    name: 'MOVE',      meaning: 'THE SELECTED OBJECT ALONE FOLLOWS THE HAND' },
       { glyph: 'size',    name: 'NEAR / FAR', meaning: 'COMING CLOSER PRESSES HARDER — SCALE AND INTENSITY' },
       { glyph: 'pinch',   name: 'PINCH',     meaning: 'ISOLATES A REGION MOVEMENT REVEALED — FOCUS' },
       { glyph: 'twohand', name: 'TWO HANDS', meaning: 'ESTABLISHES A RELATION — DISTANCE, ORBIT, UNION' },
       { glyph: 'motion',  name: 'MOTION',    meaning: 'A FAST PASS STRIKES ONE ACCENT' },
-      { glyph: 'pose',    name: 'POSE',      meaning: 'NAMES THE CHORD — VOICE · FIFTH · TRIAD · FIELD · SUSPEND' },
+      { glyph: 'pose',    name: 'POSE @ NODES', meaning: 'ONLY NODES NAMES THE CHORD — VOICE · FIFTH · TRIAD · FIELD' },
     ],
   },
   {
     title: 'GRAMMAR · MOVEMENT BECOMES A SENTENCE',
-    note: 'movement changes continuously; gesture gives it meaning',
+    note: 'gesture gives meaning; returning develops what was inscribed',
     rows: [
       { glyph: 'enter', name: 'ENTER',        meaning: 'AN INTENTIONAL ACT — ADDRESS ONE STATION, HOLD 700MS' },
-      { glyph: 'pinch', name: 'PINCH / SHAPE', meaning: 'PRECISE LOCAL SHAPING OF WHAT YOU ENTERED' },
-      { glyph: 'fist',  name: 'FIST',         meaning: 'INSCRIBES — A SHORT HOLD MARKS THE STATE, A LONG HOLD WRITES THE TRAJECTORY' },
-      { glyph: 'swipe', name: 'SWIPE',        meaning: 'TRAVERSAL — MOVE TO ANOTHER STATION' },
-      { glyph: 'home',  name: 'OPEN @ HOME',  meaning: 'RELEASE — LEAVES THE SOUND WHERE YOU PLACED IT' },
+      { glyph: 'pinch', name: 'INDEX · THUMB',  meaning: 'SHAPES THE SELECTED OBJECT — AT HOME IT ADDRESSES APERTURE' },
+      { glyph: 'fist',  name: 'FIST',         meaning: 'HOLDS NOW — A SHORT HOLD MARKS, A LONG HOLD WRITES THE TRAJECTORY' },
+      { glyph: 'swipe', name: 'SWIPE ←→',     meaning: 'TRAVERSAL — MOVE TO THE NEXT OR PREVIOUS OBJECT' },
+      { glyph: 'home',  name: 'PINKY · THUMB',  meaning: 'RETURN — THE PINKY LEAVES; THE INDEX SHAPES. THEY CANNOT COLLIDE' },
+      { glyph: 'pose',  name: 'OPEN',         meaning: 'RELEASES THE GRIP AND KEEPS THE OBJECT — COARSE PLAY CONTINUES' },
     ],
   },
   {
-    title: 'STATIONS · PINCH A FINGER TO ADDRESS ONE',
-    note: 'index · middle · ring · pinky — two hands for the relational',
+    title: 'STATIONS · FOUR FINGER-ADDRESSABLE OBJECTS',
+    note: 'index · middle · ring · pinky — inside NODES the finger names the voice',
     rows: STATIONS.map(st => ({
       glyph: `station:${st.id}`,
       name: st.label,
@@ -107,14 +118,14 @@ export const GRAMMAR_CODEX = Object.freeze([
     })),
   },
   {
-    title: 'RELATION · THE SECOND HAND',
-    note: 'not a second control — a relationship; its pose names which',
+    title: 'RELATION · SPACE AND NODES ONLY',
+    note: 'SPACE stretches the room; NODES forms a binaural pair',
     rows: [
       { glyph: 'mirror',       name: 'MIRROR',       meaning: '2ND HAND OPEN — A SYMMETRIC FIELD, WIDENING AS THE HANDS PART' },
       { glyph: 'counterpoint', name: 'COUNTERPOINT', meaning: '2ND HAND PINCH — AN INDEPENDENT PARTNER VOICE' },
       { glyph: 'bind',         name: 'BIND',         meaning: '2ND HAND FIST — THE PARTNER LOCKS TO THE PRIMARY, MOVING TOGETHER' },
       { glyph: 'm01',          name: 'M-01 · FOCUS', meaning: 'CONTACT + THREE FINGERS — QUANTIZED, PRECISE SHAPING' },
-      { glyph: 'm02',          name: 'M-02 · UNION', meaning: 'TWO HANDS CONVERGE — THE FIELDS BIND, AND BINAURAL OPENS' },
+      { glyph: 'm02',          name: 'M-02 · UNION', meaning: 'TWO HANDS CONVERGE — THE FIELDS BIND, AND SPACE OPENS' },
     ],
   },
 ]);
@@ -215,7 +226,7 @@ export class HandProtocol {
     this.held = false;
     this.confidence = 0;
     this.intention = 'CHOOSE A STATION';
-    this.phrase = 'A HAND ALREADY PLAYS - HOLD ONE IN A STATION TO SHAPE IT';
+    this.phrase = 'HOME HOLDS THE FIELD - ENTER A STATION TO PLAY';
     // the four-layer feedback (contract §9): believed gesture · selected object ·
     // changing parameter — always readable while a hand is tracked
     this.feedback = { hands: 0, gesture: 'NO HAND', confidence: 0, object: '—', param: 'THE LAST STATE HOLDS', modifier: null, uncertain: false };
@@ -231,25 +242,30 @@ export class HandProtocol {
     this.nodes = [];
     this.selectedNode = -1;
     this.sculpt = [1, 0.72, 0.48, 0.34, 0.25, 0.19, 0.14, 0.10, 0.08, 0.06, 0.04, 0.03];
-    // the continuous, smoothed signals under everything
+    // smoothed sensor signals; only the selected object may consume them
     this.signals = { pitch: 0.5, brightness: 0.5, intensity: 0.35, pinch: 0, span: 0.18, motion: 0, relation: 'SOLO' };
     // the two-hand relation (law 7): the SECOND hand is a relationship, not a
     // second control — MIRROR (open), COUNTERPOINT (pinch), BIND (fist)
     this.relation = 'SOLO';
     this.relationHand = null;
     this._bindRatio = null;
+    this._relationSeenAt = -Infinity;
+    this._relationCandidate = null;
+    this._relationCandidateSince = 0;
+    this.relationGrace = false;
     // the finger-addressable facet grip (index/middle/ring/pinky -> a facet)
     this._fingerLatch = false;
     this._fingerGripping = false;
     this._gripFinger = null;
+    this._addressArmed = true;   // a fresh hand may choose immediately
+    // the return: the pinky leaves, but never the pinky that entered
+    this._returnArmed = false;
     this.note = { midi: SCALE[Math.floor(SCALE.length / 2)], freq: midiToFreq(SCALE[Math.floor(SCALE.length / 2)]), word: 'FIELD' };
     this.values = {
-      aperture: { cutoff: 2600, resonance: 1.4, drive: 1.15 },
+      aperture: { cutoff: 2600, resonance: 1.4 },
       space: { chamber: 0.28, echo: 0.10, spread: 0.35 },
-      binaural: { beat: 7.8, carrier: 216 },
       spectrum: { partial: 0, amplitude: 1 },
-      nodes: { selected: -1 },
-      master: { level: 0.72, armed: false },
+      nodes: { selected: -1, beat: 7.8 },
     };
     this._now = 0;
     this.aspect = 1;
@@ -264,6 +280,7 @@ export class HandProtocol {
     this._mudraCode = null;
     this._mudraLatched = false;
     this._lastPalm = null;
+    this._lastSignalAt = null;
     this._lastSwipe = -Infinity;
     this._wasGrabbed = false;
     this._grabLatch = false;
@@ -272,7 +289,6 @@ export class HandProtocol {
     this._accentUntil = 0;
     this._accentPlayed = false;
     this._lastNotify = 0;
-    this._masterBase = [0.5, 0.2, 0.14];
   }
 
   bind(audio, onChange) {
@@ -286,11 +302,6 @@ export class HandProtocol {
   get united() { return this._now < this.unionUntil; }
   get primary() { return this.observed[this.primaryIndex] || null; }
 
-  // the continuous bed leaves the voices alone while a voice-owning station is
-  // actively grabbed; otherwise it always voices the pose chord
-  _voicesOwned() {
-    return this.phase === 'playing' && this.grabbed && this.station && VOICE_STATIONS.has(this.station.id);
-  }
 
   resetPresence() {
     this.hands = [];
@@ -302,6 +313,7 @@ export class HandProtocol {
     this.held = false;
     this._grabLatch = false;
     this._lastPalm = null;
+    this._lastSignalAt = null;
     this._wasGrabbed = false;
     this._primaryAnchor = null;
     // transient timers cleared, so a returning hand starts a fresh gesture
@@ -322,9 +334,15 @@ export class HandProtocol {
     this.relation = 'SOLO';
     this.relationHand = null;
     this._bindRatio = null;
+    this._relationSeenAt = -Infinity;
+    this._relationCandidate = null;
+    this._relationCandidateSince = 0;
+    this.relationGrace = false;
     this._fingerLatch = false;
     this._fingerGripping = false;
     this._gripFinger = null;
+    this._addressArmed = false;  // a returning hand opens once before choosing
+    this._returnArmed = false;   // a returning hand does not resume mid-return
     this.signals.motion = 0;
     this.intention = this.phase === 'home' ? 'CHOOSE A STATION' : 'LISTEN';
     this.phrase = 'NO HAND - THE LAST STATE HOLDS';
@@ -349,13 +367,13 @@ export class HandProtocol {
     this._updateMudra();
     this._readRelation();                             // the second hand's relationship
     this._readSignals(primary, this._now);
-    this._applyContinuous();                          // the bed - always
     // the hand IS the instrument: a finger-pinch grips a facet directly. When no
     // finger is gripping, the spatial constellation still works as a fallback.
     if (!this._updateFingerFacet(primary)) {
       if (this.phase === 'home') this._updateHome(primary);
-      else this._updatePlaying(primary);               // stations refine on top
+      else this._updatePlaying(primary);               // the selected object owns the frame
     }
+    this._applyContinuous();                          // coarse play, scoped to that object
     this._composeFeedback();                           // the four-layer readout, from the frame just resolved
     if (!this.recorder.isReplaying) this._recordTrace(primary);  // the handprint — one sample per frame
     this._lastPalm = { x: primary.m.sx, y: primary.m.py, t: this._now };
@@ -398,22 +416,25 @@ export class HandProtocol {
     const m = primary.m;
     const S = this.signals;
     const size = Number.isFinite(m.size) ? m.size : 0.16;
-    S.pitch = lerp(S.pitch, clamp(m.sx), 0.22);
-    S.brightness = lerp(S.brightness, clamp(1 - m.py), 0.18);
-    S.intensity = lerp(S.intensity, clamp((size - 0.075) / 0.22), 0.16);
-    S.pinch = lerp(S.pinch, clamp(m.pinch), 0.25);
+    const elapsedMs = this._lastSignalAt === null ? 1000 / 30 : Math.max(0, (now - this._lastSignalAt) * 1000);
+    this._lastSignalAt = now;
+    const smooth = referenceAlpha => timeAdjustedAlpha(referenceAlpha, elapsedMs);
+    S.pitch = lerp(S.pitch, clamp(m.sx), smooth(0.22));
+    S.brightness = lerp(S.brightness, clamp(1 - m.py), smooth(0.18));
+    S.intensity = lerp(S.intensity, clamp((size - 0.075) / 0.22), smooth(0.16));
+    S.pinch = lerp(S.pinch, clamp(m.pinch), smooth(0.25));
     if (this.observed.length >= 2) {
       const a = this.observed[0].m, b = this.observed[1].m;
       S.span = clamp(Math.hypot(a.sx - b.sx, a.py - b.py));
       S.relation = S.span < 0.20 ? 'UNION' : S.span > 0.52 ? 'EXPAND' : 'WITH';
     } else {
-      S.span = lerp(S.span, 0.18, 0.12);
+      S.span = lerp(S.span, 0.18, smooth(0.12));
       S.relation = 'SOLO';
     }
     if (this._lastPalm) {
       const dt = Math.max(1 / 120, now - this._lastPalm.t);
       const speed = Math.hypot(m.sx - this._lastPalm.x, m.py - this._lastPalm.y) / dt;
-      S.motion = lerp(S.motion, clamp(speed / 2.2), 0.25);
+      S.motion = lerp(S.motion, clamp(speed / 2.2), smooth(0.25));
       if (speed > 1.55 && now - this._lastAccent > 0.42) {
         this._lastAccent = now;
         this._accentUntil = now + 0.28;
@@ -428,68 +449,97 @@ export class HandProtocol {
   // locks to the primary and both evolve together).
   _readRelation() {
     if (this.observed.length < 2) {
+      this.relationGrace = this.relation !== 'SOLO' && this._now - this._relationSeenAt <= 0.24;
+      if (this.relationGrace) return;
       this.relation = 'SOLO';
       this.relationHand = null;
       this._bindRatio = null;
+      this._relationCandidate = null;
       return;
     }
     const other = this.observed[this.primaryIndex === 0 ? 1 : 0];
     this.relationHand = other;
+    this._relationSeenAt = this._now;
+    this.relationGrace = false;
     const next = other.pose === 'fist' ? 'BIND' : (other.m.pinch > 0.6 ? 'COUNTERPOINT' : 'MIRROR');
-    if (next !== 'BIND') this._bindRatio = null; // leaving BIND forgets the locked interval
-    this.relation = next;
+    if (this.relation === 'SOLO') {
+      this.relation = next;
+      this._relationCandidate = null;
+    } else if (next !== this.relation) {
+      if (this._relationCandidate !== next) {
+        this._relationCandidate = next;
+        this._relationCandidateSince = this._now;
+        return;
+      }
+      if (this._now - this._relationCandidateSince < 0.16) return;
+      this.relation = next;
+      this._relationCandidate = null;
+    } else {
+      this._relationCandidate = null;
+    }
+    if (this.relation !== 'BIND') this._bindRatio = null; // leaving BIND forgets the locked interval
   }
 
   _applyContinuous() {
-    const a = this.audio;
-    if (!a) return;
-    if (this.recorder.isReplaying) return; // a ghost is retracing - the bed yields to it
-    if (this.pose === 'fist' || this.held) return; // a fist holds - the bed does not move
-    const S = this.signals;
-    const twoHand = this.relation !== 'SOLO';
-    // the named relation shapes the width; a lone hand keeps the gentle default
-    const spread = !twoHand ? 0.38
-      : this.relation === 'MIRROR' ? clamp(0.12 + S.span * 1.3)       // apart opens the field symmetrically
-      : this.relation === 'COUNTERPOINT' ? 0.5                        // two voices, held apart
-      : 0.2;                                                          // BIND locks it narrow
-    const space = !twoHand ? clamp((S.span + 0.18) * 0.85) : S.span;
-    a.setCutoff?.(Math.round(260 * Math.pow(28, S.brightness)));
-    a.setResonance?.(round(0.75 + S.pinch * 5.2, 2));
-    a.setDrive?.(round(1.04 + S.intensity * 0.72, 2));
-    a.setChamber?.(round(0.16 + space * 0.68, 2));
-    a.setEcho?.(round(0.04 + space * 0.34, 2));
-    a.setSuiteSpread?.(round(spread, 2));
-    a.setShimmer?.(this.pose === 'thumb' ? 0.22 + S.intensity * 0.25 : S.brightness > 0.82 ? 0.10 : 0);
+    const primary = this.primary;
+    if (!this.audio || !primary || !this.station) return;
+    if (this.phase === 'home' || this.recorder.isReplaying) return;
+    if (this.pose === 'fist' || this.held || this.grabbed) return;
 
-    if (!this._voicesOwned() && Array.isArray(a.voices)) {
-      const def = CHORDS[this.pose] || CHORDS.open;
-      const scaleIndex = clamp(Math.round(S.pitch * (SCALE.length - 1)), 0, SCALE.length - 1);
-      const midi = SCALE[scaleIndex];
-      const level = 0.10 + S.intensity * 0.48;
-      const gains = [1, 0.70, 0.52];
-      const pans = def.offsets.length <= 1 ? [0] : [-spread, 0, spread];
-      for (let i = 0; i < a.voices.length; i++) {
-        const offset = def.offsets[i];
-        if (offset === undefined) { a.setVoice?.(i, { on: false }); continue; }
-        a.setVoice?.(i, {
-          on: true,
-          freq: round(midiToFreq(midi + offset), 2),
-          level: round(level * (gains[i] ?? 0.4), 3),
-          pan: round(pans[i] || 0, 2),
-        });
-      }
-      this.note = { midi, freq: midiToFreq(midi + (def.offsets[0] || 0)), word: def.word };
-      // the second hand's relation rides on the free bed: an independent partner
-      // voice (COUNTERPOINT) or a locked, parallel one (BIND)
-      if (this.phase === 'home') this._applyPartner(a);
+    // Coarse movement remains playable, but it is now owned by one acoustic
+    // noun. No station may retune, filter, spatialise, or level another.
+    switch (this.station.id) {
+      case 'aperture': this._applyAperture(primary); break;
+      case 'space': this._applySpace(); break;
+      case 'spectrum': this._applySpectrum(primary); break;
+      case 'nodes': this._applyNodeField(); break;
     }
+  }
 
-    // motion strikes an accent, once per gesture, only while sounding
+  _applyNodeField() {
+    const a = this.audio;
+    if (!a || !Array.isArray(a.voices)) return;
+    const S = this.signals;
+    const def = CHORDS[this.pose] || CHORDS.open;
+    const scaleIndex = clamp(Math.round(S.pitch * (SCALE.length - 1)), 0, SCALE.length - 1);
+    const midi = SCALE[scaleIndex];
+    const level = 0.10 + S.intensity * 0.48;
+    const gains = [1, 0.70, 0.52];
+    const spread = this.observed.length >= 2 ? clamp(0.12 + S.span * 1.3) : 0.38;
+    const pans = def.offsets.length <= 1 ? [0] : [-spread, 0, spread];
+
+    for (let i = 0; i < a.voices.length; i++) {
+      const offset = def.offsets[i];
+      if (offset === undefined) {
+        a.setVoice?.(i, { on: false });
+        continue;
+      }
+      a.setVoice?.(i, {
+        on: true,
+        freq: round(midiToFreq(midi + offset), 2),
+        level: round(level * (gains[i] ?? 0.4), 3),
+        pan: round(pans[i] || 0, 2),
+      });
+    }
+    this.note = { midi, freq: midiToFreq(midi + (def.offsets[0] || 0)), word: def.word };
+    this._applyNodeRelation();
+    if (this.relation !== 'SOLO') this._applyPartner(a);
+
+    // A pitched accent belongs to NODES only. Motion in every other object
+    // changes that object and never introduces another note.
     if (this._now < this._accentUntil && !this._accentPlayed && a.engaged) {
       this._accentPlayed = true;
-      const p = a.strike?.(this.note.freq, 0.22 + S.intensity * 0.40);
-      if (p?.catch) p.catch(() => {});
+      const struck = a.strike?.(this.note.freq, 0.22 + S.intensity * 0.40);
+      if (struck?.catch) struck.catch(() => {});
     }
+  }
+
+  _applyNodeRelation() {
+    if (this.observed.length < 2) return;
+    const beat = round(1 + clamp(this.signals.span) * 15, 1);
+    this.values.nodes.beat = beat;
+    this.audio?.setBeatMode('binaural');
+    this.audio?.setBeat(beat);
   }
 
   // the partner voice the second hand drives. COUNTERPOINT: an independent line
@@ -557,7 +607,7 @@ export class HandProtocol {
       this.hoverProgress = 0;
       this._hoverSince = this._now;
       this.confidence = clamp(1 - nearest.distance / 0.35) * 0.45;
-      this.intention = 'THE FIELD FOLLOWS YOUR HAND';
+      this.intention = 'THE FIELD HOLDS WHILE YOU CHOOSE';
       this.phrase = 'MOVE INTO A STATION AND HOLD TO ENTER';
       return;
     }
@@ -584,12 +634,17 @@ export class HandProtocol {
     this.grabbed = false;
     this._grabLatch = false;
     this._wasGrabbed = false;
-    this.selectedNode = -1;
-    if (this.station.id === 'nodes') this._ensureNodes();
-    if (this.station.id === 'master' && this.audio?.voices) {
-      this._masterBase = this.audio.voices.map(v => v.level);
-      this.values.master.armed = false;
+    // the pinch that entered may not leave: it must release or move first
+    this._returnArmed = false;
+    if (via !== 'PINCH') {
+      this._fingerLatch = false;
+      this._fingerGripping = false;
+      this._gripFinger = null;
     }
+    this.selectedNode = -1;
+    this._bindRatio = null;
+    if (this.station.id === 'nodes') this._ensureNodes();
+
     this.recorder.markSegment(this._now);  // a new phrase segment begins here
     this.intention = `${via} - ${this.station.label}`;
     this.phrase = `${this.station.object} APPEARS - PINCH TO SHAPE, FIST TO HOLD`;
@@ -600,10 +655,17 @@ export class HandProtocol {
     this.stationIndex = -1;
     this.grabbed = false;
     this._grabLatch = false;
+    this._fingerLatch = false;
+    this._fingerGripping = false;
+    this._gripFinger = null;
+    // Returning does not re-address: the hand that swiped out is often still
+    // half-closed, and without this the next frame would throw it straight back
+    // into a station. The contact must open once before it can choose again.
+    this._addressArmed = false;
     this.selectedNode = -1;
     this.recorder.markSegment(this._now);  // releasing opens a fresh phrase segment
     this.intention = 'RELEASE - HOME';
-    this.phrase = 'THE SOUND HOLDS - PINCH A FINGER TO ADDRESS A FACET';
+    this.phrase = 'THE FIELD HOLDS - CHOOSE A STATION TO PLAY AGAIN';
   }
 
   // which finger meets the thumb, and how firmly (0..1). Needs real landmarks —
@@ -627,11 +689,23 @@ export class HandProtocol {
   // hand releases it. Returns true when it owns the frame.
   _updateFingerFacet(primary) {
     const grip = this._readFinger(primary);
-    if (!this._fingerLatch && grip.contact >= 0.68) this._fingerLatch = true;
+    // Finger contact addresses a facet only at HOME. Once a station is selected,
+    // every pinch shapes that noun until HOME is explicitly recalled.
+    if (this.phase !== 'home') {
+      if (this._fingerGripping && grip.contact < 0.55) {
+        this._fingerLatch = false;
+        this._fingerGripping = false;
+        this._gripFinger = null;
+      }
+      return false;
+    }
+    // an open contact re-arms the address after a return
+    if (grip.contact < 0.55) this._addressArmed = true;
+    if (!this._fingerLatch && this._addressArmed && grip.contact >= 0.68) this._fingerLatch = true;
     else if (this._fingerLatch && grip.contact < 0.55) this._fingerLatch = false;
     const gripping = this._fingerLatch && !!grip.finger;
     if (!gripping) {
-      if (this._fingerGripping) { this._fingerGripping = false; this._gripFinger = null; this.releaseHome(); }
+      if (this._fingerGripping) { this._fingerGripping = false; this._gripFinger = null; }
       return false;                       // hand open — let the fallback flow run
     }
     const facet = FINGER_FACET[grip.finger];
@@ -652,10 +726,7 @@ export class HandProtocol {
 
   _updatePlaying(primary) {
     if (this._updateHomeRelease(primary)) return;
-    const pinchHands = this.observed.filter(hand => hand.m.pinch > 0.62);
-    const raw = this.station.id === 'master'
-      ? (pinchHands.length >= 2 ? Math.min(...pinchHands.map(h => h.m.pinch)) : 0)
-      : primary.m.pinch;
+    const raw = primary.m.pinch;
     this.grabConfidence = raw;
     // pinch hysteresis: engage at 0.68, only release under 0.55, so jitter in
     // the contact does not chatter the grab
@@ -664,6 +735,7 @@ export class HandProtocol {
     this.grabbed = this._grabLatch && this.pose !== 'fist';
     if (this._updateFreeze(primary)) return;
     if (!this.grabbed && this._updateSwipe(primary)) return;
+    if (this._updateReturn(primary)) return;
     if (this.grabbed) {
       this.confidence = this.grabConfidence;
       this.intention = `SHAPE ${this.station.object}`;
@@ -671,11 +743,45 @@ export class HandProtocol {
     } else {
       this.confidence = Math.max(0.4, this.grabConfidence);
       this.intention = this.grabConfidence > 0.4 ? 'HOLD THE CONTACT TO SHAPE' : 'THE FIELD FOLLOWS - PINCH TO SHAPE';
-      this.phrase = this.station.id === 'master'
-        ? 'GUARDED - TWO PINCHES ARM THE SOURCE'
-        : `${this.station.label} FOLLOWS YOUR HAND - PINCH TO SHAPE IT`;
+      this.phrase = this.station.id === 'space' && this.observed.length < 2
+        ? 'HEIGHT SETS THE ROOM - A SECOND HAND ADDS ECHO AND WIDTH'
+        : this.station.label + ' FOLLOWS YOUR HAND - PINCH TO SHAPE IT';
     }
     this._wasGrabbed = this.grabbed;
+  }
+
+  // THE RETURN — one verb, released when you stop asking anything of it.
+  //
+  // A pinch means "hold this". Moving while pinched shapes the object; holding
+  // it still asks for nothing, so the instrument lets go all the way back to
+  // the constellation. Shaping always wins, because shaping moves.
+  //
+  // The pinch that entered a station cannot be the pinch that leaves it: the
+  // hand must either release once or move first, or entering would immediately
+  // start counting its way back out.
+  // THE RETURN — the pinky leaves, the index shapes.
+  //
+  // Timing and stillness both failed here: shaping and leaving shared a channel,
+  // so every version needed another guard (a two-hand stretch anchors one hand,
+  // and the anchor read as stillness). Two fingers cannot collide at all. The
+  // index keeps the precision grip because shaping is constant; the pinky is
+  // furthest from it, so a hard index pinch can never be mistaken for a return.
+  //
+  // Dominance, not proximity: _readFinger reports the STRONGEST contact, so a
+  // pinky curled alongside a working index is never the finger being read.
+  //
+  // The pinky that entered NODES may not be the pinky that leaves it — it must
+  // open once first, mirroring the gate that stops a still-closed hand
+  // re-addressing at HOME.
+  _updateReturn(primary) {
+    const grip = this._readFinger(primary);
+    const pinky = grip.finger === 'pinky' ? grip.contact : 0;
+    if (pinky < 0.55) this._returnArmed = true;   // opened — a later pinky leaves
+    if (!this._returnArmed || pinky < 0.68) return false;
+    this.confidence = pinky;
+    this.releaseHome();
+    this.intention = 'RETURN - HOME';
+    return true;
   }
 
   _updateHomeRelease(primary) {
@@ -701,7 +807,7 @@ export class HandProtocol {
       this.held = false;
       return false;
     }
-    this.held = true; // the continuous bed stops moving the sound
+    this.held = true; // the selected object stops moving the sound
     if (!this._fistSince) this._fistSince = this._now;
     const markProg = clamp((this._now - this._fistSince) / 0.65);
     const phraseProg = clamp((this._now - this._fistSince) / 1.5);
@@ -752,16 +858,21 @@ export class HandProtocol {
     this.marks.push(snapshot);
     if (this.marks.length > 8) this.marks.shift();
     this.intention = `STATE MARKED - ${this.station.label} ${this.marks.length}`;
-    this.phrase = 'A MARK YOU CAN RETURN TO - THE SOUND STILL HOLDS';
+    this.phrase = 'A MARK FILED FROM THIS STATE';
   }
 
+  // Swipe traverses sideways between objects. It is deliberately NOT the way
+  // out: every object reads vertical movement (APERTURE cutoff, SPACE room,
+  // SPECTRUM amplitude, NODES level), so a downward flick could not be told
+  // apart from ordinary play. The return lives in stillness instead.
   _updateSwipe(primary) {
     if (!this._lastPalm || this._now - this._lastSwipe < 0.75) return false;
+    if (this.pose === 'fist') return false;
     const dt = Math.max(1 / 120, this._now - this._lastPalm.t);
     const dx = primary.m.sx - this._lastPalm.x;
     const dy = primary.m.py - this._lastPalm.y;
     const vx = dx / dt;
-    if (Math.abs(vx) < 1.35 || Math.abs(dx) < Math.abs(dy) * 1.45 || this.pose === 'fist') return false;
+    if (Math.abs(vx) < 1.35 || Math.abs(dx) < Math.abs(dy) * 1.45) return false;
     this._lastSwipe = this._now;
     const direction = vx > 0 ? 1 : -1;
     this.enterStation(this.stationIndex + direction, direction > 0 ? 'NEXT' : 'PREVIOUS');
@@ -773,33 +884,45 @@ export class HandProtocol {
     switch (this.station.id) {
       case 'aperture': this._applyAperture(primary); break;
       case 'space': this._applySpace(); break;
-      case 'binaural': this._applyBinaural(); break;
       case 'spectrum': this._applySpectrum(primary); break;
       case 'nodes': this._applyNodes(primary); break;
-      case 'master': this._applyMaster(); break;
     }
   }
 
   _value(v, steps = 10) { return this.focused ? quantize(v, steps) : clamp(v); }
 
+  // THE IRIS — the hand IS the aperture. Closing the hand closes the filter and
+  // opening it opens: the gesture and the parameter are the same motion, which
+  // is what the lens was always called. Position carried the cutoff before, and
+  // position means nothing in particular.
+  //
+  // The range stops at 4200 Hz rather than 7480. This material has little energy
+  // above that, so the old top third of the travel was inaudible — a third of
+  // the gesture spent where nothing happens reads as a dead control.
   _applyAperture(primary) {
+    const openness = clamp((primary.m.openness - APERTURE_CLOSED) /
+      (APERTURE_OPEN - APERTURE_CLOSED));
     const x = this._value(primary.m.sx, 12);
-    const y = this._value(1 - primary.m.py, 12);
     const value = this.values.aperture;
-    value.cutoff = Math.round(220 * Math.pow(34, y));
+    value.cutoff = Math.round(180 * Math.pow(23, this._value(openness, 12)));
     value.resonance = round(0.7 + x * 6.2, 2);
-    value.drive = round(1.02 + primary.m.openness * 0.22, 2);
     this.audio?.setCutoff(value.cutoff);
     this.audio?.setResonance(value.resonance);
-    this.audio?.setDrive(value.drive);
     this.phrase = `IRIS ${value.cutoff} HZ - SHAPE Q ${value.resonance}`;
   }
 
+  // ROOM ONLY — never pitch, never partials. One hand already moves the room:
+  // height is its size. A second hand ADDS dimensions (echo and width) rather
+  // than being the only way to hear anything happen.
   _applySpace() {
     if (this.observed.length < 2) {
-      this.grabbed = false;
-      this.confidence = 0.42;
-      this.phrase = 'SPACE FOLLOWS ONE HAND - A SECOND HAND SETS THE ROOM';
+      const primary = this.primary;
+      if (!primary) return;
+      const height = this._value(1 - primary.m.py, 10);
+      const value = this.values.space;
+      value.chamber = round(0.08 + height * 0.82);
+      this.audio?.setChamber(value.chamber);
+      this.phrase = `ROOM ${Math.round(value.chamber * 100)} - A SECOND HAND ADDS ECHO AND WIDTH`;
       return;
     }
     const [a, b] = this.observed;
@@ -816,27 +939,6 @@ export class HandProtocol {
     this.phrase = `ROOM ${Math.round(value.chamber * 100)} - ECHO ${Math.round(value.echo * 100)} - WIDTH ${Math.round(value.spread * 100)}`;
   }
 
-  _applyBinaural() {
-    if (this.observed.length < 2) {
-      this.grabbed = false;
-      this.confidence = 0.42;
-      this.phrase = 'BINAURAL FOLLOWS ONE HAND - A SECOND HAND SETS THE BEAT';
-      return;
-    }
-    const [a, b] = this.observed;
-    const span = clamp(Math.hypot(a.m.sx - b.m.sx, a.m.py - b.m.py) / 0.72);
-    const height = clamp(1 - (a.m.py + b.m.py) / 2);
-    const beatRaw = 1 + span * 15;
-    const scaleIndex = Math.round(this._value(height, SCALE.length - 1) * (SCALE.length - 1));
-    const value = this.values.binaural;
-    value.beat = round(this.focused ? Math.round(beatRaw * 2) / 2 : beatRaw, 1);
-    value.carrier = round(midiToFreq(SCALE[scaleIndex]));
-    this.audio?.setBeatMode('binaural');
-    this.audio?.setBeat(value.beat);
-    this.audio?.setVoice(0, { on: true, freq: value.carrier });
-    this.phrase = `TWIN FIELD ${value.beat.toFixed(1)} HZ - CARRIER ${value.carrier.toFixed(1)} HZ`;
-  }
-
   _applySpectrum(primary) {
     const index = Math.round(this._value(primary.m.sx, 11) * 11);
     const amplitude = round(this._value(1 - primary.m.py, 20));
@@ -850,10 +952,13 @@ export class HandProtocol {
   _ensureNodes() {
     if (this.nodes.length) return;
     const voices = this.audio?.voices || [];
+    // Spread wide enough to be told apart by hand. Grabbing a node moves it to
+    // the hand, so a tight constellation collapses into an unpickable cluster
+    // after a few gestures; starting far apart keeps them addressable.
     this.nodes = [0, 1, 2].map((index) => ({
       index,
-      x: 0.34 + index * 0.16,
-      y: 0.48 + (index === 1 ? -0.10 : 0.08),
+      x: 0.22 + index * 0.28,
+      y: 0.44 + (index === 1 ? -0.16 : 0.14),
       freq: voices[index]?.freq || midiToFreq(SCALE[7 + index * 3]),
       level: voices[index]?.level || [0.44, 0.25, 0.16][index],
     }));
@@ -861,14 +966,15 @@ export class HandProtocol {
 
   _applyNodes(primary) {
     this._ensureNodes();
-    if (!this._wasGrabbed || this.selectedNode < 0) {
-      let best = 0, distance = Infinity;
-      this.nodes.forEach((node, index) => {
-        const d = Math.hypot(node.x - primary.m.sx, node.y - primary.m.py);
-        if (d < distance) { best = index; distance = d; }
-      });
-      this.selectedNode = best;
-    }
+    // The finger names the voice. Aiming at one of three drifting points with a
+    // jittery pointer was never going to feel fluid — no amount of stickiness
+    // fixes a pointing task. Grabbing one moved it to the hand, so a few
+    // gestures collapsed the constellation into an unpickable cluster.
+    // Addressing removes the problem instead of damping it.
+    const grip = this._readFinger(primary);
+    const addressed = grip.contact >= 0.68 ? NODE_FINGER[grip.finger] : undefined;
+    if (addressed !== undefined) this.selectedNode = addressed;
+    else if (this.selectedNode < 0) this.selectedNode = 0;   // never unaddressed
     const node = this.nodes[this.selectedNode];
     node.x = this._value(primary.m.sx, 20);
     node.y = this._value(primary.m.py, 20);
@@ -882,27 +988,10 @@ export class HandProtocol {
       level: node.level,
       pan: round((node.x - 0.5) * 1.7),
     });
+    this.note = { midi: SCALE[scaleIndex], freq: node.freq, word: 'NODE' };
+    this._applyNodeRelation();
+    if (this.relation !== 'SOLO') this._applyPartner(this.audio);
     this.phrase = `NODE ${node.index + 1} - ${node.freq.toFixed(1)} HZ - BODY ${Math.round(node.level * 100)}`;
-  }
-
-  _applyMaster() {
-    const pinched = this.observed.filter(hand => hand.m.pinch > 0.68);
-    if (pinched.length < 2) {
-      this.values.master.armed = false;
-      this.grabbed = false;
-      this.confidence = 0.48;
-      this.phrase = 'MASTER GUARDED - TWO PINCHES REQUIRED';
-      return;
-    }
-    this.values.master.armed = true;
-    const height = this._value(1 - pinched.reduce((sum, hand) => sum + hand.m.py, 0) / pinched.length, 20);
-    const level = round(0.20 + height * 0.80);
-    this.values.master.level = level;
-    this.audio?.voices?.forEach((voice, index) => {
-      const base = this._masterBase[index] ?? voice.level;
-      this.audio.setVoice(index, { level: round(Math.max(0.02, base) * level, 3) });
-    });
-    this.phrase = `SOURCE ARMED - MASTER ${Math.round(level * 100)}`;
   }
 
   // ---- the four-layer feedback (contract §9) ----
@@ -915,14 +1004,12 @@ export class HandProtocol {
     switch (st.id) {
       case 'aperture': return { object: 'APERTURE · FILTER IRIS', param: `IRIS ${v.cutoff} HZ · Q ${v.resonance}` };
       case 'space':    return { object: 'SPACE · ROOM', param: `ROOM ${Math.round(v.chamber * 100)} · ECHO ${Math.round(v.echo * 100)}` };
-      case 'binaural': return { object: 'BINAURAL · TWIN FIELD', param: `BEAT ${v.beat.toFixed(1)} HZ` };
       case 'spectrum': return { object: `SPECTRUM · PARTIAL ${v.partial}`, param: `AMPLITUDE ${Math.round(v.amplitude * 100)}` };
       case 'nodes': {
         const n = this.selectedNode >= 0 ? this.nodes[this.selectedNode] : null;
         return { object: `NODES · N${(this.selectedNode >= 0 ? this.selectedNode : 0) + 1}`,
                  param: n ? `${n.freq.toFixed(1)} HZ · BODY ${Math.round(n.level * 100)}` : 'SELECT A NODE' };
       }
-      case 'master':   return { object: 'MASTER · SOURCE', param: v.armed ? `LEVEL ${Math.round(v.level * 100)}` : 'GUARDED' };
       default:         return { object: st.label, param: '—' };
     }
   }
@@ -944,9 +1031,9 @@ export class HandProtocol {
         object = `${st.label} · ${st.object}`;
         param = `HOLD ${Math.round(this.hoverProgress * 100)}%`;
       } else {
-        gesture = 'MOVE';
-        object = `${this.note.word} · ${noteName(this.note.midi)}`;
-        param = `BRIGHT ${Math.round(260 * Math.pow(28, clamp(this.signals.brightness)))} HZ`;
+        gesture = 'READY';
+        object = 'FIELD HOLDS';
+        param = 'ENTER A STATION';
       }
     } else {
       const sf = this._stationFeedback();
@@ -994,7 +1081,7 @@ export class HandProtocol {
     const params = {
       cutoff: a?.cutoff ?? this.values.aperture.cutoff,
       resonance: a?.resonance ?? this.values.aperture.resonance,
-      drive: a?.drive ?? this.values.aperture.drive,
+      drive: a?.drive ?? 1.15,
       chamber: a?.chamber ?? this.values.space.chamber,
       echo: a?.echo ?? this.values.space.echo,
       spread: a?.suiteSpread ?? this.values.space.spread,

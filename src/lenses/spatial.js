@@ -72,6 +72,27 @@ export default {
     ctx.lineWidth = 1;
     ctx.font = '9px "IBM Plex Mono", monospace';
 
+    // the room the sources sit in — the chamber made a place. The wall's ink
+    // IS the wet level (a dry field has almost no wall), and the room is
+    // named by its impulse. Anticipates rooms; draws only what sounds.
+    if (a.chamber > 0.01) {
+      const room = { x: 16, y: 16, w: w - 32, h: h - 52 };
+      const wallInk = 0.04 + 0.22 * a.chamber;
+      ctx.strokeStyle = wash(PIG.smoke, wallInk);
+      ctx.strokeRect(room.x, room.y, room.w, room.h);
+      // a wall too narrow to carry its engraving is left bare
+      ctx.fillStyle = wash(PIG.smoke, Math.min(0.6, wallInk + 0.18));
+      ctx.textAlign = 'right';
+      const roomLabel = `${(a.chamberIR || 'synth').toUpperCase()} ROOM · WET ${a.chamber.toFixed(2)}`;
+      if (ctx.measureText(roomLabel).width < room.w - 20)
+        ctx.fillText(roomLabel, room.x + room.w - 10, room.y + 14);
+      if (a.echo > 0.01) {
+        const echoLabel = `ECHO ${a.echo.toFixed(2)} · ${Math.round(a.echoTime * 1000)} MS`;
+        if (ctx.measureText(echoLabel).width < room.w - 20)
+          ctx.fillText(echoLabel, room.x + room.w - 10, room.y + room.h - 8);
+      }
+    }
+
     // depth rings — equal-proximity contours, swelling faintly with breath
     for (let k = 1; k <= 3; k++) {
       const rr = R * (k / 3) + s.breath.value * 2.5;
@@ -122,6 +143,20 @@ export default {
       const size = 2.5 + 2.5 * Math.min(1, Math.max(0, (420 - src.freq) / 380));
       star(ctx, x, y, size, src.col,
         (0.25 + 0.75 * Math.min(1, src.level * 1.6)) * glow);
+
+      // the echo: each return is the same source, later and darker, further
+      // down its own ray — the spacing is the delay, the decay the feedback
+      if (a.echo > 0.01 && src.level > 0.02) {
+        const dxu = x - cx, dyu = y - cy;
+        const dl = Math.hypot(dxu, dyu) || 1;
+        const step = 26 * (a.echoTime / 0.375);
+        for (let k = 1; k <= 2; k++) {
+          const fade = Math.pow(a.echo / 0.6, 0.7) * Math.pow(0.55, k - 1) * 0.5;
+          star(ctx, x + (dxu / dl) * step * k, y + (dyu / dl) * step * k,
+            size * 0.7, src.col,
+            (0.2 + 0.6 * Math.min(1, src.level * 1.5)) * glow * fade);
+        }
+      }
 
       if (sources.length <= 8 && (src.kind !== 'suite' || a.suiteActive)) {
         const p = src.kind === 'bank' ? src.panSet : src.pan;

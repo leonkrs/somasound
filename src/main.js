@@ -4,6 +4,7 @@
 // mid-flight (Manifesto §05, Law 5).
 
 import { AudioEngine } from './engine/audio.js';
+import { AudioInputController } from './audio-input.js';
 import { BreathClock } from './engine/breath.js';
 import { SuiteEngine, SUITES } from './engine/suites.js';
 import { Arranger } from './engine/arrange.js';
@@ -15,12 +16,16 @@ import { EXPERIENCES } from './experiences.js';
 import { PROVENANCE } from './provenance.js';
 import { encodeWav } from './util/wav.js';
 import { makeZip } from './util/zip.js';
-import { decodeToken, filePlate, downloadPlate } from './engine/record.js';
+import { decodeToken, filePlate } from './engine/record.js';
 import { sealMoment, openMoment, EngineMismatch, momentLink, momentTokenFromURL, ENGINE } from './engine/moment.js';
 import { BANKS as PANDORA_BANKS, derive as pandoraDerive, resolve as pandoraResolve, mintSeed as pandoraSeed } from './engine/pandora.js';
 import { BREATH_PLANS } from './engine/breathplans.js';
 import { getSession, saveSession } from './library.js';
 import { buildControls } from './ui/controls.js';
+import { buildInstrumentDepth } from './ui/instrument-depth.js';
+import { mountSpine } from './ui/spine.js';
+import { PLAYED as PLAYED_INSTRUMENTS, current as playedCurrent, set as playedSet } from './played.js';
+import { catalogueFieldPresentation, clampRailWidth } from './ui/library-flow.js';
 import { PIG, wash } from './lenses/common.js';
 
 import field from './lenses/field.js';
@@ -35,21 +40,32 @@ import consolelens from './lenses/console.js';
 import cyclelens from './lenses/cyclelens.js';
 import chainlens from './lenses/chainlens.js';
 import spatiallens from './lenses/spatial.js';
-import handmadelens from './lenses/handmade.js';
+import handmadelens, { handProtocol } from './lenses/handmade.js';
 import { CycleEngine } from './engine/cycle.js';
 import { StateEngine } from './engine/state.js';
 import { bus, WRITERS } from './core/bus.js';
 import { FieldStore } from './core/store.js';
 import { mountFooter } from './ui/truth/footer.js';
 import { mountEntrance } from './entrance/entrance.js';
+import {
+  deliver, getLaunchDocument, isDesktop, listenForOpenDocument,
+  normaliseNativeError, revealInFileManager,
+} from './platform.js';
+import { LaunchDocumentDeduper, SomaDocumentService } from './documents.js';
+import { RecentSessions } from './recent.js';
+import { RecoveryService, recoveryDecision } from './recovery.js';
+import { mountFeatureLinks } from './features.js';
 
 const LENSES = [
   field, topology, orbital, cymatics, neural, magnetic, breathlens,
   specimen, consolelens, cyclelens, chainlens, spatiallens, handmadelens,
 ];
 
+mountFeatureLinks();
+
 // ---------- state ----------
 const audio = new AudioEngine();
+const inputController = new AudioInputController(audio);
 const breath = new BreathClock();
 const suite = new SuiteEngine(audio);
 const arranger = new Arranger(audio, suite);
@@ -57,6 +73,37 @@ const seance = new SeanceEngine({ audio, suite, arranger, breath });
 const cycle = new CycleEngine(audio, suite);
 const stateEngine = new StateEngine(); // the closed loop — off until ADAPTIVE
 const pokes = []; // { x, y, age } in aperture pixels
+const recentSessions = new RecentSessions();
+const launchDeduper = new LaunchDocumentDeduper();
+let documentService = null;
+let recoveryService = null;
+let instrumentUi = null;
+
+function showDesktopStatus(message, kind = 'info', hold = 4200, action = null) {
+  const status = document.getElementById('desktop-status');
+  if (!status) return;
+  status.textContent = '';
+  const span = document.createElement('span');
+  span.textContent = message;
+  status.appendChild(span);
+  // an optional affordance — e.g. SHOW IN FOLDER on a filed take
+  if (action?.label) {
+    const btn = document.createElement('button');
+    btn.className = 'ds-action';
+    btn.textContent = action.label;
+    btn.addEventListener('click', () => { try { action.onClick?.(); } catch { /* the affordance is best-effort */ } });
+    status.appendChild(btn);
+  }
+  status.dataset.kind = kind;
+  status.hidden = false;
+  clearTimeout(showDesktopStatus.timer);
+  if (hold) showDesktopStatus.timer = setTimeout(() => { status.hidden = true; }, hold);
+}
+
+function showOperationError(error, fallback) {
+  const normal = normaliseNativeError(error, fallback);
+  showDesktopStatus(normal.message || fallback, 'error', 7000);
+}
 
 // ---------- the FieldState store: single writer, the contract's spine ----------
 // The store owns FieldState; anything that would shape a parameter publishes an
@@ -202,6 +249,47 @@ window.addEventListener('resize', resize);
   });
 }
 
+// The left rail is a reading instrument too: let long lens names breathe without
+// taking permanent space from the aperture. Width is local presentation state.
+{
+  const grip = document.getElementById('lens-grip');
+  const rail = document.getElementById('lens-rail');
+  const key = 'somatone.lensRailWidth';
+  const min = 128, max = 360, fallback = 168;
+  let saved = fallback;
+  try { saved = clampRailWidth(localStorage.getItem(key), min, max, fallback); } catch { /* use fallback */ }
+  rail.style.flexBasis = `${saved}px`;
+  let dragging = false;
+  const apply = value => {
+    rail.style.flexBasis = `${clampRailWidth(value, min, max, fallback)}px`;
+    resize();
+  };
+  const storeWidth = () => {
+    try { localStorage.setItem(key, String(Math.round(rail.getBoundingClientRect().width))); }
+    catch { /* the rail still resizes for this run */ }
+  };
+  grip.addEventListener('pointerdown', e => {
+    dragging = true;
+    grip.classList.add('dragging');
+    try { grip.setPointerCapture(e.pointerId); } catch { /* capture is a nicety */ }
+  });
+  grip.addEventListener('pointermove', e => { if (dragging) apply(e.clientX); });
+  grip.addEventListener('pointerup', e => {
+    dragging = false;
+    grip.classList.remove('dragging');
+    storeWidth();
+    try { grip.releasePointerCapture(e.pointerId); } catch { /* same */ }
+  });
+  grip.addEventListener('dblclick', () => { apply(fallback); storeWidth(); });
+  grip.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const delta = e.key === 'ArrowLeft' ? -16 : 16;
+    apply(rail.getBoundingClientRect().width + delta);
+    storeWidth();
+  });
+}
+
 // ---------- lens rail ----------
 const lensList = document.getElementById('lens-list');
 // L·06 MAGNETIC is folded into ORBITAL as POLARITY (contract §3) — it keeps its
@@ -212,7 +300,7 @@ const lensBtns = LENSES.map((l, i) => {
   if (l.id === HIDDEN_LENS) return null; // folded — no door
   const b = document.createElement('button');
   b.className = 'lens-item' + (i === 0 ? ' active' : '')
-    + (l.id === 'L·09' ? ' lens-console' : ''); // the console stays live under the lock
+    + (l.id === 'L·09' ? ' lens-console' : '');
   b.innerHTML = `<span class="li-id">${l.id}</span><span class="li-name">${l.name}</span>`;
   b.addEventListener('click', () => setLens(i));
   lensList.appendChild(b);
@@ -237,8 +325,12 @@ function setLens(i) {
   // a lens may declare its epistemic tier — appended to the measure line
   const prov = LENSES[i].provenance ? ` · ${PROVENANCE[LENSES[i].provenance].tag}` : '';
   document.getElementById('lens-caption-measure').textContent = LENSES[i].measure + prov;
+  // an observe-only lens states it (a poke still excites; nothing here shapes)
+  document.getElementById('lens-caption-observed').hidden =
+    typeof LENSES[i].onPointer === 'function';
   truthFooter.set(LENSES[i].id);        // the epistemic footer follows the lens
   polarityStub.hidden = LENSES[i].id !== 'L·03'; // POLARITY lives inside ORBITAL
+  instrumentUi?.setContext(LENSES[i], LENSES[i].instrumentContext);
 }
 
 // ---------- the truth-status footer (contract §1) ----------
@@ -269,6 +361,18 @@ polarityStub.querySelector('#pol-coupling').addEventListener('input', (e) => {
 const engageBtn = document.getElementById('engage');
 const engageLabel = document.getElementById('engage-label');
 let pendingSession = null; // a session armed by a library link, run on first ENGAGE
+// STANDBY wipes the record of a performance that is no longer sounding: the
+// state marks, the handprint, and the pokes. The camera and the selected object
+// are left alone — the operator did not ask to leave HANDMADE, only to stop.
+function clearPerformanceTrace() {
+  try {
+    handProtocol.marks.length = 0;
+    handProtocol.recorder.clearTrace();
+    handProtocol.resetPresence();
+  } catch { /* the lens may never have been opened */ }
+  pokes.length = 0;
+}
+
 function toggleEngage() {
   // arriving from the library: the first ENGAGE is the gesture that both
   // resumes audio and launches the session, all at once
@@ -282,22 +386,42 @@ function toggleEngage() {
     if (seance.active) seance.end();
     audio.standby();
     engageBtn.dataset.state = 'standby';
-    engageLabel.textContent = 'ENGAGE';
+    engageLabel.textContent = 'STANDBY';   // the STATE block reads status, not a verb
     sessionStart = null;
+    // standby returns the glass to a virgin state: the marks and the handprint
+    // of the last performance are the record of a sounding field, and there is
+    // no sounding field any more.
+    clearPerformanceTrace();
   } else {
     audio.engage();
     engageBtn.dataset.state = 'engaged';
-    engageLabel.textContent = 'STANDBY';
+    engageLabel.textContent = 'PLAYING';
     markSessionStart();
   }
+  refreshCatalogueFieldState();
 }
 engageBtn.addEventListener('click', toggleEngage);
+
+// a played note IS the gesture — bring the instrument up on the first key/MIDI
+// note and reflect it in the transport, so no one has to arm STANDBY to play.
+function ensureEngaged() {
+  if (audio.engaged) return;
+  if (pendingSession) { toggleEngage(); return; }   // a staged session launches instead
+  audio.engage();
+  engageBtn.dataset.state = 'engaged';
+  engageLabel.textContent = 'PLAYING';
+  markSessionStart();
+  refreshCatalogueFieldState();
+}
 
 // ---------- the one-tap door ----------
 // an experience configures the whole instrument around a binaural beat
 // and plays. Reuses existing setters only; deterministic, plate-able.
-function startExperience(exp) {
+function startExperience(exp, catalogueSession = null) {
   if (seance.active) seance.end();
+  setMode('session', catalogueSession || getSession(`xp-${exp.id}`) || {
+    name: exp.name, code: 'EXPERIENCE', meta: `${exp.band} · ${exp.carrier} HZ`, kind: 'experience', ref: exp.id,
+  });
   resetBench(exp.carrier);             // a preset sounds the same wherever the bench was left
   audio.setBeat(exp.beat);
   audio.setShimmer(0);                 // cold ground — no airy top at the threshold
@@ -320,8 +444,9 @@ function startExperience(exp) {
 function ceremonialStart() {
   audio.engage(2.6);
   engageBtn.dataset.state = 'engaged';
-  engageLabel.textContent = 'STANDBY';
+  engageLabel.textContent = 'PLAYING';
   markSessionStart();
+  refreshCatalogueFieldState();
 }
 
 // the solemn close: a low tone, a slow fade — the field is let go
@@ -329,8 +454,9 @@ function ceremonialStop() {
   audio.bell(196.00, 0, 0.12);
   audio.standby(2.4);
   engageBtn.dataset.state = 'standby';
-  engageLabel.textContent = 'ENGAGE';
+  engageLabel.textContent = 'STANDBY';
   sessionStart = null;
+  refreshCatalogueFieldState();
 }
 
 // the session clock — mm:ss since the current session opened
@@ -348,24 +474,70 @@ function tickSessionClock() {
     `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 }
 
-// ---------- MODES: instrument (free) vs session (locked) ----------
-// A session binds the instrument to one saved state. In SESSION mode the
-// rig freezes — the controls rail and the lens rail grey out — except the
-// CONSOLE (L·09): the operator can shape within the piece, never rewire it.
-const CONSOLE_LENS = 8;
+// ---------- MODES: free instrument vs named catalogue field ----------
+// A catalogue field is a reproducible base, not a prison. Its name and state
+// remain visible while every observational lens stays available.
 const sessionBadge = document.getElementById('session-badge');
 const sessionBadgeName = document.getElementById('session-badge-name');
+const sessionBadgeMeta = document.getElementById('session-badge-meta');
+const sessionBadgeState = document.getElementById('session-badge-state');
 const exitSessionBtn = document.getElementById('exit-session');
 let mode = 'instrument';
+let activeCatalogueSession = null;
+let catalogueAdapted = false;
+let freeInstrumentSnapshot = null;
 
-function setMode(next, name) {
-  mode = next;
-  const locked = next === 'session';
-  document.body.classList.toggle('session-locked', locked);
-  sessionBadge.hidden = !locked;
-  exitSessionBtn.hidden = !locked;
-  if (locked && name) sessionBadgeName.textContent = name;
+// The ribbon is a label, not a mode: hiding it never touches the field. The
+// choice is remembered, so an operator who wants the glass clear keeps it clear.
+const badgeHideBtn = document.getElementById('session-badge-hide');
+const badgeShowBtn = document.getElementById('session-badge-show');
+const RIBBON_KEY = 'somatone.fieldRibbonHidden';
+let ribbonHidden = localStorage.getItem(RIBBON_KEY) === '1';
+function setRibbonHidden(hidden) {
+  ribbonHidden = hidden;
+  try { localStorage.setItem(RIBBON_KEY, hidden ? '1' : '0'); } catch { /* private mode */ }
+  refreshCatalogueFieldState();
 }
+badgeHideBtn?.addEventListener('click', () => setRibbonHidden(true));
+badgeShowBtn?.addEventListener('click', () => setRibbonHidden(false));
+
+function refreshCatalogueFieldState() {
+  const state = catalogueFieldPresentation({
+    session: activeCatalogueSession,
+    pending: !!pendingSession,
+    engaged: !!audio.engaged,
+    adapted: catalogueAdapted,
+  });
+  sessionBadge.hidden = !state.visible || ribbonHidden;
+  exitSessionBtn.hidden = !state.visible;
+  if (badgeShowBtn) badgeShowBtn.hidden = !state.visible || !ribbonHidden;
+  if (!state.visible) return;
+  sessionBadgeName.textContent = state.name;
+  sessionBadgeMeta.textContent = state.meta ? ` · ${state.meta}` : '';
+  sessionBadgeState.textContent = `${state.phase} · ${state.guidance}`;
+  sessionBadgeState.dataset.phase = state.phase.toLowerCase();
+}
+
+function setMode(next, session = null) {
+  const previousMode = mode;
+  mode = next;
+  const catalogue = next === 'session';
+  if (catalogue && previousMode !== 'session') freeInstrumentSnapshot = captureRecipe();
+  if (!catalogue || session) catalogueAdapted = false;
+  activeCatalogueSession = catalogue
+    ? (typeof session === 'string' ? { name: session } : session || activeCatalogueSession)
+    : null;
+  document.body.classList.toggle('catalogue-field', catalogue);
+  refreshCatalogueFieldState();
+}
+
+// Shaping never mutates the catalogue object. It creates a visibly declared
+// departure from that reproducible base; future sealing can encode the delta.
+bus.subscribe('field/updated', () => {
+  if (mode !== 'session' || pendingSession || !activeCatalogueSession) return;
+  catalogueAdapted = true;
+  refreshCatalogueFieldState();
+});
 
 // a session must sound identical every time, on every machine — whatever
 // the bench was doing before (waves, extra voices, figuration, the painted
@@ -391,13 +563,12 @@ function resetBench(carrier = 136.10) {
 
 // configure the engine for a session and engage — always called inside a
 // user gesture (first ENGAGE), so the audio context resumes with it.
-// The session keeps its own face (its lens); the console stays reachable
-// through the lock for shaping.
+// The session keeps its own suggested face, but every lens stays reachable.
 function launchSession(session) {
-  setMode('session', session.name);
+  setMode('session', session);
   if (session.kind === 'experience') {
     const exp = EXPERIENCES.find(e => e.id === session.ref);
-    if (exp) startExperience(exp); // configures + engages + sets its lens
+    if (exp) startExperience(exp, session); // configures + engages + sets its lens
   } else if (session.kind === 'seance') {
     if (seance.active) seance.end();
     seanceCtl.state.protocolId = session.ref;
@@ -442,13 +613,14 @@ function launchSession(session) {
   rebuildControls();
   engageBtn.dataset.state = 'engaged';
   engageLabel.textContent = 'STANDBY';
+  refreshCatalogueFieldState();
 }
 
-// arm a session from a library link: locked and named, waiting for ENGAGE.
-// The instrument arrives out of the void — the name first, then the rack.
+// Arm a field from the Library without starting sound. The name arrives first;
+// ENGAGE is still the explicit gesture that lets the field sound.
 function armSession(session) {
   pendingSession = session;
-  setMode('session', session.name);
+  setMode('session', session);
   roSession.textContent = session.name;
   const veil = document.createElement('div');
   veil.id = 'arrival';
@@ -457,20 +629,23 @@ function armSession(session) {
   document.body.appendChild(veil);
   requestAnimationFrame(() => veil.classList.add('off'));
   setTimeout(() => veil.remove(), 4200);
-  enterChamber(session.name); // a library link arrives as a room, not a rack
 }
 
 function exitSession() {
+  const restore = freeInstrumentSnapshot;
   pendingSession = null;
   if (seance.active) seance.end();
   audio.standby();
   exitChamber();
   setMode('instrument');
+  if (restore) applyRecipe(restore);
+  freeInstrumentSnapshot = null;
   engageBtn.dataset.state = 'standby';
   engageLabel.textContent = 'ENGAGE';
   sessionStart = null;
 }
 exitSessionBtn.addEventListener('click', exitSession);
+document.getElementById('session-release').addEventListener('click', exitSession);
 
 // ---------- CHAMBER MODE: the doorway ----------
 // The field alone. Only what a listener needs: ENGAGE, the timer, one
@@ -495,9 +670,17 @@ function cutoffToVeil(c) {
   return Math.min(100, Math.max(0, 100 * Math.log(Math.max(500, c) / 500) / Math.log(5000 / 500)));
 }
 
+const stanceInstrumentBtn = document.getElementById('stance-instrument');
+function syncStance(observing) {
+  enterChamberBtn.classList.toggle('active', observing);
+  enterChamberBtn.setAttribute('aria-pressed', String(observing));
+  stanceInstrumentBtn?.classList.toggle('active', !observing);
+  stanceInstrumentBtn?.setAttribute('aria-pressed', String(!observing));
+}
 function enterChamber(name) {
   inChamber = true;
   document.body.classList.add('chamber');
+  syncStance(true);
   chamberBar.hidden = false;
   if (name) chamberName.textContent = name;
   chamberVeil.value = String(Math.round(cutoffToVeil(audio.cutoff)));
@@ -507,6 +690,7 @@ function enterChamber(name) {
 function exitChamber() {
   inChamber = false;
   document.body.classList.remove('chamber');
+  syncStance(false);
   chamberBar.hidden = true;
   requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
 }
@@ -524,8 +708,14 @@ chamberVeil.addEventListener('input', e =>
     WRITERS.SHELL));
 chamberEngageBtn.addEventListener('click', () => { engageBtn.click(); setTimeout(syncChamber, 30); });
 chamberBenchBtn.addEventListener('click', exitChamber);
-enterChamberBtn.addEventListener('click', () =>
-  enterChamber(mode === 'session' ? sessionBadgeName.textContent : 'CHAMBER'));
+// the stance switch near the world: INSTRUMENT returns to the bench, OBSERVE holds it
+stanceInstrumentBtn?.addEventListener('click', () => { if (inChamber) exitChamber(); });
+enterChamberBtn.addEventListener('click', () => {
+  if (inChamber) { exitChamber(); return; }
+  enterChamber(mode === 'session'
+    ? sessionBadgeName.textContent
+    : `${LENSES[active].id} · ${LENSES[active].name}`);
+});
 chamberSeal.addEventListener('click', async () => {
   const r = captureRecipe();
   r.name = chamberName.textContent || 'SEALED MOMENT';
@@ -587,9 +777,9 @@ function applyPandoraField(r) {
 function generateRoom(intention) {
   const bank = PANDORA_BANKS[intention];
   if (!bank) return false;
+  setMode('session', { name: bank.label, code: 'GENERATED FIELD', meta: intention.toUpperCase() });
   const d = pandoraDerive(intention, pandoraSeed());
   applyPandoraField(pandoraResolve(d, bank.intention));
-  setMode('session', bank.label);
   roSession.textContent = bank.label;
   enterChamber(`${bank.label} · ${d.seedHex.slice(0, 4)}`);
   return true;
@@ -599,6 +789,7 @@ function generateRoom(intention) {
 function startBreath(id) {
   const p = BREATH_PLANS.find(x => x.id === id);
   if (!p) return false;
+  setMode('session', { name: p.name, code: 'BREATH FIELD', meta: p.breath.label || '' });
   const f = p.field;
   resetBench(f.carrier);
   [0, 1, 2].forEach(i => audio.setVoice(i, { on: false, wave: 'prophet' }));
@@ -613,7 +804,6 @@ function startBreath(id) {
   audio.ambienceClear();
   breath.setRatio(p.breath.inhale, p.breath.hold, p.breath.exhale);
   setLens(6); // L·07 BREATH — the visual pacer leads the practice
-  setMode('session', p.name);
   roSession.textContent = p.name;
   enterChamber(`BREATH · ${p.name}`);
   return true;
@@ -625,28 +815,121 @@ const sessionNameInput = document.getElementById('session-name');
 const sessionSaveStatus = document.getElementById('session-save-status');
 document.getElementById('save-session').addEventListener('click', () => {
   sessionSaveStatus.textContent = '';
-  sessionNameInput.value = '';
+  sessionNameInput.value = documentService?.current?.title || '';
   sessionDrawer.hidden = false;
+  renderRecentSessions();
   sessionNameInput.focus();
 });
 document.getElementById('session-save-cancel').addEventListener('click', () => {
   sessionDrawer.hidden = true;
 });
-function doSaveSession() {
+async function doSaveSession(saveAs = false) {
   const name = sessionNameInput.value.trim();
   if (!name) { sessionSaveStatus.textContent = 'a session needs a name'; return; }
-  saveSession({
-    id: `usr-${Date.now()}`, kind: 'recipe', name,
-    tier: 'operator', template: 'operator state', meta: '',
-    note: '', recipe: captureRecipe(), created: new Date().toISOString(),
-  });
-  sessionDrawer.hidden = true;
-  sessionSaveStatus.textContent = '';
+  sessionSaveStatus.textContent = 'filing the session…';
+  try {
+    const result = saveAs ? await documentService.saveAs(name) : await documentService.save(name);
+    if (result.cancelled) {
+      sessionSaveStatus.textContent = 'SAVE DISMISSED';
+      return;
+    }
+    const libraryId = `usr-${Date.now()}`;
+    saveSession({
+      id: libraryId, kind: 'recipe', name,
+      tier: 'operator', template: 'operator state', meta: '',
+      note: '', recipe: captureRecipe(), created: new Date().toISOString(),
+    });
+    recoveryService.successfulSave(documentService.lastExplicitSavedAt);
+    const actual = result.saved.name || name;
+    if (!isDesktop()) {
+      recentSessions.remove(actual);
+      recentSessions.record({
+        title: name, reference: `library:${libraryId}`, name: actual,
+        lastOpened: Date.now(), lastSaved: documentService.lastExplicitSavedAt,
+      });
+    }
+    showDesktopStatus(result.saved.renamed ? `FILED AS ${actual} — THE NAME WAS ALREADY IN USE` : `FILED · ${actual}`, 'ok');
+    sessionDrawer.hidden = true;
+    sessionSaveStatus.textContent = '';
+  } catch (error) {
+    sessionSaveStatus.textContent = normaliseNativeError(error, 'The session could not be saved.').message;
+    showOperationError(error, 'The session could not be saved.');
+  }
 }
-document.getElementById('session-save-ok').addEventListener('click', doSaveSession);
+document.getElementById('session-save-ok').addEventListener('click', () => void doSaveSession(false));
+document.getElementById('session-save-as').addEventListener('click', () => void doSaveSession(true));
 sessionNameInput.addEventListener('keydown', e => {
-  if (e.key === 'Enter') doSaveSession();
+  if (e.key === 'Enter') void doSaveSession(false);
   e.stopPropagation();
+});
+
+function renderRecentSessions() {
+  const root = document.getElementById('recent-sessions');
+  root.innerHTML = '';
+  for (const item of recentSessions.list()) {
+    const row = document.createElement('div');
+    row.className = 'recent-session';
+    row.dataset.missing = String(!!item.missing);
+    const open = document.createElement('button');
+    open.className = 'plate-btn';
+    open.textContent = item.missing ? `${item.title} · MISSING` : item.title;
+    open.addEventListener('click', async () => {
+      try {
+        if (item.reference?.startsWith('library:')) {
+          const session = getSession(item.reference.slice(8));
+          if (!session?.recipe) throw { code: 'not-found', message: 'This local session is no longer available.' };
+          applyRecipe(session.recipe);
+        } else if (item.reference) {
+          await documentService.loadSource(item.reference, { shelf: true });
+        } else {
+          throw { code: 'not-found', message: 'This browser session has no reusable file reference.' };
+        }
+        sessionDrawer.hidden = true;
+        showDesktopStatus(`OPENED · ${item.title}`, 'ok');
+      } catch (error) {
+        recentSessions.markMissing(item.reference || item.name);
+        sessionSaveStatus.textContent = normaliseNativeError(error, 'The recent session is missing.').message;
+        renderRecentSessions();
+      }
+    });
+    row.appendChild(open);
+    if (item.missing) {
+      const forget = document.createElement('button');
+      forget.className = 'plate-btn';
+      forget.textContent = 'FORGET';
+      forget.addEventListener('click', () => {
+        if (forget.dataset.confirm !== '1') {
+          forget.dataset.confirm = '1';
+          forget.textContent = 'CONFIRM';
+          return;
+        }
+        recentSessions.remove(item.reference || item.name);
+        renderRecentSessions();
+      });
+      row.appendChild(forget);
+    }
+    root.appendChild(row);
+  }
+  const reveal = document.getElementById('session-reveal');
+  reveal.hidden = !isDesktop() || !documentService?.current?.reference;
+}
+
+document.getElementById('session-open').addEventListener('click', async () => {
+  sessionSaveStatus.textContent = 'opening…';
+  try {
+    const result = await documentService.open();
+    if (result.cancelled) { sessionSaveStatus.textContent = 'OPEN DISMISSED'; return; }
+    sessionDrawer.hidden = true;
+    showDesktopStatus(`OPENED · ${documentService.current.title}`, 'ok');
+  } catch (error) {
+    sessionSaveStatus.textContent = normaliseNativeError(error, 'The SOMA document could not be opened.').message;
+    showOperationError(error, 'The SOMA document could not be opened.');
+  }
+});
+
+document.getElementById('session-reveal').addEventListener('click', async () => {
+  try { await revealInFileManager(documentService.current.reference); }
+  catch (error) { showOperationError(error, 'The file could not be shown in its folder.'); }
 });
 
 // ---------- THE BANK — marked fields as reproducible tracks ----------
@@ -695,14 +978,15 @@ function recallMoment(token) {
       : 'unreadable track';
   }
 }
-function exportSoma(entry) {
+async function exportSoma(entry) {
   const doc = { format: 'soma.moment', v: 1, name: entry.name, sealed: entry.at, engine: ENGINE, token: entry.token };
-  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `${String(entry.name).replace(/[^\w-]+/g, '_')}-${entry.id}.soma`;
-  a.click();
-  URL.revokeObjectURL(a.href);
+  const name = `${String(entry.name).replace(/[^\w-]+/g, '_')}-${entry.id}.soma`;
+  try {
+    const saved = await deliver(JSON.stringify(doc, null, 2), name, 'application/x-soma', 'banks');
+    bankStatus.textContent = saved.renamed ? `FILED AS ${saved.name}` : `FILED · ${saved.name}`;
+  } catch (error) {
+    bankStatus.textContent = normaliseNativeError(error, 'The moment could not be filed.').message;
+  }
 }
 function extractToken(text) {
   text = text.trim();
@@ -739,7 +1023,7 @@ function renderBank() {
     const play = document.createElement('button'); play.className = 'plate-btn'; play.textContent = 'RECALL';
     play.onclick = () => recallMoment(e.token);
     const exp = document.createElement('button'); exp.className = 'plate-btn'; exp.textContent = '.SOMA';
-    exp.onclick = () => exportSoma(e);
+    exp.onclick = () => void exportSoma(e);
     const del = document.createElement('button'); del.className = 'plate-btn'; del.textContent = '✕';
     del.onclick = () => { writeBank(readBank().filter(x => x.id !== e.id)); renderBank(); };
     acts.append(play, exp, del);
@@ -792,6 +1076,49 @@ const stateStrip = document.getElementById('state-strip');
 const roDepth = document.getElementById('ro-depth');
 const roDrift = document.getElementById('ro-drift');
 const roStateConf = document.getElementById('ro-state');
+const roSteer = document.getElementById('ro-steer');
+
+// the STATE ENGINE readout floats over the world — let the operator drag it
+// anywhere and remember where they set it. Drag from the strip's chrome, not
+// its numbers; the position persists across sessions on this machine.
+makeStripDraggable(stateStrip, 'somatone.stateStripPos');
+function makeStripDraggable(strip, storeKey) {
+  if (!strip) return;
+  strip.classList.add('draggable');
+  try {
+    const p = JSON.parse(localStorage.getItem(storeKey));
+    if (p && Number.isFinite(p.left) && Number.isFinite(p.top)) placeStrip(p.left, p.top);
+  } catch { /* no saved place — it keeps its default corner */ }
+  function placeStrip(left, top) {
+    const w = strip.offsetWidth, h = strip.offsetHeight;
+    const L = Math.max(4, Math.min(window.innerWidth - w - 4, left));
+    const T = Math.max(4, Math.min(window.innerHeight - h - 4, top));
+    strip.style.left = `${L}px`;
+    strip.style.top = `${T}px`;
+    strip.style.right = 'auto';
+  }
+  let dragging = false, dx = 0, dy = 0;
+  strip.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    const r = strip.getBoundingClientRect();
+    dx = e.clientX - r.left; dy = e.clientY - r.top;
+    strip.setPointerCapture(e.pointerId);
+    strip.classList.add('dragging');
+  });
+  strip.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    placeStrip(e.clientX - dx, e.clientY - dy);
+  });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    strip.classList.remove('dragging');
+    try { localStorage.setItem(storeKey, JSON.stringify({ left: parseFloat(strip.style.left), top: parseFloat(strip.style.top) })); }
+    catch { /* position simply isn't remembered */ }
+  };
+  strip.addEventListener('pointerup', end);
+  strip.addEventListener('pointercancel', end);
+}
 let sensor = null;         // the live camera stream handle, when sensing
 let sensorStarting = false; // guards the getUserMedia await against a fast toggle
 
@@ -828,7 +1155,9 @@ function syncAdaptive() {
   if (stateStrip) stateStrip.hidden = !stateEngine.on;
   // only ADAPTIVE steers — passive AND research leave the field untouched,
   // so releasing 'adaptive' must always restore the room to identity
-  if (stateEngine.mode !== 'adaptive') { audio.setAdaptiveGain(1); seance.setBias(null); }
+  if (stateEngine.mode !== 'adaptive') {
+    audio.setAdaptiveGain(1); audio.setAdaptiveAperture(1); seance.setBias(null);
+  }
 }
 
 adaptiveBtn.addEventListener('click', () => {
@@ -848,6 +1177,10 @@ function driveStateEngine(dt) {
   const bias = stateEngine.update(dt);
   if (stateEngine.adapting) {
     audio.setAdaptiveGain(bias.gain);
+    // the aperture follows the reading in the free instrument too — arousal
+    // eases the lowpass shut, calm opens it. This is what makes the STATE
+    // ENGINE's numbers felt: the whole field brightens and darkens with state.
+    audio.setAdaptiveAperture(bias.cutoffMul);
     if (seance.active) {
       seance.setBias({ exhaleMul: bias.exhaleMul, cutoffMul: bias.cutoffMul });
     } else if (bias.targetCycle) {
@@ -870,6 +1203,9 @@ function refreshStateReadout() {
   roDepth.textContent = String(r.depth);
   roDrift.textContent = String(r.drift);
   roStateConf.textContent = `${r.confidence}%`;
+  // STEER makes the loop legible: RESEARCH observes (—), ADAPTIVE shows how
+  // hard the field is being moved right now
+  if (roSteer) roSteer.textContent = stateEngine.adapting ? `${r.steer}%` : 'OBSERVE';
 }
 
 // ---------- direct excitation & the console's hand ----------
@@ -898,7 +1234,17 @@ window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', async e => {
   e.preventDefault();
   const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-  if (!f || !f.type.startsWith('audio')) return;
+  if (!f) return;
+  if (f.name?.toLowerCase().endsWith('.soma')) {
+    try {
+      await documentService.loadSource(f);
+      showDesktopStatus(`OPENED · ${documentService.current.title}`, 'ok');
+    } catch (error) {
+      showOperationError(error, 'The dropped SOMA document could not be opened.');
+    }
+    return;
+  }
+  if (!f.type.startsWith('audio')) return;
   try {
     await audio.loadBed(await f.arrayBuffer(), f.name);
     if (!audio.engaged) toggleEngage();
@@ -907,19 +1253,33 @@ window.addEventListener('drop', async e => {
 });
 
 // ---------- keyboard: operators use keys ----------
-window.addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') return;
-  // SPACE (engage) always works; a locked session blocks lens + carrier
-  // keys — except the console, the one door left open
-  if (e.code === 'Space') { e.preventDefault(); toggleEngage(); return; }
-  if (mode === 'session') {
-    if (parseInt(e.key, 10) === CONSOLE_LENS + 1) setLens(CONSOLE_LENS);
-    return;
+// the bottom drawers must be dismissable at a moment, not only via their own
+// button — Escape closes whichever is open (bank, recovery, plate, save form).
+function closeAnyDrawer() {
+  let closed = false;
+  for (const id of ['bank-drawer', 'recovery-drawer', 'plate-drawer', 'session-drawer']) {
+    const d = document.getElementById(id);
+    if (d && !d.hidden) { d.hidden = true; closed = true; }
   }
+  if (spine.closeDrawers()) closed = true;   // the upward spine drawers too
+  return closed;
+}
+
+window.addEventListener('keydown', e => {
+  if (e.target.matches?.('input, textarea, select, [contenteditable]')) return;
+  if (LENSES[active].onKey?.(e)) { e.preventDefault(); return; }
+  if (e.key === 'Escape' && closeAnyDrawer()) { e.preventDefault(); return; }
+  if (e.key === 'Escape' && inChamber) { e.preventDefault(); exitChamber(); return; }
+  if (e.key === 'Escape' && mode === 'session') { e.preventDefault(); exitSession(); return; }
+  // SPACE (engage) and every lens remain available inside a catalogue field.
+  if (e.code === 'Space') { e.preventDefault(); toggleEngage(); return; }
+  // OBSERVE holds one surface for an audience; shaping stays on its quiet bar.
+  if (inChamber) return;
   const n = parseInt(e.key, 10);
   if (n >= 1 && n <= LENSES.length && LENSES[n - 1].id !== HIDDEN_LENS) setLens(n - 1);
   else if (e.key === '0' && LENSES.length >= 10) setLens(9);
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    if (e.shiftKey) { shiftPlayOctave(e.key === 'ArrowUp' ? 1 : -1); return; }
     const d = e.key === 'ArrowUp' ? 0.5 : -0.5;
     // ROUTE (migration audit): the carrier nudge flows through the store
     bus.publish('intent/param',
@@ -929,6 +1289,14 @@ window.addEventListener('keydown', e => {
     updateCarrierReadout();
   }
 });
+
+// PLAY OCTAVE — Shift+Up/Down lifts or drops the letter-key register, so the
+// pentatonic ladder reaches beyond its home span. Hardware MIDI is unaffected.
+let playOctave = 0;
+function shiftPlayOctave(d) {
+  playOctave = Math.max(-3, Math.min(3, playOctave + d));
+  showDesktopStatus(`PLAY OCTAVE ${playOctave > 0 ? '+' : ''}${playOctave}`, 'info', 1600);
+}
 
 // ---------- KEYBOARD PLAY — a language you can't play wrong ----------
 // The AZERTY letter keys play the field. The scale is locked to a no-third
@@ -961,9 +1329,12 @@ window.addEventListener('keydown', e => {
   if (idx < 0) return;
   if (!keyboardPlay) return; // not armed — let the key pass through untouched
   e.preventDefault();
-  if (!audio.nodes) audio.engage();  // playing brings the field up
-  const rootMidi = Math.round(69 + 12 * Math.log2(audio.voices[0].freq / 440));
-  const note = rootMidi + playLadder(idx);
+  if (!audio.engaged) ensureEngaged();  // playing brings the field up
+  // root the scale where the field actually sings: the carrier PLUS the suite's
+  // transposition — so the keys stay in key with the running harmony, not just
+  // the drone. (Hardware MIDI keyboards still play their literal notes.)
+  const rootMidi = Math.round(69 + 12 * Math.log2(audio.voices[0].freq / 440)) + suite.pitch;
+  const note = rootMidi + playLadder(idx) + 12 * playOctave;
   audio.midiNoteOn(note, 0.7);
   heldPlayKeys.set(k, note);
   pokes.push({ x: W * (0.14 + 0.72 * (idx / PLAY_KEYS.length)), y: H * 0.5, age: 0 });
@@ -990,10 +1361,69 @@ function updateCarrierReadout() {
 let ui;
 function rebuildControls() {
   ui = buildControls(document.getElementById('controls'),
-                     audio, breath, suite, arranger, seanceCtl, startExperience, updateCarrierReadout);
+                     audio, breath, suite, arranger, seanceCtl, startExperience,
+                     updateCarrierReadout, inputController);
 }
 rebuildControls();
+instrumentUi = buildInstrumentDepth(
+  document.getElementById('instrument-controls'), audio, breath, updateCarrierReadout,
+);
+instrumentUi.setContext(LENSES[active], LENSES[active].instrumentContext);
+
+const DEPTH_KEY = 'somatone.workspaceDepth';
+const instrumentDepthBtn = document.createElement('button');
+instrumentDepthBtn.id = 'instrument-depth';
+instrumentDepthBtn.className = 'plate-btn';
+instrumentDepthBtn.title = 'Show only the controls nearest the active lens';
+// the depth toggle shapes the rack, so it now rides at the top of the rail —
+// enter-chamber moved out of the bottom bar into the centre stance switch.
+document.getElementById('control-rail').prepend(instrumentDepthBtn);
+function setInstrumentDepth(on, remember = true) {
+  document.body.classList.toggle('instrument', on);
+  instrumentDepthBtn.classList.toggle('confirm', on);
+  instrumentDepthBtn.setAttribute('aria-pressed', String(on));
+  instrumentDepthBtn.textContent = on ? 'OPEN BENCH' : 'INSTRUMENT';
+  instrumentDepthBtn.title = on
+    ? 'Reveal the complete laboratory bench'
+    : 'Show only the controls nearest the active lens';
+  if (remember) {
+    try { localStorage.setItem(DEPTH_KEY, on ? 'instrument' : 'bench'); }
+    catch { /* private storage can fail; the current depth still works */ }
+  }
+  instrumentUi.setContext(LENSES[active], LENSES[active].instrumentContext);
+  requestAnimationFrame(resize);
+}
+instrumentDepthBtn.addEventListener('click', () =>
+  setInstrumentDepth(!document.body.classList.contains('instrument')));
+let savedDepth = 'bench';
+try { savedDepth = localStorage.getItem(DEPTH_KEY) || 'bench'; } catch { /* use bench */ }
+setInstrumentDepth(savedDepth === 'instrument', false);
 updateCarrierReadout();
+
+// ---------- THE SPINE — the persistent operator console ----------
+// PULSE/TUNE/MIX drawers reach the same engine setters the scattered rack used;
+// nothing new in the engine, only a single place to reach it.
+function nudgeCarrier(d) {
+  bus.publish('intent/param',
+    { target: 'carrier', param: 'freqHz',
+      value: Math.round((audio.voices[0].freq + d) * 100) / 100, source: 'spine' },
+    WRITERS.SHELL);
+  ui.refreshVoices();
+  updateCarrierReadout();
+}
+function applyTune(total) {          // the whole bank shifts together
+  audio.setMasterTune(total);
+  ui.refreshVoices();
+  updateCarrierReadout();
+}
+function setCarrier(hz) {            // an absolute carrier set (quick-tunings)
+  bus.publish('intent/param',
+    { target: 'carrier', param: 'freqHz', value: Math.round(hz * 100) / 100, source: 'spine' },
+    WRITERS.SHELL);
+  ui.refreshVoices();
+  updateCarrierReadout();
+}
+const spine = mountSpine({ audio, suite, nudgeCarrier, applyTune, setCarrier, updateCarrierReadout });
 
 // ---------- observation plates ----------
 // the current state IS a recipe: capture, sign, reproduce (Manifesto §07 —
@@ -1082,8 +1512,12 @@ function applyRecipe(r) {
   if (r.cycle) cycle.load(r.cycle);
   if (Number.isFinite(Number(r.bedLevel)))
     audio.setBedLevel(Math.min(1, Math.max(0, Number(r.bedLevel))));
-  if (Number.isFinite(Number(r.inputLevel)))
-    audio.setInputLevel(Math.min(1.5, Math.max(0, Number(r.inputLevel))));
+  if (Number.isFinite(Number(r.inputLevel))) {
+    const inputLevel = Math.min(1.5, Math.max(0, Number(r.inputLevel)));
+    inputController.monitorLevel = inputLevel;
+    audio.setInputLevel(inputController.armed && !inputController.monitoring ? 0 : inputLevel);
+    if (inputController.armed && !inputController.monitoring) audio.inputLevel = inputLevel;
+  }
   if (Number.isFinite(Number(r.echoTime)))
     audio.setEchoTime(Math.min(2, Math.max(0.05, Number(r.echoTime))));
   if (r.arp) arranger.setArp({
@@ -1130,21 +1564,90 @@ function applyRecipe(r) {
   updateCarrierReadout();
 }
 
+documentService = new SomaDocumentService({
+  capture: captureRecipe,
+  apply: async state => applyRecipe(state),
+  recent: recentSessions,
+  engine: ENGINE,
+});
+recoveryService = new RecoveryService({
+  capture: captureRecipe,
+  title: () => documentService.current?.title || currentFieldName(),
+  onError: error => showOperationError(error, 'Recovery could not be written.'),
+});
+const previousSessionWasClean = recoveryService.startSession();
+let recoveryCandidate = null;
+let removeOpenDocumentListener = () => {};
+
+async function openLifecycleDocument(source) {
+  if (!launchDeduper.take(source)) return false;
+  try {
+    await documentService.loadSource(source);
+    showDesktopStatus(`OPENED · ${documentService.current.title}`, 'ok');
+    return true;
+  } catch (error) {
+    showOperationError(error, 'The SOMA document could not be opened.');
+    return false;
+  }
+}
+
+async function initialiseDocumentLifecycle() {
+  try {
+    removeOpenDocumentListener = await listenForOpenDocument(path => void openLifecycleDocument(path));
+    const launch = isDesktop() ? await getLaunchDocument() : null;
+    const openedLaunch = launch ? await openLifecycleDocument(launch) : false;
+    if (!openedLaunch) {
+      recoveryCandidate = await recoveryService.candidate();
+      const decision = recoveryDecision(
+        recoveryCandidate, recoveryService.lastSavedAt(), previousSessionWasClean);
+      if (decision === 'offer-newer' || decision === 'offer-unclean') {
+        document.getElementById('recovery-drawer').hidden = false;
+      }
+    }
+  } catch (error) {
+    showOperationError(error, 'Desktop document recovery could not start.');
+  }
+}
+
+document.getElementById('recovery-restore').addEventListener('click', () => {
+  try {
+    if (!recoveryCandidate?.document) return;
+    applyRecipe(recoveryCandidate.document.state);
+    documentService.markDirty();
+    document.getElementById('recovery-drawer').hidden = true;
+    showDesktopStatus('RECOVERY RESTORED', 'ok');
+  } catch (error) {
+    document.getElementById('recovery-status').textContent =
+      normaliseNativeError(error, 'Recovery could not be restored.').message;
+  }
+});
+document.getElementById('recovery-dismiss').addEventListener('click', () => {
+  document.getElementById('recovery-drawer').hidden = true;
+  recoveryCandidate = null;
+});
+
+void initialiseDocumentLifecycle();
+
 const plateFileBtn = document.getElementById('plate-file');
 const plateDrawer = document.getElementById('plate-drawer');
 const plateInput = document.getElementById('plate-input');
 const plateStatus = document.getElementById('plate-status');
 
 plateFileBtn.addEventListener('click', async () => {
-  const plate = await filePlate(captureRecipe());
-  downloadPlate(plate);
-  try { await navigator.clipboard.writeText(plate.token); } catch { /* clipboard denied */ }
-  plateFileBtn.textContent = 'PLATE FILED';
-  plateFileBtn.classList.add('confirm');
-  setTimeout(() => {
-    plateFileBtn.textContent = 'FILE PLATE';
-    plateFileBtn.classList.remove('confirm');
-  }, 2200);
+  try {
+    const plate = await filePlate(captureRecipe());
+    const name = `somatone-plate-${plate.issued.replace(/[:.]/g, '-').slice(0, 19)}.json`;
+    const saved = await deliver(JSON.stringify(plate, null, 2), name, 'application/json', 'roomPrints');
+    try { await navigator.clipboard.writeText(plate.token); } catch { /* clipboard denied */ }
+    plateFileBtn.textContent = saved.renamed ? saved.name : 'PLATE FILED';
+    plateFileBtn.classList.add('confirm');
+    setTimeout(() => {
+      plateFileBtn.textContent = 'FILE PLATE';
+      plateFileBtn.classList.remove('confirm');
+    }, 2200);
+  } catch (error) {
+    showOperationError(error, 'The observation plate could not be filed.');
+  }
 });
 
 document.getElementById('plate-load').addEventListener('click', () => {
@@ -1178,14 +1681,6 @@ function applyPlateToken() {
 // SAVE prints one loop of the arrangement; STEMS prints each layer to
 // its own tape, filed together with the signed plate.
 
-function downloadBytes(bytes, name, type) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([bytes], { type }));
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-
 function stamp() {
   return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 }
@@ -1201,6 +1696,7 @@ async function withRenderLock(btn, fn) {
     setTimeout(() => { btn.textContent = label; delete btn.dataset.busy; }, 2200);
   } catch (e) {
     console.error('render failed:', e);
+    showOperationError(e, 'The rendered file could not be delivered.');
     btn.textContent = 'FAILED';
     setTimeout(() => { btn.textContent = label; delete btn.dataset.busy; }, 2200);
   }
@@ -1212,25 +1708,229 @@ const saveStemsBtn = document.getElementById('save-stems');
 saveMixBtn.addEventListener('click', () => withRenderLock(saveMixBtn, async () => {
   const recipe = captureRecipe();
   const buffer = await renderMix(recipe);
-  downloadBytes(encodeWav(buffer), `somatone-mix-${stamp()}.wav`, 'audio/wav');
+  const name = `somatone-mix-${stamp()}.wav`;
+  const saved = await deliver(encodeWav(buffer), name, 'audio/wav', 'exports');
+  showDesktopStatus(saved.renamed ? `FILED AS ${saved.name}` : `FILED · ${saved.name}`, 'ok');
 }));
 
 // TAPE: the live take — pokes, drifts, and all; unrepeatable by design.
 // Recorded straight to PCM and exported as WAV, like the mix and stems.
 const tapeBtn = document.getElementById('tape');
-tapeBtn.addEventListener('click', () => {
+tapeBtn.addEventListener('click', async () => {
+  if (tapeBtn.dataset.busy) return;
   if (audio.taping) {
     const buf = audio.stopTape();
-    tapeBtn.textContent = 'TAPE';
     tapeBtn.classList.remove('taping');
-    if (buf) downloadBytes(encodeWav(buf), `somatone-take-${stamp()}.wav`, 'audio/wav');
+    if (!buf) {
+      tapeBtn.textContent = 'EMPTY';
+      showDesktopStatus('NO TAPE WAS CAPTURED', 'info', 5000);
+      setTimeout(() => { tapeBtn.textContent = 'TAPE'; }, 2600);
+      return;
+    }
+    tapeBtn.dataset.busy = '1';
+    tapeBtn.textContent = 'FILING…';
+    try {
+      const name = `somatone-take-${stamp()}.wav`;
+      const saved = await deliver(encodeWav(buf), name, 'audio/wav', 'recordings');
+      const receipt = saved.renamed ? `FILED AS ${saved.name}` : `FILED · ${saved.name}`;
+      tapeBtn.textContent = 'FILED';
+      // the take must be findable: on the desktop, name the folder and offer to
+      // reveal it in the file manager; in a browser, it lands in Downloads.
+      if (isDesktop() && saved.path) {
+        showDesktopStatus(`${receipt} · RECORDINGS`, 'ok', 10000, {
+          label: 'SHOW IN FOLDER',
+          onClick: () => void revealInFileManager(saved.path)
+            .catch(e => showOperationError(e, 'The recordings folder could not be opened.')),
+        });
+      } else {
+        showDesktopStatus(`SAVED · ${saved.name} → YOUR DOWNLOADS FOLDER`, 'ok', 8000);
+      }
+    } catch (error) {
+      tapeBtn.textContent = 'FAILED';
+      showOperationError(error, 'The lossless tape could not be delivered.');
+    } finally {
+      setTimeout(() => {
+        tapeBtn.textContent = 'TAPE';
+        delete tapeBtn.dataset.busy;
+      }, 3200);
+    }
     return;
   }
   if (!audio.nodes) audio.engage(); // the tape needs a signal path
-  audio.startTape();
+  if (!audio.startTape()) {
+    showDesktopStatus('THE TAPE HEAD IS ALREADY IN USE', 'error');
+    return;
+  }
   tapeBtn.textContent = 'TAPING';
   tapeBtn.classList.add('taping');
 });
+
+// ---------- FREEZE — the looper as held layers (capture-never-edit) ----------
+// One button banks the sound you're making into a looping layer and starts the
+// next; play over it, freeze again, stack them. Not a timeline — a bed you
+// build on. The engine keeps each layer independent (direct-to-destination),
+// so a fresh freeze never re-records the ones already running.
+const loopBtn = document.getElementById('loop');
+const loopUndoBtn = document.getElementById('loop-undo');
+const loopClearBtn = document.getElementById('loop-clear');
+const loopCountEl = document.getElementById('loop-count');
+const freezeLevelEl = document.getElementById('freeze-level');
+const freezeLevelVal = document.getElementById('freeze-level-v');
+const freezeRings = document.getElementById('freeze-rings');
+const captureDrawer = document.getElementById('capture-drawer');
+
+const freezeFreeBtn = document.getElementById('freeze-free');
+const freezeLockBtn = document.getElementById('freeze-lock');
+const freezeModeVal = document.getElementById('freeze-mode-v');
+
+// LOCK needs a pulse to lock TO: either the suite runs on the clock, or the
+// free metronome is ticking. Without one, the bar line is meaningless.
+const pulseDefined = () => suite.clockMode === 'bpm' || suite.click;
+const barLength = () => 60 / suite.bpm * 4;   // four beats to the bar
+
+function refreshLoopUi() {
+  if (!loopBtn) return;
+  const rec = audio.looperRecording;
+  const n = audio.looperCount;
+  const armed = audio.freezeArmed;
+  loopBtn.textContent = armed ? '◷ ARMED'
+    : rec ? (audio.freezePendingStop ? '● CLOSING' : '● CAPTURING')
+    : (n > 0 ? '◉ FREEZE +' : '◉ FREEZE');
+  loopBtn.classList.toggle('taping', rec && !armed);  // the pulsing capture lamp
+  loopUndoBtn.disabled = n === 0;
+  loopClearBtn.disabled = n === 0 && !rec;
+  loopCountEl.textContent = n > 0 ? `${n} LAYER${n > 1 ? 'S' : ''} HELD` : '';
+
+  const lock = audio.freezeMode === 'lock';
+  freezeFreeBtn?.classList.toggle('active', !lock);
+  freezeLockBtn?.classList.toggle('active', lock);
+  // LOCK stays clickable even without a pulse: a dead button explains nothing,
+  // and the pulse can appear at any moment. Engaging it without one says why.
+  freezeLockBtn?.classList.toggle('unavailable', !pulseDefined() && !lock);
+  if (freezeModeVal) {
+    const bars = audio.freezeCycleBars;
+    freezeModeVal.textContent = lock
+      ? `FREEZE · LOCK${bars ? ` ${bars}B` : ''}`
+      : 'FREEZE · FREE';
+  }
+}
+audio.onLooperChange = refreshLoopUi;   // a locked take closes on a bar line, not a press
+
+// the performance actions, named so a MIDI footswitch calls the very same entry
+// points later (no UI coupling inside the action itself)
+function freezeArm() {
+  if (!audio.engaged) ensureEngaged();       // freezing needs a live signal
+  if (audio.freezeMode === 'lock' && pulseDefined()) audio.looperArm(barLength());
+  else audio.looperArm();
+  refreshLoopUi();
+}
+function freezeUndo() { audio.looperUndo(); refreshLoopUi(); }
+function freezeClear() { audio.looperClear(); refreshLoopUi(); }
+function setFreezeMode(mode) {
+  if (mode === 'lock' && !pulseDefined()) {
+    showDesktopStatus('LOCK NEEDS A PULSE — SET PULSE TO CLOCKED, OR TURN THE CLICK ON', 'info', 5000);
+    return;
+  }
+  audio.setFreezeMode(mode, barLength());
+  refreshLoopUi();
+}
+
+// CLEAR ALL erases the performance, so it must be HELD — never a stray tap or
+// keydown. The fill on the button IS the confirmation; letting go cancels.
+const CLEAR_HOLD_MS = 900;
+let clearHoldTimer = null;
+function startClearHold() {
+  if (clearHoldTimer || (audio.looperCount === 0 && !audio.looperRecording)) return;
+  loopClearBtn?.classList.add('holding');
+  showDesktopStatus('HOLD TO CLEAR ALL LAYERS…', 'info', CLEAR_HOLD_MS + 400);
+  clearHoldTimer = setTimeout(() => {
+    clearHoldTimer = null;
+    loopClearBtn?.classList.remove('holding');
+    freezeClear();
+    showDesktopStatus('ALL LAYERS CLEARED', 'ok', 2200);
+  }, CLEAR_HOLD_MS);
+}
+function cancelClearHold() {
+  if (!clearHoldTimer) return;
+  clearTimeout(clearHoldTimer);
+  clearHoldTimer = null;
+  loopClearBtn?.classList.remove('holding');
+  showDesktopStatus('CLEAR CANCELLED', 'info', 1400);
+}
+
+loopBtn?.addEventListener('click', freezeArm);
+loopUndoBtn?.addEventListener('click', freezeUndo);
+freezeFreeBtn?.addEventListener('click', () => setFreezeMode('free'));
+freezeLockBtn?.addEventListener('click', () => setFreezeMode('lock'));
+loopClearBtn?.addEventListener('pointerdown', startClearHold);
+loopClearBtn?.addEventListener('pointerup', cancelClearHold);
+loopClearBtn?.addEventListener('pointerleave', cancelClearHold);
+loopClearBtn?.addEventListener('pointercancel', cancelClearHold);
+freezeLevelEl?.addEventListener('input', () => {
+  const v = Number(freezeLevelEl.value);
+  audio.setFreezeLevel(v / 100);
+  freezeLevelVal.textContent = `${v}%`;
+});
+
+// FOOTSWITCH KEYS — W freezes, X releases the last layer, Shift+X clears all.
+// Chosen because the AZERTY play row and the lens digits are already spoken
+// for, and Enter/Space would fire whatever control has focus.
+window.addEventListener('keydown', e => {
+  // autorepeat must never duplicate a performance action, and no shortcut may
+  // fire while a field has focus (the FREEZE LEVEL slider is an input too)
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.matches?.('input, textarea, select, [contenteditable]')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'w') { e.preventDefault(); freezeArm(); }
+  else if (k === 'x') {
+    e.preventDefault();
+    // Shift+X does NOT clear on keydown — it begins the same guarded hold the
+    // button uses. Releasing the key cancels it.
+    if (e.shiftKey) startClearHold(); else freezeUndo();
+  }
+});
+window.addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'x' || k === 'shift') cancelClearHold();
+});
+window.addEventListener('blur', cancelClearHold);   // focus loss never clears
+
+// the expanded cycles: one ring per layer, a travelling mark at its phase.
+// Duration and phase are the performance facts — no waveform, no track.
+function drawFreezeRings() {
+  if (!freezeRings || captureDrawer?.hidden) return;
+  const g = freezeRings.getContext('2d');
+  const w = freezeRings.width, h = freezeRings.height;
+  g.clearRect(0, 0, w, h);
+  const layers = audio.looperLayers();
+  const cx = w / 2, cy = h / 2;
+  const outer = Math.min(w, h) / 2 - 6;
+  if (!layers.length) {
+    g.fillStyle = wash(PIG.ash, 0.5);
+    g.font = '9px "IBM Plex Mono", monospace';
+    g.textAlign = 'center';
+    g.fillText(audio.looperRecording ? 'CAPTURING…' : 'NO LAYERS HELD', cx, cy + 3);
+    return;
+  }
+  const gap = layers.length > 1 ? (outer - 8) / (layers.length - 1) : 0;
+  layers.forEach((l, i) => {
+    const r = outer - i * gap;
+    g.strokeStyle = wash(PIG.ash, 0.45);
+    g.lineWidth = 1;
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+    // the elapsed arc, then the travelling mark
+    const a = -Math.PI / 2 + l.phase * Math.PI * 2;
+    g.strokeStyle = wash(PIG.amber, 0.85);
+    g.beginPath(); g.arc(cx, cy, r, -Math.PI / 2, a); g.stroke();
+    g.fillStyle = PIG.amber;
+    g.beginPath(); g.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2.2, 0, Math.PI * 2); g.fill();
+  });
+  g.fillStyle = wash(PIG.ivory, 0.7);
+  g.font = '9px "IBM Plex Mono", monospace';
+  g.textAlign = 'center';
+  g.fillText(`${layers.length}`, cx, cy + 3);
+}
+refreshLoopUi();
 
 saveStemsBtn.addEventListener('click', () => withRenderLock(saveStemsBtn, async () => {
   const recipe = captureRecipe();
@@ -1242,7 +1942,9 @@ saveStemsBtn.addEventListener('click', () => withRenderLock(saveStemsBtn, async 
       ({ name: `stems/${name}.wav`, data: encodeWav(buf) })),
     { name: 'plate.json', data: new TextEncoder().encode(JSON.stringify(plate, null, 2)) },
   ];
-  downloadBytes(makeZip(files), `somatone-stems-${stamp()}.zip`, 'application/zip');
+  const name = `somatone-stems-${stamp()}.zip`;
+  const saved = await deliver(makeZip(files), name, 'application/zip', 'exports');
+  showDesktopStatus(saved.renamed ? `FILED AS ${saved.name}` : `FILED · ${saved.name}`, 'ok');
 }));
 
 // ---------- init lenses ----------
@@ -1256,6 +1958,7 @@ for (const l of LENSES) l.init();
 // ---------- the loop ----------
 let last = performance.now();
 let frame = 0;
+let metroAccum = 0, metroBeat = 0;  // free-play click clock (ticks when no suite runs)
 
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -1268,6 +1971,17 @@ function loop(now) {
   suite.update(dt, breath);
   arranger.update(dt);
   seance.update(dt);
+
+  // the click keeps laboratory time even with no suite running, so a played
+  // take lands on the grid (and exports tempo-locked to a DAW). When a suite
+  // sounds, its own clock ticks the beat — so exactly one metronome is heard.
+  if (suite.click && audio.engaged && !audio.suiteActive) {
+    metroAccum += dt;
+    const beat = 60 / suite.bpm;
+    while (metroAccum >= beat) { metroAccum -= beat; audio.clickTick(metroBeat % 4 === 0); metroBeat++; }
+  } else {
+    metroAccum = 0; metroBeat = 0;
+  }
   cycle.update(dt);
   driveStateEngine(dt); // the closed loop: observe → estimate → adapt
 
@@ -1311,12 +2025,17 @@ function loop(now) {
     const { ratio, coherence } = audio.coherence();
     roRatio.textContent = ratio ?? '—';
     roCoh.textContent = coherence === null ? '—' : coherence.toFixed(2);
+    spine.refresh();
+    refreshLoopUi();   // keeps LOCK availability and the cycle label live
     refreshStateReadout();
     tickSessionClock();
     ui.tick();
+    instrumentUi.setContext(LENSES[active], LENSES[active].instrumentContext);
+    instrumentUi.refresh();
   }
 
   drawScope();
+  drawFreezeRings();   // early-returns unless the CAPTURE drawer is open
   frame++;
   requestAnimationFrame(loop);
 }
@@ -1390,7 +2109,7 @@ try {
 } catch { /* bad link → free instrument */ }
 
 // arriving from the library (index.html?session=<id>): arm it — the
-// instrument opens locked and named, and the first ENGAGE launches it
+// instrument opens named and staged, and the first ENGAGE launches it
 try {
   const wantedSession = new URLSearchParams(location.search).get('session');
   if (wantedSession) {
@@ -1398,15 +2117,39 @@ try {
     if (s) armSession(s);
   }
 } catch { /* a bad link just opens the free instrument */ }
-setInterval(() => {
-  try { localStorage.setItem(SESSION_KEY, JSON.stringify(captureRecipe())); }
-  catch { /* storage full or denied — the session simply isn't kept */ }
-}, 10000);
+let browserSessionTimer = null;
+function markMeaningfulChange() {
+  documentService?.markDirty();
+  recoveryService?.markChanged();
+  clearTimeout(browserSessionTimer);
+  browserSessionTimer = setTimeout(() => {
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(captureRecipe())); }
+    catch { /* storage full or denied — the session simply isn't kept */ }
+  }, 1800);
+}
+bus.subscribe('field/updated', markMeaningfulChange);
+document.addEventListener('change', markMeaningfulChange);
+document.addEventListener('input', markMeaningfulChange);
+document.addEventListener('click', event => {
+  if (event.target.closest('button') && !event.target.closest('.plate-panel')) markMeaningfulChange();
+});
+aperture.addEventListener('pointerup', markMeaningfulChange);
 window.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     try { localStorage.setItem(SESSION_KEY, JSON.stringify(captureRecipe())); }
     catch { /* same */ }
+    void recoveryService?.flush().catch(error =>
+      showOperationError(error, 'Recovery could not be written.'));
   }
+});
+
+window.addEventListener('beforeunload', () => {
+  try { removeOpenDocumentListener(); } catch { /* already released */ }
+  try { inputController.teardown(); } catch { /* no live input */ }
+  try { handmadelens.deactivate(); } catch { /* no camera */ }
+  try { stopSensor(); } catch { /* no adaptive sensor */ }
+  void recoveryService?.flush();
+  recoveryService?.markClean();
 });
 
 // MIDI: notes excite the field where a hand would
@@ -1422,6 +2165,7 @@ initMidi(audio, {
   onState: (count) => {
     roMidi.textContent = count > 0 ? `${count} IN` : '—';
   },
+  onEngage: ensureEngaged,   // a MIDI note brings the instrument up
 }).then(m => { if (!m.supported) roMidi.textContent = 'N/A'; });
 
 // ---------- the entrance: intention groups as the front door (contract §2) ----------
@@ -1438,12 +2182,29 @@ catch { entrance.close(); }
 document.querySelector('#masthead .wordmark')?.addEventListener('click', () => entrance.open());
 
 truthFooter.set(LENSES[active].id); // seed the footer for the opening lens
+document.getElementById('lens-caption-observed').hidden =
+  typeof LENSES[active].onPointer === 'function';
 
 // operator console access — the laboratory notebook's back door
 window.SOMA = {
   audio, breath, suite, arranger, seance, seanceCtl, composeSeance, cycle, setLens,
   captureRecipe, applyRecipe, filePlate, renderMix, renderStems, loopDuration,
   store, bus, // the single-writer store + the event bus — publish intent/param to shape the field
+  spine,      // the bottom console — spine.refresh() redraws its readouts
+  // the FREEZE performance actions — the same entry points a MIDI footswitch
+  // will call once pedal mapping arrives
+  freeze: { arm: freezeArm, undo: freezeUndo, clear: freezeClear },
+  // THE PLAYED INSTRUMENT — one named action, so MIDI learn, a hardware
+  // controller and a future plugin parameter all drive the same path instead
+  // of each reaching for the spine's DOM node. `set` returns {ok, id, reason}
+  // rather than throwing: an out-of-range value from a controller is an
+  // ordinary event. `get` reads the engine, so it stays true across a recipe
+  // load without anyone republishing it.
+  play: {
+    list: () => PLAYED_INSTRUMENTS.map(p => ({ id: p.id, label: p.label, playable: !p.pending })),
+    get: () => playedCurrent(audio).id,
+    set: (id) => { const r = playedSet(audio, id); if (r.ok) spine.refresh(); return r; },
+  },
 };
 
 resize();

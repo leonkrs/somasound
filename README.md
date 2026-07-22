@@ -22,6 +22,8 @@ Then open http://localhost:8080
 
 - **ENGAGE / SPACE** — engage the tone (audio requires this gesture)
 - **1–9** — rotate the observation lens
+- **Shift+1–6 in HANDMADE** — choose APERTURE, SPACE, BINAURAL, SPECTRUM,
+  NODES, or MASTER directly; **Esc** steps back through the same breadcrumb
 - **L·13 HANDMADE** — a hybrid hand-dialogue mode. Select the lens, then press
   inside the aperture to open the on-device camera. A present hand already
   plays: horizontal is pitch, vertical is brightness, hand size is intensity,

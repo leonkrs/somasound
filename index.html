@@ -9,9 +9,20 @@
 </head>
 <body>
 
-<!-- the locked-session badge: shown only while the instrument is bound to
-     a session (SESSION mode); the rig is frozen except the console -->
-<div id="session-badge" hidden><span class="sb-dot"></span><span id="session-badge-name">SESSION</span> · LOCKED · console live</div>
+<!-- A catalogue field remains named while every observational lens stays live. -->
+<div id="session-badge" hidden>
+  <span class="sb-dot"></span>
+  <span class="sb-path">CATALOGUE › <span id="session-badge-name">FIELD</span></span>
+  <span id="session-badge-meta"></span>
+  <span id="session-badge-state" role="status" aria-live="polite">STAGED · ENGAGE TO HEAR</span>
+  <a href="library.html" class="sb-action">CATALOGUE</a>
+  <button id="session-release" class="sb-action" type="button">RELEASE</button>
+  <!-- the ribbon names the field; it must never stand in front of it -->
+  <button id="session-badge-hide" class="sb-hide" type="button"
+          title="hide the ribbon — the field stays loaded" aria-label="hide the field ribbon">×</button>
+</div>
+<button id="session-badge-show" class="sb-restore" type="button" hidden
+        title="show the field ribbon" aria-label="show the field ribbon">◃ FIELD</button>
 
 <!-- the STATE ENGINE strip — product indices, shown only while the loop is
      on. These are SOMA.TONE's own metrics (behavioural, non-diagnostic),
@@ -21,6 +32,7 @@
   <span class="ss-metric"><span class="ss-k">DEPTH</span><span class="ss-v" id="ro-depth">—</span></span>
   <span class="ss-metric"><span class="ss-k">DRIFT</span><span class="ss-v" id="ro-drift">—</span></span>
   <span class="ss-metric"><span class="ss-k">CONFIDENCE</span><span class="ss-v" id="ro-state">—</span></span>
+  <span class="ss-metric ss-steer"><span class="ss-k">STEER</span><span class="ss-v" id="ro-steer">—</span></span>
 </div>
 
 <!-- Hidden by default so it never flashes on a normal served load. Revealed
@@ -54,16 +66,19 @@
 
 <header id="masthead">
   <div class="wordmark">SOMA<span class="dot">·</span>TONE</div>
+  <!-- TOP = what is MEASURED (emergent, read-only). The carrier is SET, so it
+       left the masthead for the TUNE block on the spine below. -->
   <div class="mast-readouts">
-    <div class="readout"><span class="ro-label">CARRIER</span><span class="ro-value" id="ro-carrier">136.10 Hz</span></div>
     <div class="readout"><span class="ro-label">AMPLITUDE</span><span class="ro-value" id="ro-amp">0.000</span></div>
     <div class="readout"><span class="ro-label">COHERENCE</span><span class="ro-value" id="ro-coherence">—</span></div>
+    <div class="readout"><span class="ro-label">RATIO</span><span class="ro-value" id="ro-ratio">—</span></div>
     <div class="readout"><span class="ro-label">BREATH</span><span class="ro-value" id="ro-breath">STANDBY</span></div>
     <div class="readout"><span class="ro-label">MIDI</span><span class="ro-value" id="ro-midi">—</span></div>
     <div class="readout"><span class="ro-label">SESSION</span><span class="ro-value" id="ro-session">—</span></div>
   </div>
   <div class="doc-ref">LABORATORY FOR SOMATIC ACOUSTICS · SM-01/A</div>
 </header>
+<div id='desktop-status' class='desktop-status' hidden role='status' aria-live='polite'></div>
 
 <main id="rack">
 
@@ -75,6 +90,8 @@
     </div>
   </nav>
 
+  <div id="lens-grip" role="separator" aria-label="Resize lens rail" aria-orientation="vertical" tabindex="0" title="drag to resize the lens rail · double-click to reset"></div>
+
   <section id="aperture-frame">
     <canvas id="aperture"></canvas>
     <div class="reg-mark rm-tl"></div>
@@ -85,6 +102,15 @@
       <span id="lens-caption-id">L·01</span>
       <span id="lens-caption-name">FIELD</span>
       <span id="lens-caption-measure">observing the body’s resonant topology</span>
+      <span id="lens-caption-observed" hidden>OBSERVED · NOT SHAPED</span>
+    </div>
+    <!-- the operator's stance over the world: play it, or hold it for an
+         audience. A 2-state switch — not a command among the file/record keys. -->
+    <div id="stance" role="group" aria-label="Instrument or observe">
+      <button id="stance-instrument" class="stance-opt active" aria-pressed="true"
+              title="Play the instrument — the full bench">INSTRUMENT</button>
+      <button id="enter-chamber" class="stance-opt" aria-pressed="false"
+              title="Hold the active lens at full aperture while the field continues">OBSERVE</button>
     </div>
   </section>
 
@@ -92,37 +118,134 @@
 
   <aside id="control-rail" aria-label="Instrument controls">
     <div id="controls"></div>
+    <div id='instrument-controls' aria-label='Lens controls'></div>
   </aside>
 
 </main>
 
-<footer id="transport">
-  <button id="engage" class="engage-btn" data-state="standby">
-    <span class="engage-lamp"></span><span id="engage-label">ENGAGE</span>
-  </button>
-  <canvas id="scope"></canvas>
-  <div class="transport-readouts">
-    <div class="readout"><span class="ro-label">PHASE</span><span class="ro-value" id="ro-phase">0.00</span></div>
-    <div class="readout"><span class="ro-label">RATIO</span><span class="ro-value" id="ro-ratio">—</span></div>
+<!-- the signal itself — a thin trace above the spine (measured, not set) -->
+<div id="scope-strip"><canvas id="scope"></canvas></div>
+
+<!-- THE SPINE — what is SET. Five always-visible blocks; each but STATE opens a
+     small drawer UPWARD. No timeline, no tracks, no grid. TOP measures; this
+     governs. A lens can change the center and its own rail, never the spine. -->
+<footer id="spine">
+  <!-- 1 · STATE — the loop itself. Click engages / stands by (SPACE too). -->
+  <div class="spine-cell spine-cell-state">
+    <button id="engage" class="spine-block engage-btn" data-state="standby"
+            title="Engage or stand by the field — SPACE also toggles">
+      <span class="engage-lamp"></span>
+      <span class="sb-col">
+        <span class="sb-k">STATE</span>
+        <span class="sb-v"><span id="engage-label">STANDBY</span> · φ <span id="ro-phase">0.00</span></span>
+      </span>
+    </button>
   </div>
-  <div class="plate-controls">
-    <button id="plate-file" class="plate-btn" title="Sign and download the current observation as a plate">FILE PLATE</button>
-    <button id="plate-load" class="plate-btn" title="Reproduce an observation from a plate token">LOAD</button>
-    <button id="save-mix" class="plate-btn" title="Render one loop of the arrangement to a WAV">SAVE</button>
-    <button id="save-stems" class="plate-btn" title="Render each stem to its own WAV, zipped with the signed plate">STEMS</button>
-    <button id="tape" class="plate-btn" title="Record the live performance — the unrepeatable take">TAPE</button>
-    <button id="mark" class="plate-btn" title="Mark this exact field into your bank — a track the engine re-grows, not a recording">◆ MARK</button>
-    <button id="bank" class="plate-btn" title="Your bank of marked fields — replay any, export a .soma track, or upload one in">BANK</button>
-    <button id="play-keys" class="plate-btn" title="Arm the keyboard — the AZERTY letter keys play the field (scale-locked, can't play wrong). Off by default so the console + mouse stay smooth.">▸ PLAY</button>
+
+  <!-- 1b · PLAYED — what your hands are on. The instrument is named here and
+       nowhere else; the drawer changes it in one action, from any lens. -->
+  <div class="spine-cell spine-cell-played">
+    <button class="spine-block" id="spine-played" data-spine-drawer="played-drawer" aria-expanded="false"
+            title="The played instrument — what the keyboard, MIDI and the keys sound. Click to change it.">
+      <span class="sb-col"><span class="sb-k">PLAYED</span><span class="sb-v" id="spine-played-v">SINE</span></span>
+    </button>
+    <button id="play-keys" class="spine-armkey"
+            title="Arm the keyboard — the AZERTY letter keys play the field (scale-locked, can't play wrong). Off by default so the console + mouse stay smooth.">▸ PLAY</button>
+    <div class="spine-drawer" id="played-drawer" hidden></div>
   </div>
-  <div class="mode-controls">
-    <button id="adaptive" class="plate-btn" title="The STATE ENGINE — the room estimates your state (on-device, consent-based, non-diagnostic) and adapts. PASSIVE → ADAPTIVE → RESEARCH.">ADAPTIVE · OFF</button>
-    <button id="enter-chamber" class="plate-btn" title="Enter the chamber — the field alone, a room you can shape and share">◐ CHAMBER</button>
-    <a href="library.html" class="plate-btn" id="library-link" title="Open the repertoire — sessions as their own page">LIBRARY</a>
-    <button id="save-session" class="plate-btn" title="Save the current state to the library as a session">SAVE SESSION</button>
-    <button id="exit-session" class="plate-btn" hidden title="Leave the locked session — return to the free instrument">EXIT SESSION</button>
+
+  <!-- 2 · PULSE — the temporal CLOCK (free / BPM). NOT the binaural BEAT. -->
+  <div class="spine-cell">
+    <button class="spine-block" id="spine-pulse" data-spine-drawer="pulse-drawer" aria-expanded="false"
+            title="The clock — free-running or BPM · the metronome. (The binaural BEAT lives in VOICES.)">
+      <span class="sb-col"><span class="sb-k">PULSE</span><span class="sb-v" id="spine-pulse-v">FREE</span></span>
+    </button>
+    <div class="spine-drawer" id="pulse-drawer" hidden></div>
   </div>
-  <div class="motto">every line is a force · every color is matter</div>
+
+  <!-- 3 · TUNE — the global pitch: carrier, semitones, cents. -->
+  <div class="spine-cell">
+    <button class="spine-block" id="spine-tune" data-spine-drawer="tune-drawer" aria-expanded="false"
+            title="The global pitch — carrier, transpose, cents. The whole bank moves together.">
+      <span class="sb-col"><span class="sb-k">TUNE</span>
+        <span class="sb-v"><span id="ro-carrier">136.10 Hz</span> · <span id="spine-tune-st">+0 ST</span></span></span>
+    </button>
+    <div class="spine-drawer" id="tune-drawer" hidden></div>
+  </div>
+
+  <!-- 4 · MIX — source/synth balance and the output body. -->
+  <div class="spine-cell">
+    <button class="spine-block" id="spine-mix" data-spine-drawer="mix-drawer" aria-expanded="false"
+            title="The mix — synth against source, and the master output level.">
+      <span class="sb-col"><span class="sb-k">MIX</span><span class="sb-v" id="spine-mix-v">—</span></span>
+    </button>
+    <div class="spine-drawer" id="mix-drawer" hidden></div>
+  </div>
+
+  <!-- 5 · CAPTURE — the take, and behind it the file / session shelf. -->
+  <div class="spine-cell">
+    <button class="spine-block" id="spine-capture" data-spine-drawer="capture-drawer" aria-expanded="false"
+            title="Keep the take — tape, mark, stems — and the file / session shelf.">
+      <span class="sb-col"><span class="sb-k">CAPTURE</span><span class="sb-v" id="spine-capture-v">● TAPE · MARK</span></span>
+      <!-- the collapsed cycle: where the oldest frozen layer sits in its loop -->
+      <span class="sb-phase" id="capture-phase" hidden><i></i></span>
+    </button>
+    <div class="spine-drawer wide" id="capture-drawer" hidden>
+      <div class="spine-drawer-row">
+        <span class="spine-drawer-k">TAKE</span>
+        <button id="tape" class="plate-btn" title="Record the live performance — the unrepeatable take">TAPE</button>
+        <button id="mark" class="plate-btn" title="Mark this exact field into your bank — a track the engine re-grows, not a recording">◆ MARK</button>
+        <button id="save-stems" class="plate-btn" title="Render each stem to its own WAV, zipped with the signed plate">STEMS</button>
+      </div>
+      <div class="spine-drawer-row spine-drawer-lede">
+        <span class="spine-drawer-k">FREEZE</span>
+        <span class="spine-drawer-say">Capture the live instrument as a repeating layer. Play over it, freeze
+        again, stack them. Layers are performance material — they are not recorded to a file.</span>
+      </div>
+      <div class="spine-drawer-row">
+        <span class="spine-drawer-k">STATE</span>
+        <span id="freeze-state-v" class="spine-drawer-state">NO LAYERS</span>
+        <span id="loop-count" class="spine-drawer-hint"></span>
+      </div>
+      <div class="spine-drawer-row">
+        <span class="spine-drawer-k">CYCLE</span>
+        <button id="freeze-free" class="spine-opt active" title="Each layer keeps the length you played and drifts against the others">FREE DRIFT</button>
+        <button id="freeze-lock" class="spine-opt" title="The take begins and ends on a bar line — the first locked layer sets the cycle. Needs a pulse.">LOCKED CYCLE</button>
+        <span id="freeze-mode-v" class="spine-drawer-hint">FREEZE · FREE</span>
+      </div>
+      <div class="spine-drawer-row">
+        <span class="spine-drawer-k">LEVEL</span>
+        <input id="freeze-level" type="range" min="0" max="150" value="100"
+               title="One level for every frozen layer — it rides the OUTPUT and the limiter with the live field">
+        <span id="freeze-level-v" class="spine-drawer-hint">100%</span>
+      </div>
+      <div class="spine-drawer-row">
+        <span class="spine-drawer-k">ACTIONS</span>
+        <button id="loop" class="plate-btn" title="Freeze the live sound as a looping layer — play, freeze, play over it, stack them. Not a recording; a held bed you build on. [W]">◉ FREEZE LAYER</button>
+        <button id="loop-undo" class="plate-btn" title="Release the most recent layer [X]">UNDO LAST</button>
+        <button id="loop-clear" class="plate-btn" title="Release every frozen layer — hold to confirm [Shift+X]">CLEAR ALL</button>
+      </div>
+      <div class="spine-drawer-row">
+        <span class="spine-drawer-k">CYCLES</span>
+        <canvas id="freeze-rings" width="272" height="96"></canvas>
+      </div>
+      <div class="spine-drawer-row">
+        <span class="spine-drawer-k">FILE</span>
+        <button id="plate-file" class="plate-btn" title="Sign and download the current observation as a plate">FILE PLATE</button>
+        <button id="plate-load" class="plate-btn" title="Reproduce an observation from a plate token">LOAD</button>
+        <button id="save-mix" class="plate-btn" title="Render one loop of the arrangement to a WAV">SAVE</button>
+        <button id="bank" class="plate-btn" title="Your bank of marked fields — replay any, export a .soma track, or upload one in">BANK</button>
+        <a href="library.html" class="plate-btn" id="library-link" title="Open the repertoire — sessions as their own page">LIBRARY</a>
+        <button id="save-session" class="plate-btn" title="Save the current state to the library as a session">SAVE SESSION</button>
+        <button id="exit-session" class="plate-btn" hidden title="Release the catalogue field and return to the free instrument">RELEASE FIELD</button>
+      </div>
+      <div class="spine-drawer-row">
+        <span class="spine-drawer-k">STATE ENGINE</span>
+        <button id="adaptive" class="plate-btn" title="The STATE ENGINE — the room estimates your state (on-device, consent-based, non-diagnostic) and adapts. PASSIVE → ADAPTIVE → RESEARCH.">ADAPTIVE · OFF</button>
+        <a href="mood.html" class="plate-btn" id="mood-link" data-feature="mood" hidden title="Enter an authored place from silence, ambience, or your own sound">MOOD</a>
+      </div>
+    </div>
+  </div>
 </footer>
 
 <div id="scan-drawer" hidden>
@@ -158,9 +281,25 @@
     <input id="session-name" type="text" spellcheck="false" autocomplete="off" placeholder="NAME">
     <div class="plate-actions">
       <button id="session-save-ok" class="plate-btn">SAVE</button>
+      <button id='session-save-as' class='plate-btn'>SAVE AS</button>
+      <button id='session-open' class='plate-btn'>OPEN</button>
+      <button id='session-reveal' class='plate-btn' hidden>SHOW IN FOLDER</button>
       <button id="session-save-cancel" class="plate-btn">DISMISS</button>
     </div>
+    <div id='recent-sessions' class='recent-sessions'></div>
     <div id="session-save-status" class="annotation"></div>
+  </div>
+</div>
+
+<div id='recovery-drawer' hidden>
+  <div class='plate-panel'>
+    <div class='ctl-section-label'>RECOVERED FIELD</div>
+    <p class='annotation'>A newer local recovery was found. Restore it before continuing?</p>
+    <div class='plate-actions'>
+      <button id='recovery-restore' class='plate-btn confirm'>RESTORE</button>
+      <button id='recovery-dismiss' class='plate-btn'>DISMISS</button>
+    </div>
+    <div id='recovery-status' class='annotation'></div>
   </div>
 </div>
 

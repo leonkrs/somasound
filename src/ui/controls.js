@@ -44,6 +44,28 @@ const WAVES = [
 
 let BANK = null; // the field-library manifest, fetched once
 
+// ---------- the paged bench ----------
+// The full bench is sixteen sections; stacked in one scroll they all compete
+// all the time. Five pages give each family its own surface. The page choice
+// persists in its own key (never FOLD_KEY — the fold layout is the
+// operator's own bench, and a page turn must not rewrite it).
+export const BENCH_PAGES = Object.freeze([
+  { id: 'play',   label: 'PLAY',   note: 'experiences · séance · pandora · breath' },
+  { id: 'voices', label: 'VOICES', note: 'the oscillator bank · beat · transpose' },
+  { id: 'chain',  label: 'CHAIN',  note: 'timbre · rooms · sources' },
+  { id: 'field',  label: 'FIELD',  note: 'suites · arrangement · layers' },
+  { id: 'bank',   label: 'BANK',   note: 'calibration references' },
+]);
+const PAGE_KEY = 'somatone.benchPage';
+
+export function clampBenchPage(id) {
+  return BENCH_PAGES.some(p => p.id === id) ? id : BENCH_PAGES[0].id;
+}
+function readBenchPage() {
+  try { return clampBenchPage(localStorage.getItem(PAGE_KEY)); }
+  catch { return BENCH_PAGES[0].id; }
+}
+
 const BEAT_BANDS = [
   { label: 'OFF',      beat: 0 },
   { label: 'Δ 2.00',   beat: 2 },
@@ -54,16 +76,44 @@ const BEAT_BANDS = [
   { label: 'γ 40.00',  beat: 40 },
 ];
 
-export function buildControls(root, audio, breathClock, suiteEngine, arranger, seanceCtl, startExperience, onCarrierChange) {
+export function buildControls(
+  root, audio, breathClock, suiteEngine, arranger, seanceCtl,
+  startExperience, onCarrierChange, inputController,
+) {
   // the panel rebuilds on every experience start — retire any meter loop
   // from the previous build so intervals never stack up on detached nodes
   if (audio._meterTimer) { clearInterval(audio._meterTimer); audio._meterTimer = null; }
   root.innerHTML = '';
 
+  // ---------- the page bar: five surfaces, not one scroll ----------
+  root.dataset.page = readBenchPage();
+  const pageBar = el('div', 'bench-pages');
+  const pageNote = el('div', 'bench-page-note annotation');
+  const pageBtns = BENCH_PAGES.map(p => {
+    const b = el('button', 'bench-page');
+    b.textContent = p.label;
+    b.title = p.note;
+    b.addEventListener('click', () => {
+      root.dataset.page = p.id;
+      try { localStorage.setItem(PAGE_KEY, p.id); } catch { /* the page still turns */ }
+      syncPages();
+    });
+    pageBar.appendChild(b);
+    return b;
+  });
+  const syncPages = () => {
+    pageBtns.forEach((b, i) => b.classList.toggle('active', BENCH_PAGES[i].id === root.dataset.page));
+    const page = BENCH_PAGES.find(p => p.id === root.dataset.page);
+    pageNote.textContent = page ? page.note : '';
+  };
+  root.appendChild(pageBar);
+  root.appendChild(pageNote);
+  syncPages();
+
   // ---------- EXPERIENCES ----------
   // the one-tap door: pick a binaural preset and the instrument
   // configures itself and plays. ENTRAINMENT-tier — headphones required.
-  const expSec = section(root, 'EXPERIENCES');
+  const expSec = section(root, 'EXPERIENCES', 'play');
   const expGrid = el('div', 'beat-grid experience-grid');
   // a preview bench under the grid: hover or focus a card and it reports
   // what that experience is for, before the one tap commits
@@ -88,13 +138,18 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   expSec.appendChild(expGrid);
   expSec.appendChild(expPrev);
   const expNote = el('div', 'annotation');
-  expNote.textContent = 'headphones required · the beat lives between the ears';
+  expNote.textContent = 'selecting enters the field · every lens remains available · headphones required for binaural beats';
   expSec.appendChild(expNote);
+  const catalogueLink = el('a', 'plate-btn xp-catalogue-link');
+  catalogueLink.href = 'library.html';
+  catalogueLink.textContent = 'OPEN THE WHOLE CATALOGUE →';
+  catalogueLink.title = 'Natural fields, signals, research, expeditions, instruments, drifts, nappes and compositions';
+  expSec.appendChild(catalogueLink);
 
   // ---------- SÉANCE ----------
   // a scored program: protocol × duration × reading → one deterministic
   // piece. The reading is the seed; the seed is you, now.
-  const seSec = section(root, 'SÉANCE', 'orientation');
+  const seSec = section(root, 'SÉANCE', 'play', 'orientation');
   const protoRow = el('div', 'beat-grid');
   const protoBtns = PROTOCOLS.map(p => {
     const b = el('button', 'ratio-btn');
@@ -150,7 +205,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   // ~100 loopable chord fields across eleven families, transposed to
   // carrier + PITCH; advancing per breath, per BPM (4 beats a field),
   // or on a fixed clock
-  const suiteSec = section(root, 'HARMONIC SUITES');
+  const suiteSec = section(root, 'HARMONIC SUITES', 'field');
 
   let family = suiteEngine.suite ? suiteEngine.suite.family : 'noct';
   const famGrid = el('div', 'beat-grid fam-grid');
@@ -286,7 +341,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
 
   // ---------- ARRANGEMENT ----------
   // complexity gates the stems; the sliders are the operator's desk
-  const arr = section(root, 'ARRANGEMENT');
+  const arr = section(root, 'ARRANGEMENT', 'field');
   const cxRow = el('div', 'ratio-row');
   const cxBtns = [1, 2, 3, 4, 5].map(c => {
     const b = el('button', 'ratio-btn');
@@ -317,7 +372,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
 
   // ---------- ARPEGGIATOR ----------
   // the figure, shaped: direction, rate, span, gate
-  const arpSec = section(root, 'ARPEGGIATOR');
+  const arpSec = section(root, 'ARPEGGIATOR', 'field');
   const dirRow = el('div', 'ratio-row');
   const dirBtns = ARP_DIRS.map(d => {
     const b = el('button', 'ratio-btn');
@@ -370,7 +425,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   let panD = null;
   let panIntent = BANKS.derive.intention;
 
-  const pan = section(root, 'PANDORA', 'orientation');
+  const pan = section(root, 'PANDORA', 'play', 'orientation');
   const panBankRow = el('div', 'ratio-row');
   const panBankBtns = BANK_ORDER.map(id => {
     const b = el('button', 'ratio-btn');
@@ -459,7 +514,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   panSync();
 
   // ---------- OSCILLATOR BANK ----------
-  const bank = section(root, 'OSCILLATOR BANK');
+  const bank = section(root, 'OSCILLATOR BANK', 'voices');
   const voiceEls = audio.voices.map((v, i) => buildVoice(bank, audio, i, onCarrierChange));
 
   // PROPHET A/B — the real recording against the synthesis. REAL swaps the
@@ -492,7 +547,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   // three ways the beat reaches the body: BIN (one tone per ear, made in
   // the head — headphones), MONO (both tones in the air), ISO (one tone
   // gated at the beat rate — the strongest evoked response of the three)
-  const beatSec = section(root, 'BEAT', 'entrainment');
+  const beatSec = section(root, 'BEAT', 'voices', 'entrainment');
   const beatRow = el('div', 'beat-grid');
   const beatBtns = BEAT_BANDS.map(b => {
     const btn = el('button', 'ratio-btn');
@@ -539,7 +594,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   syncBeat();
 
   // ---------- TIMBRE ----------
-  const timbre = section(root, 'TIMBRE');
+  const timbre = section(root, 'TIMBRE', 'chain');
   // DIRECT-WRITE: unison detune has no §4 field yet (CONTRACT-GAP)
   sliderRow(timbre, 'UNISON', 0, 20, audio.detune, v => audio.setDetune(v),
             v => `${v.toFixed(0)}¢`);
@@ -556,68 +611,10 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   // DIRECT-WRITE: the AIGU shimmer has no §4 field yet (CONTRACT-GAP)
   sliderRow(timbre, 'SHIMMER', 0, 100, Math.round(audio.shimmer * 100),
             v => audio.setShimmer(v / 100), v => (v / 100).toFixed(2));
-  // ---------- TRANSPOSE — the master pitch, made visible ----------
-  // the whole bank shifted at once, read like a pitch-shifter: semitones
-  // and cents in, the interval, the ratio, and source → destination Hz out
-  const xpose = section(root, 'TRANSPOSE');
-  let semInt = Math.trunc(audio.masterTune);
-  let centsInt = Math.round((audio.masterTune - semInt) * 100);
-  const xVals = {};
-  const xReadout = (k, label) => {
-    const row = el('div', 'xpose-kv');
-    const kEl = el('span', 'xpose-k'); kEl.textContent = label;
-    const vEl = el('span', 'xpose-v'); xVals[k] = vEl;
-    row.append(kEl, vEl);
-    return row;
-  };
-  const syncXpose = () => {
-    const total = semInt + centsInt / 100;
-    const ratio = Math.pow(2, total / 12);
-    const dest = audio.voices[0].freq;      // the sounding carrier (tuned)
-    const source = dest / ratio;            // where it sits at unison
-    xVals.sem.textContent = `${semInt > 0 ? '+' : ''}${semInt} ST`;
-    xVals.cents.textContent = `${centsInt > 0 ? '+' : ''}${centsInt} ¢`;
-    xVals.interval.textContent = intervalName(semInt);
-    xVals.ratio.textContent = ratio.toFixed(4);
-    xVals.source.textContent = `${source.toFixed(2)} Hz`;
-    xVals.dest.textContent = `${dest.toFixed(2)} Hz`;
-  };
-  const applyTune = () => {
-    audio.setMasterTune(semInt + centsInt / 100);
-    voiceEls.forEach(r => r());
-    onCarrierChange();
-    syncXpose();
-  };
-  const stepControl = (label, unit, get, set, dn, up, lo, hi) => {
-    const row = el('div', 'freq-row');
-    const lab = el('span', 'xpose-label'); lab.textContent = label;
-    const val = el('span', 'freq-value pitch-value'); xVals[unit] = val;
-    const minus = stepBtn('−', () => { set(Math.max(lo, get() - dn)); applyTune(); });
-    const plus = stepBtn('+', () => { set(Math.min(hi, get() + up)); applyTune(); });
-    row.append(lab, minus, val, plus);
-    return row;
-  };
-  xpose.appendChild(stepControl('SEMITONES', 'sem',
-    () => semInt, v => { semInt = v; }, 1, 1, -24, 24));
-  xpose.appendChild(stepControl('CENTS', 'cents',
-    () => centsInt, v => { centsInt = v; }, 5, 5, -50, 50));
-  const xGrid = el('div', 'xpose-grid');
-  xGrid.append(
-    xReadout('interval', 'INTERVAL'),
-    xReadout('ratio', 'RATIO'),
-    xReadout('source', 'SOURCE'),
-    xReadout('dest', 'DEST'),
-  );
-  xpose.appendChild(xGrid);
-  const xReset = el('button', 'plate-btn');
-  xReset.textContent = 'UNISON';
-  xReset.title = 'return the master to concert pitch — 0 ST, 0 ¢';
-  xReset.addEventListener('click', () => { semInt = 0; centsInt = 0; applyTune(); });
-  xpose.appendChild(xReset);
-  const xNote = el('div', 'annotation');
-  xNote.textContent = 'the whole bank shifts together · destination is what sounds';
-  xpose.appendChild(xNote);
-  syncXpose();
+  // ---------- MASTER moved to THE SPINE ----------
+  // OUTPUT + BALANCE now live in the MIX block; the transpose (carrier,
+  // semitones, cents, interval/ratio/dest) lives in the TUNE block. The rack
+  // no longer scatters the global controls — see src/ui/spine.js.
   // which room: the synthesized impulse, or a Sound-IP voice as space
   const roomRow = el('div', 'beat-grid');
   const roomBtns = CHAMBERS.map(c => {
@@ -652,7 +649,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   // the engine as processor: a live line-in and loaded recordings run
   // through the whole chain (aperture, drive, breath, chamber, echo,
   // the CYCLE), and a recording can become the SCP wave or the room
-  const src = section(root, 'SOURCES');
+  const src = section(root, 'SOURCES', 'chain');
   const pickFile = (accept, cb) => {
     const inp = document.createElement('input');
     inp.type = 'file';
@@ -693,21 +690,67 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
     audio._meterTimer = setInterval(paintMeter, 60);
   };
 
+  const deviceSelect = el('select', 'input-device');
+  deviceSelect.setAttribute('aria-label', 'Audio input device');
   const lineRow = el('div', 'plate-actions');
   const lineBtn = el('button', 'plate-btn');
+  const monitorBtn = el('button', 'plate-btn');
+  const recordBtn = el('button', 'plate-btn');
+  const stopBtn = el('button', 'plate-btn');
   const capBtn = el('button', 'plate-btn confirm');
-  const syncLine = () => {
-    lineBtn.textContent = audio.inputOpen ? 'CLOSE LINE IN' : 'OPEN LINE IN';
-    lineBtn.classList.toggle('confirm', audio.inputOpen);
-    if (audio.inputOpen) startMeter(); else stopMeter();
+  const syncLine = state => {
+    const current = state || inputController.snapshot();
+    const selected = current.selectedDeviceId;
+    deviceSelect.innerHTML = '';
+    const fallback = el('option');
+    fallback.value = '';
+    fallback.textContent = current.devices.length ? 'SYSTEM DEFAULT INPUT' : 'ARM TO READ INPUT DEVICES';
+    deviceSelect.appendChild(fallback);
+    current.devices.forEach((device, index) => {
+      const option = el('option');
+      option.value = device.deviceId;
+      option.textContent = device.label || `INPUT ${index + 1}`;
+      deviceSelect.appendChild(option);
+    });
+    deviceSelect.value = current.devices.some(device => device.deviceId === selected) ? selected : '';
+    deviceSelect.disabled = current.busy || current.recording;
+    lineBtn.textContent = current.armed ? 'DISARM' : 'ARM';
+    lineBtn.classList.toggle('confirm', current.armed);
+    lineBtn.disabled = current.busy || current.recording;
+    monitorBtn.textContent = current.monitoring ? 'MONITOR · ON' : 'MONITOR · OFF';
+    monitorBtn.classList.toggle('confirm', current.monitoring);
+    monitorBtn.disabled = !current.armed || current.recording || current.busy;
+    recordBtn.textContent = current.recording ? 'RECORDING' : 'RECORD';
+    recordBtn.classList.toggle('taping', current.recording);
+    recordBtn.disabled = !current.armed || current.recording || current.busy;
+    stopBtn.disabled = !current.recording || current.busy;
+    setStatus(current.status);
+    if (current.armed) startMeter(); else stopMeter();
   };
-  lineBtn.title = 'the live input, processed through the whole chain — headphones, or feedback';
+  inputController.setListener(syncLine);
+  deviceSelect.addEventListener('change', () => {
+    void inputController.selectDevice(deviceSelect.value).catch(() =>
+      setStatus('INPUT DEVICE COULD NOT OPEN'));
+  });
+  lineBtn.title = 'arm the chosen input through the whole SOMA chain';
   lineBtn.addEventListener('click', async () => {
     try {
-      if (audio.inputOpen) { audio.closeInput(); setStatus('line closed'); }
-      else { await audio.openInput(); setStatus('LINE OPEN — raw signal, no browser processing'); }
-    } catch { setStatus('INPUT REFUSED — no device or permission'); }
-    syncLine();
+      if (inputController.armed) inputController.disarm();
+      else await inputController.arm();
+    } catch { /* the controller supplies the visible error */ }
+  });
+  monitorBtn.title = 'headphones required — live monitoring can feed back';
+  monitorBtn.addEventListener('click', () => {
+    try { inputController.toggleMonitor(); }
+    catch (error) { setStatus(error.message); }
+  });
+  recordBtn.addEventListener('click', () => {
+    try { inputController.record(); }
+    catch (error) { setStatus(error.message); }
+  });
+  stopBtn.textContent = 'STOP';
+  stopBtn.addEventListener('click', () => {
+    void inputController.stop().catch(() => setStatus('WAV DELIVERY FAILED'));
   });
 
   // CAPTURE — the visible recording button. Record a few seconds of the
@@ -718,6 +761,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
     if (capBtn.disabled) return;
     capBtn.disabled = true;
     try {
+      if (!inputController.armed) await inputController.arm();
       setStatus('CAPTURING 3s — hold the sound…');
       startMeter();
       let left = 3; capBtn.textContent = `● ${left}…`;
@@ -730,11 +774,15 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
     capBtn.disabled = false;
     syncLine();
   });
-  lineRow.append(lineBtn, capBtn);
+  lineRow.append(lineBtn, monitorBtn, recordBtn, stopBtn, capBtn);
+  src.appendChild(deviceSelect);
   src.appendChild(lineRow);
   src.appendChild(meterWrap);
   sliderRow(src, 'INPUT', 0, 150, Math.round(audio.inputLevel * 100),
-            v => audio.setInputLevel(v / 100), v => (v / 100).toFixed(2));
+            v => {
+              inputController.monitorLevel = v / 100;
+              if (inputController.monitoring) audio.setInputLevel(v / 100);
+            }, v => (v / 100).toFixed(2));
   sliderRow(src, 'BED', 0, 100, Math.round(audio.bedLevel * 100),
             v => audio.setBedLevel(v / 100), v => (v / 100).toFixed(2));
 
@@ -788,7 +836,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   // ---------- THE FIELD LIBRARY — stacked ambient layers ----------
   // real recorded ground (Yellowstone, the ocean, Mars) and generated
   // noise, layered under the drone. Layers stack; each has its own hand.
-  const fieldSec = section(root, 'FIELD LIBRARY');
+  const fieldSec = section(root, 'FIELD LIBRARY', 'field');
   const fieldWrap = el('div', 'field-wrap');
   fieldSec.appendChild(fieldWrap);
   const renderField = () => {
@@ -839,7 +887,7 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   timbre.appendChild(filterNote);
 
   // ---------- BREATH CLOCK ----------
-  const breath = section(root, 'BREATH CLOCK');
+  const breath = section(root, 'BREATH CLOCK', 'play');
   const ratioRow = el('div', 'ratio-row');
   const ratioBtns = BREATH_RATIOS.map(r => {
     const b = el('button', 'ratio-btn');
@@ -861,17 +909,17 @@ export function buildControls(root, audio, breathClock, suiteEngine, arranger, s
   breath.appendChild(meter);
 
   // ---------- CALIBRATION REFERENCES ----------
-  const plan = section(root, 'PLANETARY SERIES', 'provenance');
+  const plan = section(root, 'PLANETARY SERIES', 'bank', 'provenance');
   const planList = el('div', 'preset-list');
   plan.appendChild(planList);
   const planBtns = PLANETARY.map(p => presetButton(planList, p));
 
-  const meri = section(root, 'MERIDIAN SERIES', 'tradition');
+  const meri = section(root, 'MERIDIAN SERIES', 'bank', 'tradition');
   const meriList = el('div', 'preset-list');
   meri.appendChild(meriList);
   const meriBtns = MERIDIAN.map(p => presetButton(meriList, p));
 
-  const solf = section(root, 'SOLFEGGIO SERIES', 'tradition');
+  const solf = section(root, 'SOLFEGGIO SERIES', 'bank', 'tradition');
   const solfList = el('div', 'preset-list');
   solf.appendChild(solfList);
   const solfBtns = SOLFEGGIO.map(p => presetButton(solfList, p));
@@ -1025,8 +1073,9 @@ function foldedSet() {
   catch { return new Set(); }
 }
 
-function section(root, label, provKey) {
+function section(root, label, page, provKey) {
   const s = el('div', 'ctl-section');
+  s.dataset.page = clampBenchPage(page);
   const l = el('div', 'ctl-section-label');
   const name = el('span');
   const mark = el('span', 'fold-mark');
@@ -1093,19 +1142,4 @@ function el(tag, cls) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   return e;
-}
-
-// a semitone count → its interval name, in the lab's short register
-const INTERVAL_NAMES = ['UNISON', 'm2', 'M2', 'm3', 'M3', 'P4', 'TT', 'P5', 'm6', 'M6', 'm7', 'M7'];
-function intervalName(st) {
-  if (st === 0) return 'UNISON';
-  const sign = st < 0 ? '−' : '+';
-  const a = Math.abs(st);
-  const oct = Math.floor(a / 12);
-  const rem = a % 12;
-  if (oct && !rem) return `${sign} ${oct === 1 ? 'OCTAVE' : oct + ' OCTAVES'}`;
-  const parts = [];
-  if (oct) parts.push(oct === 1 ? 'OCT' : `${oct}OCT`);
-  parts.push(INTERVAL_NAMES[rem]);
-  return `${sign} ${parts.join(' ')}`;
 }

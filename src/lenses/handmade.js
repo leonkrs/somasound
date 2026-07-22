@@ -1,8 +1,8 @@
 // L-13 HANDMADE - a hybrid dialogue between hands and the sound field.
 //
-// A hand present already plays: horizontal is pitch, vertical is brightness,
-// hand size is intensity, pinch is focus, a second hand opens space, motion
-// strikes an accent - all smoothed, all continuous. On top of that bed a
+// HOME is a neutral selector: the field holds while the hand chooses. Inside a
+// station, movement belongs to one acoustic noun: APERTURE filters, SPACE
+// stretches the room, SPECTRUM sculpts partials, and NODES alone plays pitch. A
 // visible grammar: position enters a station, an object appears, a held pinch
 // SHAPES that one facet, a fist HOLDS the sound and marks the state, a swipe
 // moves on, an open palm at HOME releases. Camera frames stay local and are
@@ -17,6 +17,17 @@ import {
 import { HandTutor } from '../engine/hand-tutor.js';
 import { HandFollow } from '../engine/hand-follow.js';
 import {
+  HandTrackingClock,
+  formatHandTrackingMetrics,
+  handObservationEnabled,
+} from '../engine/hand-tracking-clock.js';
+import { HandLandmarkInterpolator } from '../engine/hand-landmark-interpolator.js';
+import {
+  handStationAtPoint,
+  handStationShortcutIndex,
+  handStationStripHit,
+} from '../engine/hand-navigation.js';
+import {
   renderHandmade,
   codexButtonRect,
   tutorButtonRect,
@@ -24,14 +35,16 @@ import {
   ghostButtonRect,
   replayButtonRect,
   followButtonRect,
+  clearTraceButtonRect,
   breadcrumbRect,
   crumbHasBack,
 } from './handmade-visuals.js';
 
-const MP_VERSION = '0.10.14';
-const MP_MODULE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
-const MP_WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`;
-const MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+// Pinned MediaPipe 0.10.14 runtime and float16 hand model, bundled so the
+// on-device hand sensor never needs a network after installation.
+const MP_MODULE = new URL('../../assets/mediapipe/vision_bundle.mjs', import.meta.url).href;
+const MP_WASM = new URL('../../assets/mediapipe/wasm/', import.meta.url).href;
+const MP_MODEL = new URL('../../assets/mediapipe/hand_landmarker.task', import.meta.url).href;
 
 export const handProtocol = new HandProtocol();
 export const handTutor = new HandTutor();
@@ -49,13 +62,19 @@ const handmade = {
   _landmarker: null,
   _video: null,
   _stream: null,
-  _lastVideoTime: -1,
+  _trackingClock: new HandTrackingClock(),
+  _presentation: new HandLandmarkInterpolator(),
+  _senseHandle: 0,
+  _senseMode: null,
+  _aspect: 1,
+  _observePerformance: false,
   _request: 0,
   _codexOpen: false,
   _ghostOn: false,
 
   bind(audio, onChange) { handProtocol.bind(audio, onChange); },
   init() {
+    this._observePerformance = handObservationEnabled();
     // the aperture re-measures itself when full screen comes and goes
     document.addEventListener('fullscreenchange', () => {
       window.dispatchEvent(new Event('resize'));
@@ -83,6 +102,15 @@ const handmade = {
     if (this._ghostOn) { this._ghostOn = false; handProtocol.recorder.stopReplay(); return; }
     if (this._fullscreen) { this._toggleFullscreen(); return; }
     if (handProtocol.phase === 'playing') { handProtocol.releaseHome(); return; }
+  },
+
+  _enterStation(index, via) {
+    this._codexOpen = false;
+    handTutor.stop();
+    handFollow.stop();
+    handProtocol.recorder.stopReplay();
+    handProtocol.enterStation(index, via);
+    if (!this._active) void this.activate();
   },
 
   async activate() {
@@ -124,9 +152,9 @@ const handmade = {
       this._video.srcObject = stream;
       await this._video.play();
       this._active = true;
-      this._lastVideoTime = -1;
+      this._startSensing();
       this._status = 'OBSERVING';
-      this._detail = 'MOVE TO PLAY - ENTER A STATION - PINCH TO SHAPE - FIST HOLDS';
+      this._detail = 'ONE OBJECT MOVES - PITCH ONLY IN NODES - FIST HOLDS';
     } catch (error) {
       if (request !== this._request) return;
       this._active = false;
@@ -157,6 +185,7 @@ const handmade = {
   deactivate() {
     this._request++;
     this._active = false;
+    this._stopSensing();
     this._codexOpen = false;
     this._ghostOn = false;
     handTutor.stop();
@@ -169,6 +198,7 @@ const handmade = {
   },
 
   _stopStream() {
+    this._stopSensing();
     if (this._stream) this._stream.getTracks().forEach(track => track.stop());
     this._stream = null;
     if (this._video) this._video.srcObject = null;
@@ -203,6 +233,15 @@ const handmade = {
       else { handFollow.start(handProtocol.recorder.lastPhrase, performance.now() / 1000); if (!this._active) void this.activate(); }
       return true;
     }
+    // CLEAR TRACE removes only the unfinished phosphor drawing. Filed marks and
+    // inscribed phrases remain: cancellation is explicit and non-destructive.
+    if (this._ghostOn && handProtocol.recorder.trace.length && inside(clearTraceButtonRect(w))) {
+      handProtocol.recorder.clearTrace();
+      handProtocol.recorder.markSegment(performance.now() / 1000);
+      handProtocol.intention = 'TRACE CLEARED';
+      handProtocol.phrase = 'INSCRIBED PHRASES AND MARKS REMAIN';
+      return true;
+    }
     // the GHOST tab reveals the visible score — the handprint, the inscribed
     // phrases, and replay. The sensor opens with it so there is a hand to trace
     if (inside(ghostButtonRect(w))) {
@@ -229,25 +268,90 @@ const handmade = {
     }
     // with the codex open, a tap anywhere else simply closes it
     if (this._codexOpen) { this._codexOpen = false; return true; }
+    const direct = handProtocol.phase === 'home'
+      ? handStationAtPoint(x, y, w, h)
+      : handStationStripHit(x, y, w, h);
+    if (direct >= 0) {
+      this._enterStation(direct, 'DIRECT');
+      return true;
+    }
     if (!this._active) void this.activate();
     return true;
   },
 
-  _sense(now, w, h) {
+  onKey(event) {
+    const index = handStationShortcutIndex(event);
+    if (index >= 0) {
+      this._enterStation(index, 'SHORTCUT');
+      return true;
+    }
+    if (event.code !== 'Escape') return false;
+    const ui = { codexOpen: this._codexOpen, tutor: handTutor, ghostOn: this._ghostOn, fullscreen: this._fullscreen };
+    if (!crumbHasBack(handProtocol, ui)) return false;
+    this._backStep();
+    return true;
+  },
+
+  _startSensing() {
+    this._stopSensing();
+    this._trackingClock.reset();
+    this._presentation.reset();
+    if (!this._active || !this._video) return;
+    if (typeof this._video.requestVideoFrameCallback === 'function') {
+      this._senseMode = 'video';
+      const senseFrame = (now, metadata) => {
+        if (!this._active || this._senseMode !== 'video') return;
+        this._sense(now, metadata?.mediaTime);
+        this._senseHandle = this._video.requestVideoFrameCallback(senseFrame);
+      };
+      this._senseHandle = this._video.requestVideoFrameCallback(senseFrame);
+      return;
+    }
+    this._senseMode = 'timer';
+    const senseFrame = () => {
+      if (!this._active || this._senseMode !== 'timer') return;
+      this._sense(performance.now(), this._video?.currentTime);
+      this._senseHandle = window.setTimeout(senseFrame, this._trackingClock.minIntervalMs);
+    };
+    this._senseHandle = window.setTimeout(senseFrame, 0);
+  },
+
+  _stopSensing() {
+    if (this._senseMode === 'video' && this._senseHandle && this._video?.cancelVideoFrameCallback) {
+      this._video.cancelVideoFrameCallback(this._senseHandle);
+    } else if (this._senseMode === 'timer' && this._senseHandle) {
+      window.clearTimeout(this._senseHandle);
+    }
+    this._senseHandle = 0;
+    this._senseMode = null;
+    this._presentation.reset();
+  },
+
+  _sense(now, videoTime) {
     if (!this._active || !this._landmarker || !this._video || this._video.readyState < 2) return;
-    if (this._video.currentTime === this._lastVideoTime) return;
-    this._lastVideoTime = this._video.currentTime;
+    const mediaTime = Number.isFinite(videoTime) ? videoTime : this._video.currentTime;
+    if (!this._trackingClock.shouldSample(now, mediaTime)) return;
+    const started = performance.now();
     try {
       const result = this._landmarker.detectForVideo(this._video, now);
-      handProtocol.ingest(result?.landmarks || [], now, w / Math.max(1, h));
+      handProtocol.ingest(result?.landmarks || [], now, this._aspect);
+      this._presentation.push(handProtocol.hands, now);
     } catch {
       // A late or duplicate camera timestamp simply misses one frame.
+    } finally {
+      const completed = performance.now();
+      this._trackingClock.noteInference(completed - started, completed);
     }
   },
 
   render(ctx, w, h, s) {
     const now = performance.now();
-    this._sense(now, w, h);
+    this._aspect = w / Math.max(1, h);
+    this._trackingClock.noteRender(now);
+    const presentationHands = this._presentation.sample(now);
+    const detail = this._observePerformance
+      ? formatHandTrackingMetrics(this._trackingClock.snapshot(now))
+      : this._detail;
     handTutor.update(handProtocol, now / 1000);
     // a replaying phrase retraces the sound itself — driven every frame, even
     // with no hand present; the returned frame draws the ghost
@@ -259,14 +363,23 @@ const handmade = {
       handProtocol.recorder.develop(handFollow.phrase);
       handFollow.pendingReward = false;
     }
-    renderHandmade(ctx, w, h, s, handProtocol, this._status, this._detail, {
+    renderHandmade(ctx, w, h, s, handProtocol, this._status, detail, {
       codexOpen: this._codexOpen,
       tutor: handTutor,
       fullscreen: this._fullscreen,
       ghostOn: this._ghostOn,
       replayFrame,
       followFrame,
+      presentationHands,
     });
+  },
+
+  get trackingPerformance() {
+    return this._trackingClock.snapshot(performance.now());
+  },
+
+  get instrumentContext() {
+    return handProtocol.station?.id || null;
   },
 };
 

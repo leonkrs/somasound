@@ -39,6 +39,17 @@ test('too short a trajectory does not inscribe', () => {
   assert.equal(rec.inscribe(1.1, 'aperture'), null);
 });
 
+test('clearing the live trace preserves inscribed phrases', () => {
+  const rec = new PhraseRecorder();
+  rec.markSegment(0);
+  for (let t = 0; t <= 2; t += 0.5) rec.sample(sample(t, t / 2, 0.5));
+  rec.inscribe(2, 'aperture');
+  rec.sample(sample(3, 0.2, 0.4));
+  rec.clearTrace();
+  assert.equal(rec.trace.length, 0, 'the unfinished drawing is cleared');
+  assert.equal(rec.phrases.length, 1, 'the inscribed phrase remains');
+});
+
 test('law 8: returning to a station develops its phrase, never duplicates it', () => {
   const rec = new PhraseRecorder();
   rec.markSegment(0);

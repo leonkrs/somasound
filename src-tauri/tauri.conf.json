@@ -1,0 +1,57 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SOMA Studio",
+  "version": "0.1.1",
+  "identifier": "com.echofield.somastudio",
+  "build": {
+    "beforeDevCommand": "npm run desktop:serve",
+    "devUrl": "http://127.0.0.1:1420/?observe=performance",
+    "beforeBuildCommand": "npm run desktop:prepare",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "SOMA.TONE · SM-01",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 660,
+        "center": true,
+        "resizable": true,
+        "fullscreen": false,
+        "useHttpsScheme": true,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": null
+    },
+    "withGlobalTauri": true
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "shortDescription": "An instrument for composing acoustic environments.",
+    "longDescription": "SOMA Studio is a local-first instrument for observing, shaping and sharing acoustic environments.",
+    "publisher": "echofield",
+    "copyright": "© echofield",
+    "category": "Music",
+    "fileAssociations": [
+      {
+        "ext": ["soma"],
+        "name": "SOMA Document",
+        "description": "SOMA session document",
+        "role": "Editor",
+        "mimeType": "application/x-soma"
+      }
+    ]
+  }
+}

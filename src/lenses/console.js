@@ -16,6 +16,7 @@ export default {
   id: 'L·09',
   name: 'CONSOLE',
   measure: 'shaping the field directly',
+  provenance: 'physics',
   _audio: null,
   _drag: null, // 'sculpt' | 'xy1' | 'xy2'
   _zones: null,

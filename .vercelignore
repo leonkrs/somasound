@@ -3,3 +3,16 @@ serve.py
 MANIFESTO.md
 *.md
 .claude
+
+# STEINWAY LITE is development-only until its commercial-use and attribution
+# rights are confirmed. Vercel serves assets/ publicly with a one-year immutable
+# cache, so shipping these would be distribution — the one thing the material is
+# not cleared for. Excluding them costs nothing: they are not in the bank
+# manifest and nothing fetches them at runtime, so the web app never asks. They
+# stay in git and in the Tauri desktop bundle, where development continues.
+# Remove these lines once the rights are verified, or once the samples are
+# replaced with material that is.
+assets/bank/steinway_c2.ogg
+assets/bank/steinway_c3.ogg
+assets/bank/steinway_c4.ogg
+assets/bank/steinway_c5.ogg

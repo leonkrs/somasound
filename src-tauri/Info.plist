@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSCameraUsageDescription</key>
+  <string>SOMA uses the camera locally when you open the HANDMADE hand sensor. Camera frames never leave this machine.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>SOMA uses microphone or connected audio input only when you choose to capture or shape sound.</string>
+</dict>
+</plist>

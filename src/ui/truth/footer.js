@@ -6,12 +6,15 @@
 // COMPOSED as if it were MEASURED. Composite statuses render as ordered chips
 // (`COMPOSED + TRADITION + MEASURED`), each carrying its caveat as a tooltip.
 
+// Each tier names the RELATIONSHIP the surface has to the sound, in the same
+// affirmative register as PROVENANCE: an interpretation is already not a
+// measurement, so no tier denies a claim in order to state its weight.
 export const TRUTH = Object.freeze({
   MEASURED:  { tag: 'MEASURED',  caveat: 'derived from mic, MIDI, camera, or sensor input' },
   MODELED:   { tag: 'MODELED',   caveat: 'a calculated representation — plate model, standing-wave estimate, ratios' },
-  TRADITION: { tag: 'TRADITION', caveat: 'historical / practitioner-authored correspondence — credited, never measurement' },
+  TRADITION: { tag: 'TRADITION', caveat: 'an interpretation of a practitioner or historical correspondence, credited' },
   COMPOSED:  { tag: 'COMPOSED',  caveat: 'an artistic mapping authored by SOMA or a practitioner' },
-  FELT:      { tag: 'FELT',      caveat: 'reported by the participant — never detected by the machine' },
+  FELT:      { tag: 'FELT',      caveat: 'reported by the participant, in their own words' },
 });
 
 // the twelve doors (contract §3). L·06 MAGNETIC is folded into ORBITAL as

@@ -10,6 +10,7 @@ export default {
   id: 'L·07',
   name: 'BREATH',
   measure: 'observing temporal coherence',
+  provenance: 'orientation',
   _envelope: 0,
 
   init() {},

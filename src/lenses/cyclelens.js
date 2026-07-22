@@ -15,6 +15,7 @@ export default {
   id: 'L·10',
   name: 'CYCLE',
   measure: 'performing the field as a painted loop',
+  provenance: 'physics',
   _cycle: null,
   _zones: null,
   _paint: null, // { value } while dragging

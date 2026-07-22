@@ -34,6 +34,12 @@
     { "id": "prophet-bas",  "file": "prophet_bas.ogg",   "label": "PRO · C3",  "group": "PROPHET", "origin": "instrument · Prophet-5 · owned recording", "note": "C3 · 130.8 Hz — the warm reedy body, the signature register" },
     { "id": "prophet-haut", "file": "prophet_haut.ogg",  "label": "PRO · C4",  "group": "PROPHET", "origin": "instrument · Prophet-5 · owned recording", "note": "C4 · 261.6 Hz — the singing register, stereo width" },
     { "id": "prophet-aigu", "file": "prophet_aigu.ogg",  "label": "PRO · C5",  "group": "PROPHET", "origin": "instrument · Prophet-5 · owned recording", "note": "C5 · 523.3 Hz — the high air, cold shimmer" },
-    { "id": "prophet-noise","file": "prophet_noise.ogg", "label": "PRO · AIR", "group": "PROPHET", "origin": "instrument · Prophet-5 · owned recording", "note": "the synth's own filtered noise — a living mask, not generated" }
+    { "id": "prophet-noise","file": "prophet_noise.ogg", "label": "PRO · AIR", "group": "PROPHET", "origin": "instrument · Prophet-5 · owned recording", "note": "the synth's own filtered noise — a living mask, not generated" },
+
+    { "id": "prophet2-sub",     "file": "prophet2_sub.ogg",     "label": "PRO II · C1", "group": "PROPHET II", "origin": "instrument · Prophet-5 · owned recording", "note": "C1 · 32.70 Hz — the same felt register, wider and less veiled" },
+    { "id": "prophet2-basse",   "file": "prophet2_basse.ogg",   "label": "PRO II · C2", "group": "PROPHET II", "origin": "instrument · Prophet-5 · owned recording", "note": "C2 · 65.46 Hz — deep but open, the chorus reads clearly" },
+    { "id": "prophet2-basmed",  "file": "prophet2_basmed.ogg",  "label": "PRO II · C3", "group": "PROPHET II", "origin": "instrument · Prophet-5 · owned recording", "note": "C3 · 130.83 Hz — where PROPHET I is reedy, this one rings" },
+    { "id": "prophet2-hautmed", "file": "prophet2_hautmed.ogg", "label": "PRO II · C4", "group": "PROPHET II", "origin": "instrument · Prophet-5 · owned recording", "note": "C4 · 261.80 Hz — the second harmonic outweighs the fundamental" },
+    { "id": "prophet2-aigu",    "file": "prophet2_aigu.ogg",    "label": "PRO II · C5", "group": "PROPHET II", "origin": "instrument · Prophet-5 · owned recording", "note": "C5 · 523.88 Hz — high air with body still under it" }
   ]
 }
