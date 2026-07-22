@@ -99,12 +99,18 @@ body {
   flex: 1;
   display: flex;
   min-height: 0;
+  /* a flex item defaults to min-width:auto and refuses to shrink below its
+     content — which pushed the rails off the bench on a narrow window. This
+     one line is the parent of most of the desktop clipping. */
+  min-width: 0;
 }
 
 /* ---- lens rail ---- */
 
 #lens-rail {
-  flex: 0 0 168px;
+  /* it may shrink under pressure, but never past readability */
+  flex: 0 1 168px;
+  min-width: 120px;
   border-right: 1px solid var(--rule);
   background: var(--void-warm);
   display: flex;
@@ -284,6 +290,29 @@ body {
   white-space: nowrap;
 }
 #lens-caption-observed[hidden] { display: none; }
+/* ---- desktop pressure, not a mobile layout ----
+   Windows scaling shrinks the CSS viewport: a 1080p screen is 1536 px at 125%
+   and 1280 px at 150%. These steps let the bench yield in that range instead
+   of colliding. Nothing is rearranged — things give up room in a set order:
+   the masthead's breathing space, then the doc-ref, then label widths. */
+@media (max-width: 1400px) {
+  .mast-readouts { gap: 18px; }
+}
+@media (max-width: 1200px) {
+  .doc-ref { display: none; }              /* the plate line yields first */
+  .mast-readouts { gap: 14px; }
+  .readout { min-width: 60px; }
+  .spine-block { padding: 8px 10px; }      /* buys the MIX value its room */
+  .sb-v { font-size: 12px; }
+}
+@media (max-width: 1040px) {
+  .mast-readouts { gap: 10px; }
+  .readout { min-width: 52px; }
+  .ro-value { font-size: 12px; }
+  .spine-drawer-k, .spine-step-k { min-width: 64px; }
+  .bench-pages { padding-left: 8px; padding-right: 8px; }
+  .bench-page { letter-spacing: 0.06em; }   /* the five pages keep their names */
+}
 @media (max-width: 900px) {
   #lens-caption-measure { display: none; }
 }
@@ -302,10 +331,15 @@ body {
 }
 
 #control-rail {
-  flex: 0 0 248px;
+  flex: 0 1 248px;
+  min-width: 200px;
   border-left: none;
   background: var(--void-warm);
   overflow-y: auto;
+  /* CSS computes overflow-x:visible to auto when the other axis is not
+     visible — which is where the rail's horizontal scrollbar came from.
+     Say it explicitly; rows compress instead of scrolling sideways. */
+  overflow-x: hidden;
   scrollbar-width: thin;
   scrollbar-color: var(--rule) transparent;
 }
@@ -339,15 +373,21 @@ body {
 .bench-page {
   flex: 1;
   min-width: 0;
+  /* min-width:0 lets the BOX shrink, but the label's min-content width still
+     forced the strip past the rail — which is what made the tabs collide.
+     Let the text truncate and the five pages always fit. */
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-family: var(--mono);
   font-size: 9px;
   font-weight: 500;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.04em;   /* all five page names fit the rail without truncating */
   color: var(--ash);
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
-  padding: 6px 2px 8px;
+  padding: 6px 1px 8px;
   cursor: pointer;
 }
 .bench-page:hover { color: var(--ivory-dim); }
@@ -473,7 +513,7 @@ body.instrument #rail-grip { cursor: default; opacity: 0.45; pointer-events: non
 }
 .id-foot { padding-top: 8px; border-top: 1px solid var(--rule-soft); }
 
-.ctl-section { display: flex; flex-direction: column; gap: 10px; }
+.ctl-section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .ctl-section-label {
   font-size: 10px;
   font-weight: 500;
@@ -502,7 +542,7 @@ body.instrument #rail-grip { cursor: default; opacity: 0.45; pointer-events: non
 .tier-tag:hover { color: var(--ivory-dim); border-color: var(--rule); }
 
 /* experiences: the one-tap binaural door */
-.experience-grid { grid-template-columns: repeat(3, 1fr); }
+.experience-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .experience-btn {
   display: flex;
   flex-direction: column;
@@ -667,12 +707,12 @@ body.instrument #rail-grip { cursor: default; opacity: 0.45; pointer-events: non
 .wave-row { display: flex; gap: 4px; }
 .wave-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
 }
 .suite-waves { flex: 1; }
 
-.fam-grid { grid-template-columns: repeat(4, 1fr); }
+.fam-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 .suite-list {
   max-height: 176px;
@@ -775,7 +815,7 @@ input[type="range"]::-moz-range-thumb {
 
 .beat-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
 }
 .beat-grid .ratio-btn { font-variant-numeric: tabular-nums; }
@@ -1079,7 +1119,7 @@ input[type="range"]::-moz-range-thumb {
 .spine-opt.unavailable { opacity: 0.45; }
 .spine-readout-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px 16px;
   padding: 4px 0;
   border-top: 1px solid var(--rule-soft);
