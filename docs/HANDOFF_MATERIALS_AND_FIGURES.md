@@ -9,7 +9,13 @@ Commit as **Martial FOE**, no AI trailer. Pushing is authorised.
 - `cargo` lives at `C:\Users\echof\.cargo\bin` — **not on PATH**, prepend it.
 - Installer: `npm run desktop:build:windows` → `src-tauri/target/release/bundle/nsis/SOMA Studio_0.1.1_x64-setup.exe`. In-place upgrade; keeps bank/sessions.
 - Live window: `npm run desktop:dev`. Do **not** pipe through `tail` (kills the frontend server, orphans port 1420).
-- Browser: `python serve.py 8094` (or 8093). **The preview pane reports `visibilityState:"hidden"` and runs 0 rAF frames** — DOM, console, audio and AudioContext all work, but *nothing that draws in the render loop can be observed there*. Verify canvas work in the desktop build.
+- Browser: `python serve.py 8094` (or 8093), or `npm run desktop:serve` on 1420.
+  **Correction (2026-07-22): the preview pane DOES run rAF.** It still reports
+  `visibilityState:"hidden"`, but measured 247 frames in 1.5 s (~165 fps, uncapped).
+  The earlier "0 rAF frames" note was wrong and cost a session's worth of doubt —
+  canvas work *can* be observed and screenshotted in the preview pane. `window.SOMA`
+  exposes `audio`, `freeze`, `spine`, `captureRecipe` and more, so a canvas can be
+  driven and read back with `getImageData` without touching the desktop build.
 - ffmpeg **and** ffprobe are available.
 
 ## What this session built (all pushed)
@@ -19,8 +25,25 @@ Commit as **Martial FOE**, no AI trailer. Pushing is authorised.
 
 **FREEZE is complete and frozen.** Do not add looper features except regressions. Live signal collects on `liveBus` (where the capture tap listens); frozen layers return on `freezeBus`; both rejoin at `master`, so engage/standby, the analyser, OUTPUT and the limiter govern live and frozen alike. FREE keeps independent lengths and drift; LOCK arms to the next bar line and the first locked layer sets an N-bar cycle. `W` freezes, `X` undoes, `Shift+X` **held 900 ms** clears. All route through `SOMA.freeze.{arm,undo,clear}` for future MIDI pedals.
 
-## THE ONE THING NEVER VERIFIED
-🔴 **The CAPTURE concentric rings have never been seen by anyone but you.** They draw only from the rAF loop, which the preview pane cannot run. The collapsed phase bar *was* verified (0% → 52.7% → hides). **Open the desktop build, freeze two layers, open CAPTURE, and watch a ring orbit.** If it is blank or static, fix that before anything else.
+## ~~THE ONE THING NEVER VERIFIED~~ — ✔ VERIFIED 2026-07-22
+✅ **The CAPTURE concentric rings work.** Observed in the preview pane (which runs
+rAF after all — see Environment). Method, so it need never be re-derived:
+
+    SOMA.audio.engage() → SOMA.freeze.arm() ×2 per layer → click #spine-capture
+    → getImageData on #freeze-rings, twice, ~500 ms apart
+
+Evidence: `looperLayers()` phase advances monotonically and wraps
+(0.963→0.143), and the two layers advance at rates matching their own durations
+(0.180/0.4 s for 2.219 s, 0.276/0.4 s for 1.451 s) — the cycles are genuinely
+independent. The canvas paints 673 lit pixels and the pixel signature changes
+between frames: the mark travels. Screenshots confirm nested rings, the amber
+elapsed arc, the travelling mark and the layer count in the centre.
+
+**Cosmetic, unfixed:** `#freeze-rings` is the only canvas that skips DPR scaling
+(the sweep at `main.js:203-221` covers `aperture`, the lens canvases and `scope`
+but not this one), so the rings read soft next to the scope. The rings also use
+only a ~96 px circle inside a 272 px canvas, leaving the box looking empty either
+side. Both are design calls, not bugs.
 
 ## NEXT: Materials & Figures — approved, specced, not started
 Read **`docs/FIGURE_KERNEL.md`** (the event model) and **`docs/VERSION_CONTRACT.md`** (the migration law) before writing code. Both are approved and load-bearing.
