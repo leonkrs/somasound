@@ -214,6 +214,8 @@ export function mountSpine(deps) {
   const roMix = document.getElementById('spine-mix-v');
   const roCap = document.getElementById('spine-capture-v');
   const captureBlock = document.getElementById('spine-capture');
+  const capturePhase = document.getElementById('capture-phase');
+  const capturePhaseFill = capturePhase?.querySelector('i');
   const tapeBtn = document.getElementById('tape');
 
   function refresh() {
@@ -236,6 +238,13 @@ export function mountSpine(deps) {
       : taping ? '● REC'
       : '● TAPE · MARK';
     captureBlock?.classList.toggle('recording', !!recording);
+    // the collapsed cycle: the oldest layer is the reference the ear follows
+    if (capturePhase) {
+      const layers = audio.looperLayers();
+      capturePhase.hidden = layers.length === 0;
+      if (layers.length && capturePhaseFill)
+        capturePhaseFill.style.width = `${(layers[0].phase * 100).toFixed(1)}%`;
+    }
   }
   refresh();
 

@@ -177,6 +177,8 @@
     <button class="spine-block" id="spine-capture" data-spine-drawer="capture-drawer" aria-expanded="false"
             title="Keep the take — tape, mark, stems — and the file / session shelf.">
       <span class="sb-col"><span class="sb-k">CAPTURE</span><span class="sb-v" id="spine-capture-v">● TAPE · MARK</span></span>
+      <!-- the collapsed cycle: where the oldest frozen layer sits in its loop -->
+      <span class="sb-phase" id="capture-phase" hidden><i></i></span>
     </button>
     <div class="spine-drawer wide" id="capture-drawer" hidden>
       <div class="spine-drawer-row">
@@ -187,9 +189,20 @@
       </div>
       <div class="spine-drawer-row">
         <span class="spine-drawer-k">FREEZE</span>
-        <button id="loop" class="plate-btn" title="Freeze the live sound as a looping layer — play, freeze, play over it, stack them. Not a recording; a held bed you build on.">◉ FREEZE</button>
-        <button id="loop-clear" class="plate-btn" title="Release every frozen layer">CLEAR</button>
+        <button id="loop" class="plate-btn" title="Freeze the live sound as a looping layer — play, freeze, play over it, stack them. Not a recording; a held bed you build on. [W]">◉ FREEZE</button>
+        <button id="loop-undo" class="plate-btn" title="Release the most recent layer [X]">UNDO LAST</button>
+        <button id="loop-clear" class="plate-btn" title="Release every frozen layer [Shift+X]">CLEAR ALL</button>
         <span id="loop-count" class="spine-drawer-hint"></span>
+      </div>
+      <div class="spine-drawer-row">
+        <span class="spine-drawer-k">LEVEL</span>
+        <input id="freeze-level" type="range" min="0" max="150" value="100"
+               title="One level for every frozen layer — it rides the OUTPUT and the limiter with the live field">
+        <span id="freeze-level-v" class="spine-drawer-hint">100%</span>
+      </div>
+      <div class="spine-drawer-row">
+        <span class="spine-drawer-k">CYCLES</span>
+        <canvas id="freeze-rings" width="272" height="96"></canvas>
       </div>
       <div class="spine-drawer-row">
         <span class="spine-drawer-k">FILE</span>

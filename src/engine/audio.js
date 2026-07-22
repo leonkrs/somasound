@@ -142,7 +142,8 @@ export class AudioEngine {
     this._midiVoices = new Map();
     // the LOOPER: stack live takes as independent layers (see looperArm below)
     this._loopRec = null;   // the capture in progress, or null when idle
-    this._loops = [];        // banked loops: [{ src, gain }], each direct-to-destination
+    this._loops = [];        // banked loops: [{ src, gain, startedAt, duration }]
+    this.freezeLevel = 1;    // one global level for every frozen layer
     this.amp = 0;           // smoothed RMS 0..1
     this._breathValue = 0;
     this._timeData = null;
@@ -286,22 +287,33 @@ export class AudioEngine {
     const echoGain = ctx.createGain();
     echoGain.gain.value = this.echo;
 
+    // LIVE against FROZEN. The instrument's live signal collects on liveBus and
+    // the FREEZE tap listens THERE — so a new capture never re-records the
+    // layers already running. Frozen playback returns on freezeBus. Both rejoin
+    // at master, so engage/standby, the analyser, OUTPUT and the limiter govern
+    // live and frozen alike (a loop is part of the performance, not beside it).
+    const liveBus = ctx.createGain();
+    const freezeBus = ctx.createGain();
+    freezeBus.gain.value = this.freezeLevel;
+    liveBus.connect(master);
+    freezeBus.connect(master);
+
     sum.connect(filter);
     filter.connect(shaper);
     shaper.connect(breathGain);
     breathGain.connect(dryGain);
-    dryGain.connect(master);
+    dryGain.connect(liveBus);
     breathGain.connect(chamberPre);
     chamberPre.connect(convolver);
     convolver.connect(chamberPan);
     chamberPan.connect(chamberGain);
-    chamberGain.connect(master);
+    chamberGain.connect(liveBus);
     breathGain.connect(echoDelay);
     echoDelay.connect(echoFilter);
     echoFilter.connect(echoFb);
     echoFb.connect(echoDelay);
     echoFilter.connect(echoGain);
-    echoGain.connect(master);
+    echoGain.connect(liveBus);
     // the adaptive trim: the STATE ENGINE softens the room here, AFTER the
     // analyser — so the measurement reads the true field, never the trim
     const adaptiveGain = ctx.createGain();
@@ -402,7 +414,7 @@ export class AudioEngine {
       shaper, breathGain, analyser, master, limiter, voiceNodes,
       suiteNodes, noiseGain, convolver, chamberGain, dryGain, tapeDest,
       echoDelay, echoGain, shimmerGain, ceremonyGain, bedGain, inputGain,
-      ambGain, adaptiveGain, masterOut, synthBus, sourceBus,
+      ambGain, adaptiveGain, masterOut, synthBus, sourceBus, liveBus, freezeBus,
     };
     this._timeData = new Float32Array(analyser.fftSize);
     this._freqData = new Uint8Array(analyser.frequencyBinCount);
@@ -1275,7 +1287,9 @@ export class AudioEngine {
       for (let c = 0; c < chans; c++)
         grabbed[c].push(e.inputBuffer.getChannelData(c).slice());
     };
-    this.nodes.limiter.connect(proc);
+    // tap the LIVE bus, never the master path — the layers already running
+    // return on freezeBus downstream, so they are never re-recorded
+    this.nodes.liveBus.connect(proc);
     proc.connect(mute); mute.connect(ctx.destination);
     this._loopRec = { proc, mute, grabbed, chans, sr: ctx.sampleRate };
     return true;
@@ -1287,7 +1301,7 @@ export class AudioEngine {
     this._loopRec = null;
     if (!r) return this._loops.length;
     r.proc.onaudioprocess = null;
-    try { this.nodes.limiter.disconnect(r.proc); } catch { /* fine */ }
+    try { this.nodes.liveBus.disconnect(r.proc); } catch { /* fine */ }
     try { r.proc.disconnect(); r.mute.disconnect(); } catch { /* fine */ }
     let n = 0;
     for (const blk of r.grabbed[0]) n += blk.length;
@@ -1305,9 +1319,10 @@ export class AudioEngine {
     const gain = ctx.createGain();
     gain.gain.value = 1;
     src.connect(gain);
-    gain.connect(ctx.destination); // direct-to-destination — bypass limiter/analyser
+    gain.connect(this.nodes.freezeBus); // rejoins master → OUTPUT → limiter
+    const startedAt = ctx.currentTime;
     src.start();
-    this._loops.push({ src, gain });
+    this._loops.push({ src, gain, startedAt, duration: buf.duration });
     return this._loops.length;
   }
 
@@ -1322,9 +1337,36 @@ export class AudioEngine {
     this._loopRec = null;
     if (r) {
       r.proc.onaudioprocess = null;
-      try { this.nodes.limiter.disconnect(r.proc); } catch { /* fine */ }
+      try { this.nodes.liveBus.disconnect(r.proc); } catch { /* fine */ }
       try { r.proc.disconnect(); r.mute.disconnect(); } catch { /* fine */ }
     }
+  }
+
+  // release only the most recent layer — the performer's undo
+  looperUndo() {
+    const l = this._loops.pop();
+    if (!l) return 0;
+    try { l.src.stop(); } catch { /* already stopped */ }
+    try { l.src.disconnect(); l.gain.disconnect(); } catch { /* fine */ }
+    return this._loops.length;
+  }
+
+  // one global level for every frozen layer (no per-layer mixer, by design)
+  setFreezeLevel(v) {
+    this.freezeLevel = Math.max(0, Math.min(1.5, v));
+    if (this.nodes)
+      this.nodes.freezeBus.gain.setTargetAtTime(this.freezeLevel, this.ctx.currentTime, 0.05);
+    return this.freezeLevel;
+  }
+
+  // what the CAPTURE block draws: each layer's length and where it currently
+  // sits in its own cycle (0..1). Duration and phase are the performance facts.
+  looperLayers() {
+    const now = this.ctx ? this.ctx.currentTime : 0;
+    return this._loops.map(l => ({
+      duration: l.duration,
+      phase: l.duration > 0 ? ((now - l.startedAt) / l.duration) % 1 : 0,
+    }));
   }
 
   get looperRecording() { return !!this._loopRec; }

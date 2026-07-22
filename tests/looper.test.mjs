@@ -16,7 +16,7 @@ import { AudioEngine } from '../src/engine/audio.js';
 function mkNode(kind, edges) {
   const node = {
     kind,
-    gain: { value: 0 },
+    gain: { value: 0, setTargetAtTime(v) { this.value = v; } },
     connections: [],
     connect(dest) { node.connections.push(dest); edges.push([node, dest]); return dest; },
     disconnect() { node.connections = []; },
@@ -50,7 +50,10 @@ class MockCtx {
   }
   createBuffer(chans, length, sr) {
     const data = Array.from({ length: chans }, () => new Float32Array(length));
-    return { numberOfChannels: chans, length, sampleRate: sr, getChannelData: c => data[c] };
+    return {
+      numberOfChannels: chans, length, sampleRate: sr,
+      duration: length / sr, getChannelData: c => data[c],
+    };
   }
 }
 
@@ -59,8 +62,16 @@ function rig() {
   const audio = new AudioEngine();
   const ctx = new MockCtx();
   audio.ctx = ctx;
-  audio.nodes = { limiter: mkNode('limiter', ctx.edges) };
-  return { audio, ctx };
+  // the graph as _build() wires it: the live signal collects on liveBus, frozen
+  // playback returns on freezeBus, and BOTH rejoin at master (so OUTPUT, the
+  // global engage/standby gain and the limiter govern live and frozen alike)
+  const master = mkNode('master', ctx.edges);
+  const liveBus = mkNode('liveBus', ctx.edges);
+  const freezeBus = mkNode('freezeBus', ctx.edges);
+  liveBus.connect(master);
+  freezeBus.connect(master);
+  audio.nodes = { limiter: mkNode('limiter', ctx.edges), master, liveBus, freezeBus };
+  return { audio, ctx, master, liveBus, freezeBus };
 }
 
 // feed one block of PCM through a capture's ScriptProcessor
@@ -69,20 +80,20 @@ function pump(proc, frames = 4096, chans = 2, fill = 0.3) {
   proc.onaudioprocess({ inputBuffer: { getChannelData: c => chan[c] } });
 }
 
-test('arm starts a capture that taps the limiter; nothing is banked yet', () => {
-  const { audio, ctx } = rig();
+test('arm starts a capture that taps the LIVE bus; nothing is banked yet', () => {
+  const { audio, ctx, liveBus } = rig();
   assert.equal(audio.looperRecording, false);
   assert.equal(audio.looperCount, 0);
   audio.looperArm();
   assert.equal(audio.looperRecording, true);
   assert.equal(audio.looperCount, 0);
   const proc = ctx.scripts[0];
-  assert.ok(ctx.edges.some(([a, b]) => a === audio.nodes.limiter && b === proc),
-    'the capture taps the limiter output');
+  assert.ok(ctx.edges.some(([a, b]) => a === liveBus && b === proc),
+    'the capture taps liveBus — the live signal only');
 });
 
-test('banking a captured take yields a looping source straight to destination', () => {
-  const { audio, ctx } = rig();
+test('a banked take returns on freezeBus and rejoins the master path', () => {
+  const { audio, ctx, freezeBus, master, liveBus } = rig();
   audio.looperArm();
   const proc = ctx.scripts[0];
   pump(proc); pump(proc);
@@ -96,10 +107,14 @@ test('banking a captured take yields a looping source straight to destination', 
   assert.equal(src.started, true, 'the loop is playing');
   const gain = src.connections[0];
   assert.equal(gain.kind, 'gain');
-  assert.ok(gain.connections.includes(ctx.destination),
-    'the loop routes DIRECT to ctx.destination');
-  assert.ok(!gain.connections.includes(audio.nodes.limiter),
-    'the loop bypasses the limiter — it never feeds back into the take');
+  assert.ok(gain.connections.includes(freezeBus),
+    'the loop returns on freezeBus, never straight to the destination');
+  assert.ok(!gain.connections.includes(ctx.destination),
+    'the loop does NOT bypass the master path');
+  assert.ok(freezeBus.connections.includes(master),
+    'freezeBus rejoins master, so OUTPUT/mute/limiting govern frozen layers too');
+  assert.ok(!gain.connections.includes(liveBus),
+    'frozen playback never re-enters the capture tap');
 });
 
 test('layers are independent — a fresh capture never taps the running loops', () => {
@@ -111,8 +126,8 @@ test('layers are independent — a fresh capture never taps the running loops', 
 
   audio.looperArm();               // start capturing layer 2
   const proc2 = ctx.scripts[1];
-  assert.ok(ctx.edges.some(([a, b]) => a === audio.nodes.limiter && b === proc2),
-    'the second capture taps the limiter');
+  assert.ok(ctx.edges.some(([a, b]) => a === audio.nodes.liveBus && b === proc2),
+    'the second capture taps liveBus');
   assert.ok(!loop1.connections.includes(proc2),
     'the running loop is NOT re-recorded into the new capture');
   pump(proc2);
@@ -126,6 +141,42 @@ test('an empty capture banks nothing', () => {
   assert.equal(count, 0);
   assert.equal(audio.looperCount, 0);
   assert.equal(audio.looperRecording, false);
+});
+
+test('undo releases only the most recent layer', () => {
+  const { audio, ctx } = rig();
+  audio.looperArm(); pump(ctx.scripts[0]); audio.looperArm(); // layer 1
+  audio.looperArm(); pump(ctx.scripts[1]); audio.looperArm(); // layer 2
+  assert.equal(audio.looperCount, 2);
+
+  const [first, second] = ctx.sources;
+  assert.equal(audio.looperUndo(), 1, 'one layer remains');
+  assert.equal(second.stopped, true, 'the newest layer is released');
+  assert.ok(!first.stopped, 'the earlier layer keeps running');
+
+  assert.equal(audio.looperUndo(), 0);
+  assert.equal(audio.looperUndo(), 0, 'undo on an empty stack is harmless');
+});
+
+test('FREEZE LEVEL is one global level, clamped', () => {
+  const { audio, freezeBus } = rig();
+  assert.equal(audio.setFreezeLevel(0.5), 0.5);
+  assert.equal(freezeBus.gain.value, 0.5, 'the whole freeze bus moves at once');
+  assert.equal(audio.setFreezeLevel(-1), 0, 'clamped at silence');
+  assert.equal(audio.setFreezeLevel(9), 1.5, 'clamped at the ceiling');
+});
+
+test('layers report duration and phase for the CAPTURE block', () => {
+  const { audio, ctx } = rig();
+  audio.looperArm(); pump(ctx.scripts[0]); audio.looperArm();
+  const [layer] = audio.looperLayers();
+  assert.equal(layer.duration, 4096 / ctx.sampleRate, 'its own captured length');
+  assert.equal(layer.phase, 0, 'at the head of its cycle');
+
+  ctx.currentTime += layer.duration / 2;       // halfway round
+  assert.ok(Math.abs(audio.looperLayers()[0].phase - 0.5) < 1e-9, 'phase advances');
+  ctx.currentTime += layer.duration / 2;       // full cycle
+  assert.ok(audio.looperLayers()[0].phase < 1e-9, 'phase wraps');
 });
 
 test('clear stops every layer and abandons any capture in progress', () => {

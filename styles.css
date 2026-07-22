@@ -970,6 +970,26 @@ input[type="range"]::-moz-range-thumb {
   font-variant-numeric: tabular-nums;
 }
 
+/* the collapsed cycle — a thin travelling bar on the CAPTURE block itself,
+   so loop phase is legible without opening anything */
+.sb-phase {
+  flex: 0 0 34px;
+  height: 2px;
+  margin-left: auto;
+  background: var(--rule);
+  position: relative;
+  overflow: hidden;
+}
+.sb-phase[hidden] { display: none; }
+.sb-phase > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0%;
+  background: var(--amber);
+}
+#freeze-rings { background: var(--void); border: 1px solid var(--rule-soft); }
+#freeze-level { flex: 1; min-width: 120px; accent-color: var(--amber); }
+
 /* ---------------- the stance switch (near the world) ---------------- */
 #stance {
   position: absolute;

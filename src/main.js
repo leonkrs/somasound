@@ -1770,23 +1770,90 @@ tapeBtn.addEventListener('click', async () => {
 // build on. The engine keeps each layer independent (direct-to-destination),
 // so a fresh freeze never re-records the ones already running.
 const loopBtn = document.getElementById('loop');
+const loopUndoBtn = document.getElementById('loop-undo');
 const loopClearBtn = document.getElementById('loop-clear');
 const loopCountEl = document.getElementById('loop-count');
+const freezeLevelEl = document.getElementById('freeze-level');
+const freezeLevelVal = document.getElementById('freeze-level-v');
+const freezeRings = document.getElementById('freeze-rings');
+const captureDrawer = document.getElementById('capture-drawer');
+
 function refreshLoopUi() {
   if (!loopBtn) return;
   const rec = audio.looperRecording;
   const n = audio.looperCount;
   loopBtn.textContent = rec ? '● CAPTURING' : (n > 0 ? '◉ FREEZE +' : '◉ FREEZE');
   loopBtn.classList.toggle('taping', rec);   // reuse the pulsing capture lamp
+  loopUndoBtn.disabled = n === 0;
   loopClearBtn.disabled = n === 0 && !rec;
   loopCountEl.textContent = n > 0 ? `${n} LAYER${n > 1 ? 'S' : ''} HELD` : '';
 }
-loopBtn?.addEventListener('click', () => {
-  if (!audio.engaged) ensureEngaged(); // freezing needs a live signal
+
+// the three performance actions, named so a MIDI footswitch can call the very
+// same entry points later (no UI coupling in the action itself)
+function freezeArm() {
+  if (!audio.engaged) ensureEngaged();       // freezing needs a live signal
   audio.looperArm();
   refreshLoopUi();
+}
+function freezeUndo() { audio.looperUndo(); refreshLoopUi(); }
+function freezeClear() { audio.looperClear(); refreshLoopUi(); }
+
+loopBtn?.addEventListener('click', freezeArm);
+loopUndoBtn?.addEventListener('click', freezeUndo);
+loopClearBtn?.addEventListener('click', freezeClear);
+freezeLevelEl?.addEventListener('input', () => {
+  const v = Number(freezeLevelEl.value);
+  audio.setFreezeLevel(v / 100);
+  freezeLevelVal.textContent = `${v}%`;
 });
-loopClearBtn?.addEventListener('click', () => { audio.looperClear(); refreshLoopUi(); });
+
+// FOOTSWITCH KEYS — W freezes, X releases the last layer, Shift+X clears all.
+// Chosen because the AZERTY play row and the lens digits are already spoken
+// for, and Enter/Space would fire whatever control has focus.
+window.addEventListener('keydown', e => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.matches?.('input, textarea, select, [contenteditable]')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'w') { e.preventDefault(); freezeArm(); }
+  else if (k === 'x') { e.preventDefault(); if (e.shiftKey) freezeClear(); else freezeUndo(); }
+});
+
+// the expanded cycles: one ring per layer, a travelling mark at its phase.
+// Duration and phase are the performance facts — no waveform, no track.
+function drawFreezeRings() {
+  if (!freezeRings || captureDrawer?.hidden) return;
+  const g = freezeRings.getContext('2d');
+  const w = freezeRings.width, h = freezeRings.height;
+  g.clearRect(0, 0, w, h);
+  const layers = audio.looperLayers();
+  const cx = w / 2, cy = h / 2;
+  const outer = Math.min(w, h) / 2 - 6;
+  if (!layers.length) {
+    g.fillStyle = wash(PIG.ash, 0.5);
+    g.font = '9px "IBM Plex Mono", monospace';
+    g.textAlign = 'center';
+    g.fillText(audio.looperRecording ? 'CAPTURING…' : 'NO LAYERS HELD', cx, cy + 3);
+    return;
+  }
+  const gap = layers.length > 1 ? (outer - 8) / (layers.length - 1) : 0;
+  layers.forEach((l, i) => {
+    const r = outer - i * gap;
+    g.strokeStyle = wash(PIG.ash, 0.45);
+    g.lineWidth = 1;
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+    // the elapsed arc, then the travelling mark
+    const a = -Math.PI / 2 + l.phase * Math.PI * 2;
+    g.strokeStyle = wash(PIG.amber, 0.85);
+    g.beginPath(); g.arc(cx, cy, r, -Math.PI / 2, a); g.stroke();
+    g.fillStyle = PIG.amber;
+    g.beginPath(); g.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2.2, 0, Math.PI * 2); g.fill();
+  });
+  g.fillStyle = wash(PIG.ivory, 0.7);
+  g.font = '9px "IBM Plex Mono", monospace';
+  g.textAlign = 'center';
+  g.fillText(`${layers.length}`, cx, cy + 3);
+}
 refreshLoopUi();
 
 saveStemsBtn.addEventListener('click', () => withRenderLock(saveStemsBtn, async () => {
@@ -1891,6 +1958,7 @@ function loop(now) {
   }
 
   drawScope();
+  drawFreezeRings();   // early-returns unless the CAPTURE drawer is open
   frame++;
   requestAnimationFrame(loop);
 }
@@ -2045,6 +2113,9 @@ window.SOMA = {
   audio, breath, suite, arranger, seance, seanceCtl, composeSeance, cycle, setLens,
   captureRecipe, applyRecipe, filePlate, renderMix, renderStems, loopDuration,
   store, bus, // the single-writer store + the event bus — publish intent/param to shape the field
+  // the FREEZE performance actions — the same entry points a MIDI footswitch
+  // will call once pedal mapping arrives
+  freeze: { arm: freezeArm, undo: freezeUndo, clear: freezeClear },
 };
 
 resize();
