@@ -1748,6 +1748,31 @@ tapeBtn.addEventListener('click', async () => {
   tapeBtn.classList.add('taping');
 });
 
+// ---------- FREEZE — the looper as held layers (capture-never-edit) ----------
+// One button banks the sound you're making into a looping layer and starts the
+// next; play over it, freeze again, stack them. Not a timeline — a bed you
+// build on. The engine keeps each layer independent (direct-to-destination),
+// so a fresh freeze never re-records the ones already running.
+const loopBtn = document.getElementById('loop');
+const loopClearBtn = document.getElementById('loop-clear');
+const loopCountEl = document.getElementById('loop-count');
+function refreshLoopUi() {
+  if (!loopBtn) return;
+  const rec = audio.looperRecording;
+  const n = audio.looperCount;
+  loopBtn.textContent = rec ? '● CAPTURING' : (n > 0 ? '◉ FREEZE +' : '◉ FREEZE');
+  loopBtn.classList.toggle('taping', rec);   // reuse the pulsing capture lamp
+  loopClearBtn.disabled = n === 0 && !rec;
+  loopCountEl.textContent = n > 0 ? `${n} LAYER${n > 1 ? 'S' : ''} HELD` : '';
+}
+loopBtn?.addEventListener('click', () => {
+  if (!audio.engaged) ensureEngaged(); // freezing needs a live signal
+  audio.looperArm();
+  refreshLoopUi();
+});
+loopClearBtn?.addEventListener('click', () => { audio.looperClear(); refreshLoopUi(); });
+refreshLoopUi();
+
 saveStemsBtn.addEventListener('click', () => withRenderLock(saveStemsBtn, async () => {
   const recipe = captureRecipe();
   const [stems, mix, plate] = [await renderStems(recipe), await renderMix(recipe),

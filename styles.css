@@ -957,6 +957,12 @@ input[type="range"]::-moz-range-thumb {
   color: var(--ash);
   min-width: 84px;
 }
+.spine-drawer-hint {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+}
 
 /* ---------------- the stance switch (near the world) ---------------- */
 #stance {

@@ -219,8 +219,11 @@ export function mountSpine(deps) {
     const b = Math.round(audio.balance * 100);
     const bal = b === 0 ? 'CENTER' : (b > 0 ? `FIELD ${b}` : `VOICE ${-b}`);
     roMix.textContent = `${bal} · OUT ${Math.round(audio.masterLevel * 100)}%`;
-    // CAPTURE
-    roCap.textContent = tapeBtn?.classList.contains('taping') ? '● REC' : '● TAPE · MARK';
+    // CAPTURE — surface a live freeze/tape state so the block reads as active
+    roCap.textContent = audio.looperRecording ? '● CAPTURING'
+      : audio.looperCount > 0 ? `◉ ${audio.looperCount} FROZEN`
+      : tapeBtn?.classList.contains('taping') ? '● REC'
+      : '● TAPE · MARK';
   }
   refresh();
 
