@@ -144,6 +144,11 @@ export class AudioEngine {
     this._loopRec = null;   // the capture in progress, or null when idle
     this._loops = [];        // banked loops: [{ src, gain, startedAt, duration }]
     this.freezeLevel = 1;    // one global level for every frozen layer
+    this.freezeMode = 'free'; // 'free' | 'lock' — one global duration law
+    this._barLen = null;     // seconds per bar, supplied by the clock when LOCK
+    this._cycleLen = null;   // the locked cycle, set by the first locked layer
+    this._cycleOrigin = null;// audio time that cycle began, so layers share phase
+    this.onLooperChange = null; // the UI hook — a locked take closes itself
     this.amp = 0;           // smoothed RMS 0..1
     this._breathValue = 0;
     this._timeData = null;
@@ -1260,38 +1265,91 @@ export class AudioEngine {
 
   // ---- the LOOPER: record one layer, another, another — stack them ----
   // Live layering, not a timeline editor (the capture-never-edit law holds).
-  // It reuses the TAPE capture (a ScriptProcessor tapping the limiter → PCM),
-  // but the banked loop plays **direct to ctx.destination**, bypassing the
-  // limiter and analyser on purpose: the NEXT capture then taps only the live
-  // instrument, never the loops already running, so layers stay clean and
-  // independent instead of cumulatively re-recording each other. (Caveat: loops
-  // therefore bypass the MASTER trim and don't show in the visuals — v1.)
+  // It reuses the TAPE capture idea (a ScriptProcessor → PCM), but taps the
+  // LIVE bus: the next capture therefore hears only the live instrument, never
+  // the layers already running, so layers stay independent instead of
+  // cumulatively re-recording each other. The banked loop returns on freezeBus
+  // and rejoins master, so engage/standby, the analyser, OUTPUT and the limiter
+  // govern frozen audio exactly as they govern the live field.
   // Runs parallel to TAPE state so the two never fight over the tape head.
 
-  // one button: arm a capture, or bank the one in progress. Returns the live
-  // loop count so the UI can label itself.
-  looperArm() {
-    if (this._loopRec) return this._loopStop();
-    this._loopStart();
+  // FREE (default) preserves the original law exactly: start and stop on the
+  // press, each layer keeps its own captured length, and layers drift against
+  // one another — that drift is the character.
+  //
+  // LOCK makes the cycle musical, and never by rounding a finished take. The
+  // first press ARMS: recording begins on the next bar line. The second press
+  // asks to stop on the next bar line. The first locked layer establishes an
+  // N-whole-bar cycle; every later layer starts on that same cycle phase and
+  // captures exactly one cycle. One global mode — no per-layer quantisation.
+  setFreezeMode(mode, barLen = null) {
+    this.freezeMode = mode === 'lock' ? 'lock' : 'free';
+    if (barLen > 0) this._barLen = barLen;
+    return this.freezeMode;
+  }
+
+  // the cycle in whole bars, once a locked layer has defined it (else null)
+  get freezeCycleBars() {
+    if (!this._cycleLen || !this._barLen) return null;
+    return Math.max(1, Math.round(this._cycleLen / this._barLen));
+  }
+  get freezeArmed() { return !!(this._loopRec && this._loopRec.startAt > this.ctx.currentTime); }
+  get freezePendingStop() { return !!(this._loopRec && this._loopRec.stopAt != null); }
+
+  // one button: arm a capture, or ask the one in progress to close.
+  looperArm(barLen = null) {
+    if (barLen > 0) this._barLen = barLen;
+    const lock = this.freezeMode === 'lock' && this._barLen > 0;
+    if (this._loopRec) {
+      if (!lock) return this._loopStop();
+      // a locked capture closes on the next bar line, not on the press
+      const r = this._loopRec;
+      if (r.stopAt == null) {
+        const now = this.ctx.currentTime;
+        const bars = Math.max(1, Math.ceil((now - r.startAt) / this._barLen));
+        r.stopAt = r.startAt + bars * this._barLen;
+        this._changed();
+      }
+      return this._loops.length;
+    }
+    this._loopStart(lock);
+    this._changed();
     return this._loops.length;
   }
 
-  _loopStart() {
+  _loopStart(lock = false) {
     if (!this.nodes) this._build();
     if (this._loopRec) return false;
     const ctx = this.ctx, chans = 2;
+    const now = ctx.currentTime;
+    // where this capture's kept region begins, and (when the cycle is known)
+    // where it must end. We tap immediately and trim to the musical window, so
+    // the boundary is sample-accurate rather than press-accurate.
+    let startAt = now, stopAt = null;
+    if (lock) {
+      if (this._cycleLen && this._cycleOrigin != null) {
+        const k = Math.ceil((now - this._cycleOrigin) / this._cycleLen);
+        startAt = this._cycleOrigin + Math.max(0, k) * this._cycleLen;
+        stopAt = startAt + this._cycleLen;   // later layers take exactly one cycle
+      } else {
+        startAt = now + this._barLen;        // one bar of count-in
+      }
+    }
     const proc = ctx.createScriptProcessor(4096, chans, chans);
     const mute = ctx.createGain(); mute.gain.value = 0; // a silent sink, only to pull the node
     const grabbed = [[], []];
+    const rec = { proc, mute, grabbed, chans, sr: ctx.sampleRate, tapStart: now, startAt, stopAt, lock };
     proc.onaudioprocess = e => {
       for (let c = 0; c < chans; c++)
         grabbed[c].push(e.inputBuffer.getChannelData(c).slice());
+      // a locked capture closes itself the moment its window is complete
+      if (rec.stopAt != null && ctx.currentTime >= rec.stopAt) this._loopStop();
     };
     // tap the LIVE bus, never the master path — the layers already running
     // return on freezeBus downstream, so they are never re-recorded
     this.nodes.liveBus.connect(proc);
     proc.connect(mute); mute.connect(ctx.destination);
-    this._loopRec = { proc, mute, grabbed, chans, sr: ctx.sampleRate };
+    this._loopRec = rec;
     return true;
   }
 
@@ -1305,13 +1363,26 @@ export class AudioEngine {
     try { r.proc.disconnect(); r.mute.disconnect(); } catch { /* fine */ }
     let n = 0;
     for (const blk of r.grabbed[0]) n += blk.length;
-    if (!n) return this._loops.length;
+    if (!n) { this._changed(); return this._loops.length; }
     const ctx = this.ctx;
-    const buf = ctx.createBuffer(r.chans, n, r.sr);
+    // trim the tap to the musical window (LOCK); FREE keeps everything
+    let from = 0, to = n;
+    if (r.lock) {
+      from = Math.max(0, Math.round((r.startAt - r.tapStart) * r.sr));
+      const end = r.stopAt != null ? Math.round((r.stopAt - r.tapStart) * r.sr) : n;
+      to = Math.min(n, end);
+    }
+    const len = to - from;
+    if (len <= 0) { this._changed(); return this._loops.length; }
+    const buf = ctx.createBuffer(r.chans, len, r.sr);
     for (let c = 0; c < r.chans; c++) {
       const d = buf.getChannelData(c);
-      let off = 0;
-      for (const blk of r.grabbed[c]) { d.set(blk, off); off += blk.length; }
+      let off = 0, written = 0;
+      for (const blk of r.grabbed[c]) {
+        const s = Math.max(from, off), e2 = Math.min(to, off + blk.length);
+        if (e2 > s) { d.set(blk.subarray(s - off, e2 - off), written); written += e2 - s; }
+        off += blk.length;
+      }
     }
     const src = ctx.createBufferSource();
     src.buffer = buf;
@@ -1320,11 +1391,24 @@ export class AudioEngine {
     gain.gain.value = 1;
     src.connect(gain);
     gain.connect(this.nodes.freezeBus); // rejoins master → OUTPUT → limiter
-    const startedAt = ctx.currentTime;
-    src.start();
+    // the first locked layer defines the cycle; later ones join its phase
+    let startedAt = ctx.currentTime;
+    if (r.lock) {
+      if (!this._cycleLen) { this._cycleLen = buf.duration; this._cycleOrigin = r.startAt; }
+      const k = Math.ceil((ctx.currentTime - this._cycleOrigin) / this._cycleLen);
+      startedAt = this._cycleOrigin + Math.max(0, k) * this._cycleLen;
+      src.start(startedAt);
+    } else {
+      src.start();
+    }
     this._loops.push({ src, gain, startedAt, duration: buf.duration });
+    this._changed();
     return this._loops.length;
   }
+
+  // the UI listens here, because a locked capture closes itself on a bar line
+  // rather than on a press
+  _changed() { try { this.onLooperChange?.(); } catch { /* the hook is advisory */ } }
 
   // stop every layer and abandon any capture in progress
   looperClear() {
@@ -1340,6 +1424,10 @@ export class AudioEngine {
       try { this.nodes.liveBus.disconnect(r.proc); } catch { /* fine */ }
       try { r.proc.disconnect(); r.mute.disconnect(); } catch { /* fine */ }
     }
+    // an empty stack has no cycle — the next locked layer defines a fresh one
+    this._cycleLen = null;
+    this._cycleOrigin = null;
+    this._changed();
   }
 
   // release only the most recent layer — the performer's undo
@@ -1348,6 +1436,8 @@ export class AudioEngine {
     if (!l) return 0;
     try { l.src.stop(); } catch { /* already stopped */ }
     try { l.src.disconnect(); l.gain.disconnect(); } catch { /* fine */ }
+    if (!this._loops.length) { this._cycleLen = null; this._cycleOrigin = null; }
+    this._changed();
     return this._loops.length;
   }
 

@@ -195,6 +195,12 @@
         <span id="loop-count" class="spine-drawer-hint"></span>
       </div>
       <div class="spine-drawer-row">
+        <span class="spine-drawer-k">CYCLE</span>
+        <button id="freeze-free" class="spine-opt active" title="Capture exactly what you play — layers keep their own length and drift">FREE</button>
+        <button id="freeze-lock" class="spine-opt" title="The take begins and ends on a bar line — the first locked layer sets the cycle. Needs a pulse.">LOCK</button>
+        <span id="freeze-mode-v" class="spine-drawer-hint">FREEZE · FREE</span>
+      </div>
+      <div class="spine-drawer-row">
         <span class="spine-drawer-k">LEVEL</span>
         <input id="freeze-level" type="range" min="0" max="150" value="100"
                title="One level for every frozen layer — it rides the OUTPUT and the limiter with the live field">

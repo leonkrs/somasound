@@ -96,8 +96,16 @@ single static chord for an entire offline render.
 - **Offline** — `renderMix` / `renderStems` call `generate` once over the whole
   span and schedule the list into the `OfflineAudioContext`.
 
-Same pure function, same events, identical result. This is what keeps plates
-reproducible and is why wall-clock scheduling may never be the source of truth.
+Same pure function, same events. This is what keeps plates reproducible and is
+why wall-clock scheduling may never be the source of truth.
+
+**What determinism guarantees, precisely.** The generator guarantees an
+**event-identical deterministic structure** — the same ids, steps, offsets,
+durations, pitches, relations and levels for the same inputs. It does **not**
+guarantee **byte-identical rendered audio** between real-time and offline
+contexts, or across platforms and engine versions: sample rates, resampling,
+denormals, IR convolution and voice-stealing all legitimately differ. A plate
+reproduces the same *musical structure*, not the same waveform bytes.
 
 ## Figures are decision functions, not engines
 The scheduler, schema and consumers never change. Each figure is one decision

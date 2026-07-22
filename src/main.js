@@ -1778,30 +1778,93 @@ const freezeLevelVal = document.getElementById('freeze-level-v');
 const freezeRings = document.getElementById('freeze-rings');
 const captureDrawer = document.getElementById('capture-drawer');
 
+const freezeFreeBtn = document.getElementById('freeze-free');
+const freezeLockBtn = document.getElementById('freeze-lock');
+const freezeModeVal = document.getElementById('freeze-mode-v');
+
+// LOCK needs a pulse to lock TO: either the suite runs on the clock, or the
+// free metronome is ticking. Without one, the bar line is meaningless.
+const pulseDefined = () => suite.clockMode === 'bpm' || suite.click;
+const barLength = () => 60 / suite.bpm * 4;   // four beats to the bar
+
 function refreshLoopUi() {
   if (!loopBtn) return;
   const rec = audio.looperRecording;
   const n = audio.looperCount;
-  loopBtn.textContent = rec ? '● CAPTURING' : (n > 0 ? '◉ FREEZE +' : '◉ FREEZE');
-  loopBtn.classList.toggle('taping', rec);   // reuse the pulsing capture lamp
+  const armed = audio.freezeArmed;
+  loopBtn.textContent = armed ? '◷ ARMED'
+    : rec ? (audio.freezePendingStop ? '● CLOSING' : '● CAPTURING')
+    : (n > 0 ? '◉ FREEZE +' : '◉ FREEZE');
+  loopBtn.classList.toggle('taping', rec && !armed);  // the pulsing capture lamp
   loopUndoBtn.disabled = n === 0;
   loopClearBtn.disabled = n === 0 && !rec;
   loopCountEl.textContent = n > 0 ? `${n} LAYER${n > 1 ? 'S' : ''} HELD` : '';
-}
 
-// the three performance actions, named so a MIDI footswitch can call the very
-// same entry points later (no UI coupling in the action itself)
+  const lock = audio.freezeMode === 'lock';
+  freezeFreeBtn?.classList.toggle('active', !lock);
+  freezeLockBtn?.classList.toggle('active', lock);
+  // LOCK stays clickable even without a pulse: a dead button explains nothing,
+  // and the pulse can appear at any moment. Engaging it without one says why.
+  freezeLockBtn?.classList.toggle('unavailable', !pulseDefined() && !lock);
+  if (freezeModeVal) {
+    const bars = audio.freezeCycleBars;
+    freezeModeVal.textContent = lock
+      ? `FREEZE · LOCK${bars ? ` ${bars}B` : ''}`
+      : 'FREEZE · FREE';
+  }
+}
+audio.onLooperChange = refreshLoopUi;   // a locked take closes on a bar line, not a press
+
+// the performance actions, named so a MIDI footswitch calls the very same entry
+// points later (no UI coupling inside the action itself)
 function freezeArm() {
   if (!audio.engaged) ensureEngaged();       // freezing needs a live signal
-  audio.looperArm();
+  if (audio.freezeMode === 'lock' && pulseDefined()) audio.looperArm(barLength());
+  else audio.looperArm();
   refreshLoopUi();
 }
 function freezeUndo() { audio.looperUndo(); refreshLoopUi(); }
 function freezeClear() { audio.looperClear(); refreshLoopUi(); }
+function setFreezeMode(mode) {
+  if (mode === 'lock' && !pulseDefined()) {
+    showDesktopStatus('LOCK NEEDS A PULSE — SET PULSE TO CLOCKED, OR TURN THE CLICK ON', 'info', 5000);
+    return;
+  }
+  audio.setFreezeMode(mode, barLength());
+  refreshLoopUi();
+}
+
+// CLEAR ALL erases the performance, so it must be HELD — never a stray tap or
+// keydown. The fill on the button IS the confirmation; letting go cancels.
+const CLEAR_HOLD_MS = 900;
+let clearHoldTimer = null;
+function startClearHold() {
+  if (clearHoldTimer || (audio.looperCount === 0 && !audio.looperRecording)) return;
+  loopClearBtn?.classList.add('holding');
+  showDesktopStatus('HOLD TO CLEAR ALL LAYERS…', 'info', CLEAR_HOLD_MS + 400);
+  clearHoldTimer = setTimeout(() => {
+    clearHoldTimer = null;
+    loopClearBtn?.classList.remove('holding');
+    freezeClear();
+    showDesktopStatus('ALL LAYERS CLEARED', 'ok', 2200);
+  }, CLEAR_HOLD_MS);
+}
+function cancelClearHold() {
+  if (!clearHoldTimer) return;
+  clearTimeout(clearHoldTimer);
+  clearHoldTimer = null;
+  loopClearBtn?.classList.remove('holding');
+  showDesktopStatus('CLEAR CANCELLED', 'info', 1400);
+}
 
 loopBtn?.addEventListener('click', freezeArm);
 loopUndoBtn?.addEventListener('click', freezeUndo);
-loopClearBtn?.addEventListener('click', freezeClear);
+freezeFreeBtn?.addEventListener('click', () => setFreezeMode('free'));
+freezeLockBtn?.addEventListener('click', () => setFreezeMode('lock'));
+loopClearBtn?.addEventListener('pointerdown', startClearHold);
+loopClearBtn?.addEventListener('pointerup', cancelClearHold);
+loopClearBtn?.addEventListener('pointerleave', cancelClearHold);
+loopClearBtn?.addEventListener('pointercancel', cancelClearHold);
 freezeLevelEl?.addEventListener('input', () => {
   const v = Number(freezeLevelEl.value);
   audio.setFreezeLevel(v / 100);
@@ -1812,12 +1875,24 @@ freezeLevelEl?.addEventListener('input', () => {
 // Chosen because the AZERTY play row and the lens digits are already spoken
 // for, and Enter/Space would fire whatever control has focus.
 window.addEventListener('keydown', e => {
+  // autorepeat must never duplicate a performance action, and no shortcut may
+  // fire while a field has focus (the FREEZE LEVEL slider is an input too)
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target.matches?.('input, textarea, select, [contenteditable]')) return;
   const k = e.key.toLowerCase();
   if (k === 'w') { e.preventDefault(); freezeArm(); }
-  else if (k === 'x') { e.preventDefault(); if (e.shiftKey) freezeClear(); else freezeUndo(); }
+  else if (k === 'x') {
+    e.preventDefault();
+    // Shift+X does NOT clear on keydown — it begins the same guarded hold the
+    // button uses. Releasing the key cancels it.
+    if (e.shiftKey) startClearHold(); else freezeUndo();
+  }
 });
+window.addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'x' || k === 'shift') cancelClearHold();
+});
+window.addEventListener('blur', cancelClearHold);   // focus loss never clears
 
 // the expanded cycles: one ring per layer, a travelling mark at its phase.
 // Duration and phase are the performance facts — no waveform, no track.
@@ -1950,6 +2025,7 @@ function loop(now) {
     roRatio.textContent = ratio ?? '—';
     roCoh.textContent = coherence === null ? '—' : coherence.toFixed(2);
     spine.refresh();
+    refreshLoopUi();   // keeps LOCK availability and the cycle label live
     refreshStateReadout();
     tickSessionClock();
     ui.tick();
@@ -2113,6 +2189,7 @@ window.SOMA = {
   audio, breath, suite, arranger, seance, seanceCtl, composeSeance, cycle, setLens,
   captureRecipe, applyRecipe, filePlate, renderMix, renderStems, loopDuration,
   store, bus, // the single-writer store + the event bus — publish intent/param to shape the field
+  spine,      // the bottom console — spine.refresh() redraws its readouts
   // the FREEZE performance actions — the same entry points a MIDI footswitch
   // will call once pedal mapping arrives
   freeze: { arm: freezeArm, undo: freezeUndo, clear: freezeClear },

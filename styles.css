@@ -988,6 +988,20 @@ input[type="range"]::-moz-range-thumb {
   background: var(--amber);
 }
 #freeze-rings { background: var(--void); border: 1px solid var(--rule-soft); }
+
+/* CLEAR ALL is destructive mid-performance, so it must be HELD, not tapped.
+   The fill is the confirmation — you can see the erase coming and let go. */
+#loop-clear { position: relative; overflow: hidden; }
+#loop-clear::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: color-mix(in srgb, var(--iron) 45%, transparent);
+  pointer-events: none;
+}
+#loop-clear.holding { color: var(--iron); border-color: var(--iron); }
+#loop-clear.holding::after { width: 100%; transition: width 900ms linear; }
 #freeze-level { flex: 1; min-width: 120px; accent-color: var(--amber); }
 
 /* ---------------- the stance switch (near the world) ---------------- */
@@ -1061,6 +1075,8 @@ input[type="range"]::-moz-range-thumb {
 }
 .spine-opt:hover { color: var(--ivory); border-color: var(--ash); }
 .spine-opt.active { color: var(--copper); border-color: var(--copper); }
+/* offered but not yet meaningful — clicking says why, rather than doing nothing */
+.spine-opt.unavailable { opacity: 0.45; }
 .spine-readout-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

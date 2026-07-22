@@ -20,7 +20,7 @@ function mkNode(kind, edges) {
     connections: [],
     connect(dest) { node.connections.push(dest); edges.push([node, dest]); return dest; },
     disconnect() { node.connections = []; },
-    start() { node.started = true; },
+    start(when) { node.started = true; node.startedAt = when; },
     stop() { node.stopped = true; },
   };
   return node;
@@ -141,6 +141,70 @@ test('an empty capture banks nothing', () => {
   assert.equal(count, 0);
   assert.equal(audio.looperCount, 0);
   assert.equal(audio.looperRecording, false);
+});
+
+// advance the mock clock in real block-sized steps, feeding PCM as it goes —
+// a locked capture closes itself from inside onaudioprocess when its window ends
+function pumpFor(ctx, proc, seconds) {
+  const blockSec = 4096 / ctx.sampleRate;
+  for (let t = 0; t < seconds; t += blockSec) {
+    ctx.currentTime += blockSec;
+    if (!proc.onaudioprocess) break;   // it closed itself
+    pump(proc);
+  }
+}
+
+test('LOCK arms for the next bar line and closes on one — never rounds after', () => {
+  const { audio, ctx } = rig();
+  audio.setFreezeMode('lock', 1);        // a one-second bar
+  ctx.currentTime = 0;
+  audio.looperArm();
+  const rec = ctx.scripts[0];
+  assert.equal(audio.freezeArmed, true, 'armed — the take has not begun yet');
+
+  pumpFor(ctx, rec, 1.5);                // through the count-in bar, into the take
+  assert.equal(audio.looperCount, 0, 'still capturing');
+  audio.looperArm();                     // ask to stop
+  assert.equal(audio.freezePendingStop, true, 'stop is requested, not immediate');
+  assert.equal(audio.looperCount, 0, 'the press did not end it');
+
+  pumpFor(ctx, rec, 0.8);                // cross the bar line at t=2
+  assert.equal(audio.looperCount, 1, 'the take closed itself on the bar line');
+  const [layer] = audio.looperLayers();
+  assert.ok(Math.abs(layer.duration - 1) < 0.01, `exactly one bar (got ${layer.duration})`);
+  assert.equal(audio.freezeCycleBars, 1, 'the first locked layer set the cycle');
+});
+
+test('later locked layers take exactly one cycle and share its phase', () => {
+  const { audio, ctx } = rig();
+  audio.setFreezeMode('lock', 1);
+  ctx.currentTime = 0;
+  audio.looperArm();
+  pumpFor(ctx, ctx.scripts[0], 1.5);
+  audio.looperArm();
+  pumpFor(ctx, ctx.scripts[0], 0.8);
+  assert.equal(audio.looperCount, 1);
+
+  audio.looperArm();                     // a second locked layer
+  const rec2 = ctx.scripts[1];
+  assert.equal(audio.freezePendingStop, true, 'its window is known in advance');
+  pumpFor(ctx, rec2, 3);
+  assert.equal(audio.looperCount, 2);
+  const ls = audio.looperLayers();
+  assert.ok(Math.abs(ls[1].duration - ls[0].duration) < 0.01, 'the same cycle length');
+  // it begins on a cycle boundary, so the layers stay in phase
+  const src2 = ctx.sources[1];
+  const k = (src2.startedAt - 1) / 1;     // cycleOrigin = 1, cycleLen = 1
+  assert.ok(Math.abs(k - Math.round(k)) < 1e-9, 'starts on a whole cycle boundary');
+});
+
+test('LOCK without a defined bar falls back to FREE', () => {
+  const { audio, ctx } = rig();
+  audio.setFreezeMode('lock');           // no bar length available
+  audio.looperArm();
+  assert.equal(audio.freezeArmed, false, 'no count-in — it behaves as FREE');
+  pump(ctx.scripts[0]);
+  assert.equal(audio.looperArm(), 1, 'and banks immediately on the second press');
 });
 
 test('undo releases only the most recent layer', () => {
