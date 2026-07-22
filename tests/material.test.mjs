@@ -7,6 +7,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
 import {
   MATERIALS, MATERIAL_IDS, getMaterial, nearestAnchor,
   resolve, stretchSemitones, trimGain,
@@ -217,6 +218,36 @@ test('every material is well formed and every anchor ascends', () => {
       assert.ok(m.anchors[i].freq > m.anchors[i - 1].freq,
         `${id} anchors must ascend — the tie rule depends on it`);
   }
+});
+
+test('STEINWAY stays out of the published bank while it is development-only', () => {
+  // Vercel serves assets/ publicly with a one-year immutable cache, and the
+  // bank manifest is what the web app actually fetches. Steinway's rights are
+  // not confirmed, so it must not appear here — being in the manifest is the
+  // difference between a file in a repo and a file being distributed.
+  //
+  // If this fails because someone added STEINWAY to the field rack: confirm the
+  // rights and remove the .vercelignore entries in the same change, or don't.
+  const manifest = JSON.parse(
+    readFileSync(new URL('../assets/bank/manifest.json', import.meta.url), 'utf8'));
+  const published = manifest.layers.map(l => l.file);
+  for (const a of MATERIALS.steinway.anchors)
+    assert.ok(!published.includes(`${a.id}.ogg`),
+      `${a.id} must not be in the published bank manifest`);
+
+  // the .vercelignore must still name every one of them
+  const ignore = readFileSync(new URL('../.vercelignore', import.meta.url), 'utf8');
+  for (const a of MATERIALS.steinway.anchors)
+    assert.ok(ignore.includes(`${a.id}.ogg`),
+      `${a.id}.ogg must be listed in .vercelignore`);
+});
+
+test('every material file the manifest publishes actually exists', () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL('../assets/bank/manifest.json', import.meta.url), 'utf8'));
+  for (const l of manifest.layers)
+    assert.ok(existsSync(new URL(`../assets/bank/${l.file}`, import.meta.url)),
+      `${l.file} is in the manifest but missing from the bank`);
 });
 
 test('anchor ids are unique across the whole registry', () => {
