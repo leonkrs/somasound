@@ -611,75 +611,10 @@ export function buildControls(
   // DIRECT-WRITE: the AIGU shimmer has no §4 field yet (CONTRACT-GAP)
   sliderRow(timbre, 'SHIMMER', 0, 100, Math.round(audio.shimmer * 100),
             v => audio.setShimmer(v / 100), v => (v / 100).toFixed(2));
-  // ---------- TRANSPOSE — the master pitch, made visible ----------
-  // the whole bank shifted at once, read like a pitch-shifter: semitones
-  // and cents in, the interval, the ratio, and source → destination Hz out
-  // MASTER — the instrument's final body: an output trim over the general pitch
-  const xpose = section(root, 'MASTER', 'voices');
-  sliderRow(xpose, 'OUTPUT', 0, 100, Math.round(audio.masterLevel * 100),
-    v => audio.setMasterLevel(v / 100), v => (v / 100).toFixed(2));
-  // BALANCE — the synthesised instrument against the recorded / field material
-  sliderRow(xpose, 'BALANCE', -100, 100, Math.round(audio.balance * 100),
-    v => audio.setBalance(v / 100),
-    v => v === 0 ? 'CENTER' : (v < 0 ? `SYNTH ${-v}` : `SOURCE ${v}`));
-  let semInt = Math.trunc(audio.masterTune);
-  let centsInt = Math.round((audio.masterTune - semInt) * 100);
-  const xVals = {};
-  const xReadout = (k, label) => {
-    const row = el('div', 'xpose-kv');
-    const kEl = el('span', 'xpose-k'); kEl.textContent = label;
-    const vEl = el('span', 'xpose-v'); xVals[k] = vEl;
-    row.append(kEl, vEl);
-    return row;
-  };
-  const syncXpose = () => {
-    const total = semInt + centsInt / 100;
-    const ratio = Math.pow(2, total / 12);
-    const dest = audio.voices[0].freq;      // the sounding carrier (tuned)
-    const source = dest / ratio;            // where it sits at unison
-    xVals.sem.textContent = `${semInt > 0 ? '+' : ''}${semInt} ST`;
-    xVals.cents.textContent = `${centsInt > 0 ? '+' : ''}${centsInt} ¢`;
-    xVals.interval.textContent = intervalName(semInt);
-    xVals.ratio.textContent = ratio.toFixed(4);
-    xVals.source.textContent = `${source.toFixed(2)} Hz`;
-    xVals.dest.textContent = `${dest.toFixed(2)} Hz`;
-  };
-  const applyTune = () => {
-    audio.setMasterTune(semInt + centsInt / 100);
-    voiceEls.forEach(r => r());
-    onCarrierChange();
-    syncXpose();
-  };
-  const stepControl = (label, unit, get, set, dn, up, lo, hi) => {
-    const row = el('div', 'freq-row');
-    const lab = el('span', 'xpose-label'); lab.textContent = label;
-    const val = el('span', 'freq-value pitch-value'); xVals[unit] = val;
-    const minus = stepBtn('−', () => { set(Math.max(lo, get() - dn)); applyTune(); });
-    const plus = stepBtn('+', () => { set(Math.min(hi, get() + up)); applyTune(); });
-    row.append(lab, minus, val, plus);
-    return row;
-  };
-  xpose.appendChild(stepControl('SEMITONES', 'sem',
-    () => semInt, v => { semInt = v; }, 1, 1, -24, 24));
-  xpose.appendChild(stepControl('CENTS', 'cents',
-    () => centsInt, v => { centsInt = v; }, 5, 5, -50, 50));
-  const xGrid = el('div', 'xpose-grid');
-  xGrid.append(
-    xReadout('interval', 'INTERVAL'),
-    xReadout('ratio', 'RATIO'),
-    xReadout('source', 'SOURCE'),
-    xReadout('dest', 'DEST'),
-  );
-  xpose.appendChild(xGrid);
-  const xReset = el('button', 'plate-btn');
-  xReset.textContent = 'UNISON';
-  xReset.title = 'return the master to concert pitch — 0 ST, 0 ¢';
-  xReset.addEventListener('click', () => { semInt = 0; centsInt = 0; applyTune(); });
-  xpose.appendChild(xReset);
-  const xNote = el('div', 'annotation');
-  xNote.textContent = 'the whole bank shifts together · destination is what sounds';
-  xpose.appendChild(xNote);
-  syncXpose();
+  // ---------- MASTER moved to THE SPINE ----------
+  // OUTPUT + BALANCE now live in the MIX block; the transpose (carrier,
+  // semitones, cents, interval/ratio/dest) lives in the TUNE block. The rack
+  // no longer scatters the global controls — see src/ui/spine.js.
   // which room: the synthesized impulse, or a Sound-IP voice as space
   const roomRow = el('div', 'beat-grid');
   const roomBtns = CHAMBERS.map(c => {
@@ -1207,19 +1142,4 @@ function el(tag, cls) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   return e;
-}
-
-// a semitone count → its interval name, in the lab's short register
-const INTERVAL_NAMES = ['UNISON', 'm2', 'M2', 'm3', 'M3', 'P4', 'TT', 'P5', 'm6', 'M6', 'm7', 'M7'];
-function intervalName(st) {
-  if (st === 0) return 'UNISON';
-  const sign = st < 0 ? '−' : '+';
-  const a = Math.abs(st);
-  const oct = Math.floor(a / 12);
-  const rem = a % 12;
-  if (oct && !rem) return `${sign} ${oct === 1 ? 'OCTAVE' : oct + ' OCTAVES'}`;
-  const parts = [];
-  if (oct) parts.push(oct === 1 ? 'OCT' : `${oct}OCT`);
-  parts.push(INTERVAL_NAMES[rem]);
-  return `${sign} ${parts.join(' ')}`;
 }

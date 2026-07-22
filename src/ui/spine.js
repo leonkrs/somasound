@@ -1,0 +1,224 @@
+// ============================================================
+// THE SPINE — the operator's console along the bottom.
+// TOP measures (the masthead); the spine governs. Five always-visible
+// blocks: STATE · PULSE · TUNE · MIX · CAPTURE. Each but STATE opens a
+// small drawer UPWARD. No timeline, no tracks, no grid — the field is
+// grown, never edited. This module owns only the SET controls that moved
+// down out of the scattered rack; the engine setters are unchanged.
+// ============================================================
+
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+// a labelled ±stepper: LABEL  [−] value [+]
+function stepRow(label, read, onStep) {
+  const row = el('div', 'spine-step');
+  const lab = el('span', 'spine-step-k', label);
+  const minus = el('button', 'spine-step-btn', '−');
+  const val = el('span', 'spine-step-v');
+  const plus = el('button', 'spine-step-btn', '+');
+  const sync = () => { val.textContent = read(); };
+  minus.addEventListener('click', () => { onStep(-1); sync(); });
+  plus.addEventListener('click', () => { onStep(1); sync(); });
+  row.append(lab, minus, val, plus);
+  sync();
+  return { row, sync };
+}
+
+// a labelled slider: LABEL  |---o---|  reading
+function sliderRow(label, min, max, value, onInput, fmt) {
+  const row = el('div', 'spine-slider');
+  const lab = el('span', 'spine-step-k', label);
+  const input = el('input');
+  input.type = 'range';
+  input.min = String(min); input.max = String(max); input.value = String(value);
+  const val = el('span', 'spine-step-v', fmt(value));
+  input.addEventListener('input', () => {
+    const v = Number(input.value);
+    onInput(v);
+    val.textContent = fmt(v);
+  });
+  row.append(lab, input, val);
+  return { row, set: (v) => { input.value = String(v); val.textContent = fmt(v); } };
+}
+
+// a 2-state (or n-state) toggle group: LABEL  [A][B]
+function toggleRow(label, opts, isActive, onPick) {
+  const row = el('div', 'spine-toggle');
+  const lab = el('span', 'spine-step-k', label);
+  row.appendChild(lab);
+  const btns = opts.map(o => {
+    const b = el('button', 'spine-opt', o.label);
+    b.addEventListener('click', () => { onPick(o.value); sync(); });
+    row.appendChild(b);
+    return b;
+  });
+  const sync = () => opts.forEach((o, i) => btns[i].classList.toggle('active', isActive(o.value)));
+  sync();
+  return { row, sync };
+}
+
+// a semitone count → its interval name, in the lab's short register
+const INTERVALS = ['UNISON', 'MINOR 2ND', 'MAJOR 2ND', 'MINOR 3RD', 'MAJOR 3RD',
+  'FOURTH', 'TRITONE', 'FIFTH', 'MINOR 6TH', 'MAJOR 6TH', 'MINOR 7TH', 'MAJOR 7TH', 'OCTAVE'];
+const intervalName = (st) => {
+  const a = Math.abs(st);
+  const base = INTERVALS[a % 12] || `${a} ST`;
+  const oct = Math.floor(a / 12);
+  const tag = oct > 0 && a % 12 !== 0 ? `${base} +${oct}·8` : (a % 12 === 0 && oct > 0 ? `${oct}·OCTAVE` : base);
+  return st < 0 ? `−${tag}` : tag;
+};
+
+// ---------------- the mount ----------------
+// deps: { audio, suite, nudgeCarrier(dir), applyTune(), refreshVoices(),
+//         updateCarrierReadout() }
+export function mountSpine(deps) {
+  const { audio, suite } = deps;
+
+  const drawers = new Map(); // block → drawer element
+  const syncers = [];        // drawer-content refreshers, run on open
+
+  // ---- drawer toggling: one open at a time, opens UP, Escape/outside close ----
+  const blocks = [...document.querySelectorAll('.spine-block[data-spine-drawer]')];
+  for (const block of blocks) {
+    const drawer = document.getElementById(block.dataset.spineDrawer);
+    if (!drawer) continue;
+    drawers.set(block, drawer);
+    block.addEventListener('click', () => {
+      const open = drawer.hidden;
+      closeDrawers();
+      if (open) { drawer.hidden = false; block.setAttribute('aria-expanded', 'true'); }
+    });
+  }
+
+  function closeDrawers() {
+    let closed = false;
+    for (const [block, drawer] of drawers) {
+      if (!drawer.hidden) { drawer.hidden = true; block.setAttribute('aria-expanded', 'false'); closed = true; }
+    }
+    return closed;
+  }
+
+  // a click outside the spine dismisses any open drawer
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest?.('.spine-cell')) closeDrawers();
+  });
+
+  // ---------------- PULSE — the temporal clock ----------------
+  {
+    const d = document.getElementById('pulse-drawer');
+    const clock = toggleRow('CLOCK',
+      [{ label: 'FREE', value: 'breath' }, { label: 'CLOCKED', value: 'bpm' }],
+      (v) => suite.clockMode === v,
+      (v) => suite.setClock(v));
+    const bpm = stepRow('BPM',
+      () => `${suite.bpm}`,
+      (dir) => suite.setBpm(suite.bpm + dir * 2));
+    const click = toggleRow('CLICK',
+      [{ label: 'OFF', value: false }, { label: 'ON', value: true }],
+      (v) => suite.click === v,
+      (v) => { suite.click = v; });
+    const level = sliderRow('LEVEL', 0, 100, Math.round(audio.clickLevel * 100),
+      (v) => audio.setClickLevel(v / 100), (v) => `${v}%`);
+    const note = el('div', 'annotation', 'the temporal clock — free-running or on the grid, its metronome loud or tucked under. divisions, swing and loop length arrive with the looper.');
+    d.append(clock.row, bpm.row, click.row, level.row, note);
+    syncers.push(() => { clock.sync(); bpm.sync(); click.sync(); level.set(Math.round(audio.clickLevel * 100)); });
+  }
+
+  // ---------------- TUNE — the global pitch ----------------
+  {
+    const d = document.getElementById('tune-drawer');
+    // fractional master tune → semis + cents, tracked here, applied together
+    let semInt = Math.trunc(audio.masterTune);
+    let centsInt = Math.round((audio.masterTune - semInt) * 100);
+    const apply = () => { deps.applyTune(semInt + centsInt / 100); syncReadouts(); };
+
+    const carrier = stepRow('CARRIER',
+      () => `${audio.voices[0].freq.toFixed(2)} Hz`,
+      (dir) => { deps.nudgeCarrier(dir * 0.5); });
+    const semis = stepRow('TRANSPOSE',
+      () => `${semInt > 0 ? '+' : ''}${semInt} ST`,
+      (dir) => { semInt = Math.max(-24, Math.min(24, semInt + dir)); apply(); });
+    const cents = stepRow('FINE',
+      () => `${centsInt > 0 ? '+' : ''}${centsInt} ¢`,
+      (dir) => { centsInt = Math.max(-50, Math.min(50, centsInt + dir * 5)); apply(); });
+
+    const grid = el('div', 'spine-readout-grid');
+    const kv = (k) => { const r = el('div', 'spine-kv'); r.append(el('span', 'spine-kv-k', k)); const v = el('span', 'spine-kv-v'); r.appendChild(v); grid.appendChild(r); return v; };
+    const vInterval = kv('INTERVAL'), vRatio = kv('RATIO'), vDest = kv('DEST');
+
+    const reset = el('button', 'plate-btn', 'UNISON');
+    reset.title = 'return the master to concert pitch — 0 ST, 0 ¢';
+    reset.addEventListener('click', () => { semInt = 0; centsInt = 0; apply(); });
+
+    const note = el('div', 'annotation', 'the whole bank shifts together · destination is what sounds');
+    d.append(carrier.row, semis.row, cents.row, grid, reset, note);
+
+    function syncReadouts() {
+      const total = semInt + centsInt / 100;
+      vInterval.textContent = intervalName(semInt);
+      vRatio.textContent = Math.pow(2, total / 12).toFixed(4);
+      vDest.textContent = `${audio.voices[0].freq.toFixed(2)} Hz`;
+      carrier.sync(); semis.sync(); cents.sync();
+    }
+    syncReadouts();
+    // when the carrier moves from elsewhere (arrows, voices tab), refresh here
+    syncers.push(() => {
+      semInt = Math.trunc(audio.masterTune);
+      centsInt = Math.round((audio.masterTune - semInt) * 100);
+      syncReadouts();
+    });
+  }
+
+  // ---------------- MIX — synth / source and the output body ----------------
+  {
+    const d = document.getElementById('mix-drawer');
+    // BALANCE as a crossfade: −100 all SYNTH · 0 even · +100 all SOURCE
+    const bal = sliderRow('BALANCE', -100, 100, Math.round(audio.balance * 100),
+      (v) => audio.setBalance(v / 100),
+      (v) => v === 0 ? 'CENTER' : (v < 0 ? `SYNTH ${-v}` : `SOURCE ${v}`));
+    const out = sliderRow('OUTPUT', 0, 100, Math.round(audio.masterLevel * 100),
+      (v) => audio.setMasterLevel(v / 100),
+      (v) => `${v}%`);
+    const note = el('div', 'annotation', 'the synthesised instrument against the recorded field · then the master body');
+    d.append(bal.row, out.row, note);
+    syncers.push(() => {
+      bal.set(Math.round(audio.balance * 100));
+      out.set(Math.round(audio.masterLevel * 100));
+    });
+  }
+
+  // when any drawer opens, re-sync its contents to the live engine
+  for (const [block, drawer] of drawers) {
+    block.addEventListener('click', () => { if (!drawer.hidden) syncers.forEach(fn => fn()); });
+  }
+
+  // ---------------- the readouts on the blocks themselves ----------------
+  const roPulse = document.getElementById('spine-pulse-v');
+  const roTuneSt = document.getElementById('spine-tune-st');
+  const roMix = document.getElementById('spine-mix-v');
+  const roCap = document.getElementById('spine-capture-v');
+  const tapeBtn = document.getElementById('tape');
+
+  function refresh() {
+    // PULSE
+    const clocked = suite.clockMode === 'bpm';
+    roPulse.textContent = (clocked ? `${suite.bpm} BPM` : 'FREE') + (suite.click ? ' · ♩' : '');
+    // TUNE (carrier Hz is set by updateCarrierReadout into #ro-carrier)
+    const st = Math.round(audio.masterTune);
+    roTuneSt.textContent = `${st >= 0 ? '+' : ''}${st} ST`;
+    // MIX — one language with the drawer's BALANCE slider: CENTER / SOURCE n / SYNTH n
+    const b = Math.round(audio.balance * 100);
+    const bal = b === 0 ? 'CENTER' : (b > 0 ? `SOURCE ${b}` : `SYNTH ${-b}`);
+    roMix.textContent = `${bal} · OUT ${Math.round(audio.masterLevel * 100)}%`;
+    // CAPTURE
+    roCap.textContent = tapeBtn?.classList.contains('taping') ? '● REC' : '● TAPE · MARK';
+  }
+  refresh();
+
+  return { refresh, closeDrawers };
+}

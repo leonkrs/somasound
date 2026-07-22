@@ -23,6 +23,7 @@ import { BREATH_PLANS } from './engine/breathplans.js';
 import { getSession, saveSession } from './library.js';
 import { buildControls } from './ui/controls.js';
 import { buildInstrumentDepth } from './ui/instrument-depth.js';
+import { mountSpine } from './ui/spine.js';
 import { catalogueFieldPresentation, clampRailWidth } from './ui/library-flow.js';
 import { PIG, wash } from './lenses/common.js';
 
@@ -373,7 +374,7 @@ function toggleEngage() {
     if (seance.active) seance.end();
     audio.standby();
     engageBtn.dataset.state = 'standby';
-    engageLabel.textContent = 'ENGAGE';
+    engageLabel.textContent = 'STANDBY';   // the STATE block reads status, not a verb
     sessionStart = null;
     // standby returns the glass to a virgin state: the marks and the handprint
     // of the last performance are the record of a sounding field, and there is
@@ -382,7 +383,7 @@ function toggleEngage() {
   } else {
     audio.engage();
     engageBtn.dataset.state = 'engaged';
-    engageLabel.textContent = 'STANDBY';
+    engageLabel.textContent = 'PLAYING';
     markSessionStart();
   }
   refreshCatalogueFieldState();
@@ -396,7 +397,7 @@ function ensureEngaged() {
   if (pendingSession) { toggleEngage(); return; }   // a staged session launches instead
   audio.engage();
   engageBtn.dataset.state = 'engaged';
-  engageLabel.textContent = 'STANDBY';
+  engageLabel.textContent = 'PLAYING';
   markSessionStart();
   refreshCatalogueFieldState();
 }
@@ -431,7 +432,7 @@ function startExperience(exp, catalogueSession = null) {
 function ceremonialStart() {
   audio.engage(2.6);
   engageBtn.dataset.state = 'engaged';
-  engageLabel.textContent = 'STANDBY';
+  engageLabel.textContent = 'PLAYING';
   markSessionStart();
   refreshCatalogueFieldState();
 }
@@ -441,7 +442,7 @@ function ceremonialStop() {
   audio.bell(196.00, 0, 0.12);
   audio.standby(2.4);
   engageBtn.dataset.state = 'standby';
-  engageLabel.textContent = 'ENGAGE';
+  engageLabel.textContent = 'STANDBY';
   sessionStart = null;
   refreshCatalogueFieldState();
 }
@@ -657,10 +658,17 @@ function cutoffToVeil(c) {
   return Math.min(100, Math.max(0, 100 * Math.log(Math.max(500, c) / 500) / Math.log(5000 / 500)));
 }
 
+const stanceInstrumentBtn = document.getElementById('stance-instrument');
+function syncStance(observing) {
+  enterChamberBtn.classList.toggle('active', observing);
+  enterChamberBtn.setAttribute('aria-pressed', String(observing));
+  stanceInstrumentBtn?.classList.toggle('active', !observing);
+  stanceInstrumentBtn?.setAttribute('aria-pressed', String(!observing));
+}
 function enterChamber(name) {
   inChamber = true;
   document.body.classList.add('chamber');
-  enterChamberBtn.setAttribute('aria-pressed', 'true');
+  syncStance(true);
   chamberBar.hidden = false;
   if (name) chamberName.textContent = name;
   chamberVeil.value = String(Math.round(cutoffToVeil(audio.cutoff)));
@@ -670,7 +678,7 @@ function enterChamber(name) {
 function exitChamber() {
   inChamber = false;
   document.body.classList.remove('chamber');
-  enterChamberBtn.setAttribute('aria-pressed', 'false');
+  syncStance(false);
   chamberBar.hidden = true;
   requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
 }
@@ -688,10 +696,14 @@ chamberVeil.addEventListener('input', e =>
     WRITERS.SHELL));
 chamberEngageBtn.addEventListener('click', () => { engageBtn.click(); setTimeout(syncChamber, 30); });
 chamberBenchBtn.addEventListener('click', exitChamber);
-enterChamberBtn.addEventListener('click', () =>
+// the stance switch near the world: INSTRUMENT returns to the bench, OBSERVE holds it
+stanceInstrumentBtn?.addEventListener('click', () => { if (inChamber) exitChamber(); });
+enterChamberBtn.addEventListener('click', () => {
+  if (inChamber) { exitChamber(); return; }
   enterChamber(mode === 'session'
     ? sessionBadgeName.textContent
-    : `${LENSES[active].id} · ${LENSES[active].name}`));
+    : `${LENSES[active].id} · ${LENSES[active].name}`);
+});
 chamberSeal.addEventListener('click', async () => {
   const r = captureRecipe();
   r.name = chamberName.textContent || 'SEALED MOMENT';
@@ -1052,6 +1064,49 @@ const stateStrip = document.getElementById('state-strip');
 const roDepth = document.getElementById('ro-depth');
 const roDrift = document.getElementById('ro-drift');
 const roStateConf = document.getElementById('ro-state');
+const roSteer = document.getElementById('ro-steer');
+
+// the STATE ENGINE readout floats over the world — let the operator drag it
+// anywhere and remember where they set it. Drag from the strip's chrome, not
+// its numbers; the position persists across sessions on this machine.
+makeStripDraggable(stateStrip, 'somatone.stateStripPos');
+function makeStripDraggable(strip, storeKey) {
+  if (!strip) return;
+  strip.classList.add('draggable');
+  try {
+    const p = JSON.parse(localStorage.getItem(storeKey));
+    if (p && Number.isFinite(p.left) && Number.isFinite(p.top)) placeStrip(p.left, p.top);
+  } catch { /* no saved place — it keeps its default corner */ }
+  function placeStrip(left, top) {
+    const w = strip.offsetWidth, h = strip.offsetHeight;
+    const L = Math.max(4, Math.min(window.innerWidth - w - 4, left));
+    const T = Math.max(4, Math.min(window.innerHeight - h - 4, top));
+    strip.style.left = `${L}px`;
+    strip.style.top = `${T}px`;
+    strip.style.right = 'auto';
+  }
+  let dragging = false, dx = 0, dy = 0;
+  strip.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    const r = strip.getBoundingClientRect();
+    dx = e.clientX - r.left; dy = e.clientY - r.top;
+    strip.setPointerCapture(e.pointerId);
+    strip.classList.add('dragging');
+  });
+  strip.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    placeStrip(e.clientX - dx, e.clientY - dy);
+  });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    strip.classList.remove('dragging');
+    try { localStorage.setItem(storeKey, JSON.stringify({ left: parseFloat(strip.style.left), top: parseFloat(strip.style.top) })); }
+    catch { /* position simply isn't remembered */ }
+  };
+  strip.addEventListener('pointerup', end);
+  strip.addEventListener('pointercancel', end);
+}
 let sensor = null;         // the live camera stream handle, when sensing
 let sensorStarting = false; // guards the getUserMedia await against a fast toggle
 
@@ -1088,7 +1143,9 @@ function syncAdaptive() {
   if (stateStrip) stateStrip.hidden = !stateEngine.on;
   // only ADAPTIVE steers — passive AND research leave the field untouched,
   // so releasing 'adaptive' must always restore the room to identity
-  if (stateEngine.mode !== 'adaptive') { audio.setAdaptiveGain(1); seance.setBias(null); }
+  if (stateEngine.mode !== 'adaptive') {
+    audio.setAdaptiveGain(1); audio.setAdaptiveAperture(1); seance.setBias(null);
+  }
 }
 
 adaptiveBtn.addEventListener('click', () => {
@@ -1108,6 +1165,10 @@ function driveStateEngine(dt) {
   const bias = stateEngine.update(dt);
   if (stateEngine.adapting) {
     audio.setAdaptiveGain(bias.gain);
+    // the aperture follows the reading in the free instrument too — arousal
+    // eases the lowpass shut, calm opens it. This is what makes the STATE
+    // ENGINE's numbers felt: the whole field brightens and darkens with state.
+    audio.setAdaptiveAperture(bias.cutoffMul);
     if (seance.active) {
       seance.setBias({ exhaleMul: bias.exhaleMul, cutoffMul: bias.cutoffMul });
     } else if (bias.targetCycle) {
@@ -1130,6 +1191,9 @@ function refreshStateReadout() {
   roDepth.textContent = String(r.depth);
   roDrift.textContent = String(r.drift);
   roStateConf.textContent = `${r.confidence}%`;
+  // STEER makes the loop legible: RESEARCH observes (—), ADAPTIVE shows how
+  // hard the field is being moved right now
+  if (roSteer) roSteer.textContent = stateEngine.adapting ? `${r.steer}%` : 'OBSERVE';
 }
 
 // ---------- direct excitation & the console's hand ----------
@@ -1185,6 +1249,7 @@ function closeAnyDrawer() {
     const d = document.getElementById(id);
     if (d && !d.hidden) { d.hidden = true; closed = true; }
   }
+  if (spine.closeDrawers()) closed = true;   // the upward spine drawers too
   return closed;
 }
 
@@ -1286,7 +1351,9 @@ const instrumentDepthBtn = document.createElement('button');
 instrumentDepthBtn.id = 'instrument-depth';
 instrumentDepthBtn.className = 'plate-btn';
 instrumentDepthBtn.title = 'Show only the controls nearest the active lens';
-enterChamberBtn.before(instrumentDepthBtn);
+// the depth toggle shapes the rack, so it now rides at the top of the rail —
+// enter-chamber moved out of the bottom bar into the centre stance switch.
+document.getElementById('control-rail').prepend(instrumentDepthBtn);
 function setInstrumentDepth(on, remember = true) {
   document.body.classList.toggle('instrument', on);
   instrumentDepthBtn.classList.toggle('confirm', on);
@@ -1308,6 +1375,24 @@ let savedDepth = 'bench';
 try { savedDepth = localStorage.getItem(DEPTH_KEY) || 'bench'; } catch { /* use bench */ }
 setInstrumentDepth(savedDepth === 'instrument', false);
 updateCarrierReadout();
+
+// ---------- THE SPINE — the persistent operator console ----------
+// PULSE/TUNE/MIX drawers reach the same engine setters the scattered rack used;
+// nothing new in the engine, only a single place to reach it.
+function nudgeCarrier(d) {
+  bus.publish('intent/param',
+    { target: 'carrier', param: 'freqHz',
+      value: Math.round((audio.voices[0].freq + d) * 100) / 100, source: 'spine' },
+    WRITERS.SHELL);
+  ui.refreshVoices();
+  updateCarrierReadout();
+}
+function applyTune(total) {          // the whole bank shifts together
+  audio.setMasterTune(total);
+  ui.refreshVoices();
+  updateCarrierReadout();
+}
+const spine = mountSpine({ audio, suite, nudgeCarrier, applyTune, updateCarrierReadout });
 
 // ---------- observation plates ----------
 // the current state IS a recipe: capture, sign, reproduce (Manifesto §07 —
@@ -1732,6 +1817,7 @@ function loop(now) {
     const { ratio, coherence } = audio.coherence();
     roRatio.textContent = ratio ?? '—';
     roCoh.textContent = coherence === null ? '—' : coherence.toFixed(2);
+    spine.refresh();
     refreshStateReadout();
     tickSessionClock();
     ui.tick();

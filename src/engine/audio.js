@@ -113,6 +113,8 @@ export class AudioEngine {
     this.masterLevel = 1;  // the operator's master output trim (post-analyser)
     this.balance = 0;      // synth ↔ source: −1 all instrument, +1 all recorded
     this.masterTune = 0;   // global pitch, semitones (shifts the bank)
+    this.clickLevel = 0.7; // metronome loudness, 0..1 (operator-handled)
+    this.adaptiveCutoffMul = 1; // the STATE ENGINE's hand on the aperture (1 = released)
     this.perf = { cutoffMul: 1 }; // performance modulation (the CYCLE's hand)
     this._lastPerfDrive = null;
     // the studio door
@@ -137,6 +139,9 @@ export class AudioEngine {
     this._bassFreq = null;
     this.nodes = null;      // built lazily on first engage (user gesture)
     this._midiVoices = new Map();
+    // the LOOPER: stack live takes as independent layers (see looperArm below)
+    this._loopRec = null;   // the capture in progress, or null when idle
+    this._loops = [];        // banked loops: [{ src, gain }], each direct-to-destination
     this.amp = 0;           // smoothed RMS 0..1
     this._breathValue = 0;
     this._timeData = null;
@@ -711,13 +716,21 @@ export class AudioEngine {
     osc.type = 'sine';
     osc.frequency.value = accent ? 1780 : 1320;
     const g = ctx.createGain();
+    const peak = (accent ? 0.26 : 0.16) * this.clickLevel;
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(accent ? 0.10 : 0.06, t + 0.004);
+    g.gain.linearRampToValueAtTime(Math.max(0.0002, peak), t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     osc.connect(g);
     g.connect(this.nodes.master);
     osc.start(t);
     osc.stop(t + 0.07);
+  }
+
+  // the metronome's loudness — a real handle, so the click can sit forward
+  // of the field or tuck under it. 0 is silent (but the ticks still schedule).
+  setClickLevel(v) {
+    this.clickLevel = Math.max(0, Math.min(1, v));
+    return this.clickLevel;
   }
 
   // ---- global stages ----
@@ -858,6 +871,15 @@ export class AudioEngine {
     this.adaptiveGain = Math.max(0.4, Math.min(1, g));
     if (this.nodes)
       this.nodes.adaptiveGain.gain.setTargetAtTime(this.adaptiveGain, this.ctx.currentTime, 0.4);
+  }
+
+  // the STATE ENGINE's slow hand on the aperture — an arousal reading eases the
+  // lowpass shut, calm opens it. Multiplies the operator's cutoff, never
+  // overwrites it, and coexists with the CYCLE's own step. 1 = released.
+  setAdaptiveAperture(mul) {
+    this.adaptiveCutoffMul = Math.max(0.45, Math.min(1, mul));
+    if (this.nodes) this._applyFilter();
+    return this.adaptiveCutoffMul;
   }
 
   // cold first: the shimmer (the AIGU top) never arrives at the threshold.
@@ -1209,6 +1231,90 @@ export class AudioEngine {
     return out;
   }
 
+  // ---- the LOOPER: record one layer, another, another — stack them ----
+  // Live layering, not a timeline editor (the capture-never-edit law holds).
+  // It reuses the TAPE capture (a ScriptProcessor tapping the limiter → PCM),
+  // but the banked loop plays **direct to ctx.destination**, bypassing the
+  // limiter and analyser on purpose: the NEXT capture then taps only the live
+  // instrument, never the loops already running, so layers stay clean and
+  // independent instead of cumulatively re-recording each other. (Caveat: loops
+  // therefore bypass the MASTER trim and don't show in the visuals — v1.)
+  // Runs parallel to TAPE state so the two never fight over the tape head.
+
+  // one button: arm a capture, or bank the one in progress. Returns the live
+  // loop count so the UI can label itself.
+  looperArm() {
+    if (this._loopRec) return this._loopStop();
+    this._loopStart();
+    return this._loops.length;
+  }
+
+  _loopStart() {
+    if (!this.nodes) this._build();
+    if (this._loopRec) return false;
+    const ctx = this.ctx, chans = 2;
+    const proc = ctx.createScriptProcessor(4096, chans, chans);
+    const mute = ctx.createGain(); mute.gain.value = 0; // a silent sink, only to pull the node
+    const grabbed = [[], []];
+    proc.onaudioprocess = e => {
+      for (let c = 0; c < chans; c++)
+        grabbed[c].push(e.inputBuffer.getChannelData(c).slice());
+    };
+    this.nodes.limiter.connect(proc);
+    proc.connect(mute); mute.connect(ctx.destination);
+    this._loopRec = { proc, mute, grabbed, chans, sr: ctx.sampleRate };
+    return true;
+  }
+
+  // assemble the captured PCM into a looping source; empty captures bank nothing
+  _loopStop() {
+    const r = this._loopRec;
+    this._loopRec = null;
+    if (!r) return this._loops.length;
+    r.proc.onaudioprocess = null;
+    try { this.nodes.limiter.disconnect(r.proc); } catch { /* fine */ }
+    try { r.proc.disconnect(); r.mute.disconnect(); } catch { /* fine */ }
+    let n = 0;
+    for (const blk of r.grabbed[0]) n += blk.length;
+    if (!n) return this._loops.length;
+    const ctx = this.ctx;
+    const buf = ctx.createBuffer(r.chans, n, r.sr);
+    for (let c = 0; c < r.chans; c++) {
+      const d = buf.getChannelData(c);
+      let off = 0;
+      for (const blk of r.grabbed[c]) { d.set(blk, off); off += blk.length; }
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const gain = ctx.createGain();
+    gain.gain.value = 1;
+    src.connect(gain);
+    gain.connect(ctx.destination); // direct-to-destination — bypass limiter/analyser
+    src.start();
+    this._loops.push({ src, gain });
+    return this._loops.length;
+  }
+
+  // stop every layer and abandon any capture in progress
+  looperClear() {
+    for (const l of this._loops) {
+      try { l.src.stop(); } catch { /* already stopped */ }
+      try { l.src.disconnect(); l.gain.disconnect(); } catch { /* fine */ }
+    }
+    this._loops = [];
+    const r = this._loopRec;
+    this._loopRec = null;
+    if (r) {
+      r.proc.onaudioprocess = null;
+      try { this.nodes.limiter.disconnect(r.proc); } catch { /* fine */ }
+      try { r.proc.disconnect(); r.mute.disconnect(); } catch { /* fine */ }
+    }
+  }
+
+  get looperRecording() { return !!this._loopRec; }
+  get looperCount() { return this._loops.length; }
+
   setInputLevel(v) {
     this.inputLevel = Math.min(1.5, Math.max(0, v));
     if (this.nodes && this.inputOpen)
@@ -1291,7 +1397,9 @@ export class AudioEngine {
   _applyFilter() {
     // the aperture follows breath: inhale opens, exhale settles —
     // and the CYCLE may press it shut for a step
-    const f = this.cutoff * (APERTURE.floor + APERTURE.span * this._breathValue) * this.perf.cutoffMul;
+    // base × breath aperture × the CYCLE's step × the STATE ENGINE's slow hand
+    const f = this.cutoff * (APERTURE.floor + APERTURE.span * this._breathValue)
+      * this.perf.cutoffMul * this.adaptiveCutoffMul;
     this.nodes.filter.frequency.setTargetAtTime(Math.max(80, f), this.ctx.currentTime,
       this.perf.cutoffMul < 1 ? 0.06 : 0.25);
   }

@@ -119,6 +119,9 @@ export class StateEngine {
       coherence: this.vec.coherence == null ? null : Math.round(this.vec.coherence * 100),
       arousal: Math.round(this.vec.arousal * 100),
       confidence: Math.round(this.confidence * 100),
+      // how hard the field is actually being steered right now (only 'adaptive'
+      // steers; a confident, aroused reading moves it most)
+      steer: this.mode === 'adaptive' ? Math.round(this.vec.arousal * this.confidence * 100) : 0,
     };
   }
 }

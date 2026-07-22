@@ -810,62 +810,224 @@ input[type="range"]::-moz-range-thumb {
 
 /* ---------------- transport ---------------- */
 
-#transport {
-  height: 56px;
-  flex: 0 0 56px;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 0 16px;
-  border-top: 1px solid var(--rule);
+/* ---------------- the signal trace ---------------- */
+#scope-strip {
+  flex: 0 0 22px;
+  padding: 0 16px 2px;
   background: var(--void-warm);
 }
+#scope {
+  display: block;
+  width: 100%;
+  height: 20px;
+  border: 1px solid var(--rule-soft);
+  border-bottom: none;
+  background: var(--void);
+}
 
-.engage-btn {
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.25em;
+/* ---------------- THE SPINE ---------------- */
+/* what is SET. Five always-visible blocks; a small drawer opens upward. */
+#spine {
+  flex: 0 0 58px;
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  padding: 0 16px 8px;
+  background: var(--void-warm);
+  border-top: 1px solid var(--rule);
+}
+
+.spine-cell {
+  position: relative;         /* anchors the drawer that opens upward */
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+.spine-cell-state { flex: 0 0 auto; gap: 6px; }
+
+/* the readout block — label over value, the whole cell is the affordance */
+.spine-block {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
+  font-family: var(--mono);
   background: var(--plate);
   border: 1px solid var(--rule);
   color: var(--ivory-dim);
-  padding: 9px 18px;
+  padding: 8px 14px;
   cursor: pointer;
+  text-align: left;
   white-space: nowrap;
+  transition: border-color 0.2s, color 0.2s;
 }
+.spine-block:hover { color: var(--ivory); border-color: var(--ash); }
+.spine-block[aria-expanded="true"] {
+  color: var(--ivory);
+  border-color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 8%, var(--plate));
+}
+.sb-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden; }
+.sb-k {
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  color: var(--ash);
+}
+.sb-v {
+  font-size: 13px;
+  font-weight: 300;
+  color: var(--ivory-dim);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.spine-block[aria-expanded="true"] .sb-v { color: var(--ivory); }
+
+/* STATE keeps the engage lamp + its engaged glow */
 .engage-lamp {
   width: 6px; height: 6px;
   background: var(--ash);
+  flex: 0 0 auto;
   transition: background 0.4s, box-shadow 0.4s;
 }
-.engage-btn[data-state="engaged"] {
-  color: var(--ivory);
-  border-color: var(--amber);
-}
-.engage-btn[data-state="engaged"] .engage-lamp {
+#engage[data-state="engaged"] { color: var(--ivory); border-color: var(--amber); }
+#engage[data-state="engaged"] .engage-lamp {
   background: var(--amber);
   box-shadow: 0 0 8px 1px rgba(196, 160, 106, 0.55);
 }
 
-#scope {
-  flex: 1;
-  height: 36px;
-  min-width: 0;
-  border: 1px solid var(--rule-soft);
-  background: var(--void);
-}
-
-.transport-readouts { display: flex; gap: 24px; }
-
-.motto {
+/* ▸ PLAY — arming the keys, kept beside STATE (playing IS a stance) */
+.spine-armkey {
+  font-family: var(--mono);
   font-size: 9px;
-  letter-spacing: 0.06em;
-  color: var(--ash);
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  background: none;
+  border: 1px solid var(--rule);
+  color: var(--ivory-dim);
+  padding: 0 10px;
+  cursor: pointer;
   white-space: nowrap;
 }
+.spine-armkey:hover { color: var(--ivory); border-color: var(--ash); }
+.spine-armkey.confirm { color: var(--copper); border-color: var(--copper); }
+
+/* the drawer that opens upward from a block */
+.spine-drawer {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(560px, 60vw);
+  background: var(--plate);
+  border: 1px solid var(--amber);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.4);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 12;
+}
+.spine-drawer[hidden] { display: none; }
+.spine-drawer.wide { max-width: min(720px, 82vw); right: 0; left: auto; }
+.spine-drawer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.spine-drawer-k {
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  color: var(--ash);
+  min-width: 84px;
+}
+
+/* ---------------- the stance switch (near the world) ---------------- */
+#stance {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 1px;
+  z-index: 6;
+  opacity: 0.55;
+  transition: opacity 0.3s;
+}
+#aperture-frame:hover #stance, #stance:focus-within { opacity: 1; }
+.stance-opt {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  background: color-mix(in srgb, var(--void) 70%, transparent);
+  border: 1px solid var(--rule);
+  color: var(--ash);
+  padding: 5px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.stance-opt:hover { color: var(--ivory-dim); border-color: var(--ash); }
+.stance-opt.active { color: var(--ivory); border-color: var(--amber); }
+
+/* ---------------- spine drawer contents ---------------- */
+.spine-step, .spine-slider, .spine-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.spine-step-k {
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  color: var(--ash);
+  min-width: 84px;
+}
+.spine-step-btn {
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1;
+  background: none;
+  border: 1px solid var(--rule);
+  color: var(--ivory-dim);
+  width: 22px; height: 22px;
+  cursor: pointer;
+}
+.spine-step-btn:hover { color: var(--ivory); border-color: var(--ash); }
+.spine-step-v {
+  font-size: 12px;
+  color: var(--ivory);
+  font-variant-numeric: tabular-nums;
+  min-width: 72px;
+}
+.spine-slider input[type="range"] { flex: 1; min-width: 140px; accent-color: var(--amber); }
+.spine-opt {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  background: none;
+  border: 1px solid var(--rule);
+  color: var(--ivory-dim);
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.spine-opt:hover { color: var(--ivory); border-color: var(--ash); }
+.spine-opt.active { color: var(--copper); border-color: var(--copper); }
+.spine-readout-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px 16px;
+  padding: 4px 0;
+  border-top: 1px solid var(--rule-soft);
+}
+.spine-kv { display: flex; flex-direction: column; gap: 2px; }
+.spine-kv-k { font-size: 9px; letter-spacing: 0.16em; color: var(--ash); }
+.spine-kv-v { font-size: 12px; color: var(--ivory); font-variant-numeric: tabular-nums; }
+.spine-drawer .annotation { max-width: 340px; }
 
 /* ---------------- observation plates ---------------- */
 
@@ -1079,6 +1241,8 @@ body.chamber .sb-restore { display: none; }
   font-variant-numeric: tabular-nums;
 }
 #state-strip[hidden] { display: none; }
+#state-strip.draggable { cursor: grab; touch-action: none; user-select: none; }
+#state-strip.dragging { cursor: grabbing; border-top-color: var(--amber); }
 .ss-label {
   display: flex;
   align-items: center;
@@ -1096,6 +1260,8 @@ body.chamber .sb-restore { display: none; }
 .ss-metric { display: flex; flex-direction: column; gap: 2px; line-height: 1; }
 .ss-metric .ss-k { font-size: 7px; letter-spacing: 0.18em; color: var(--ash); }
 .ss-metric .ss-v { font-size: 13px; font-weight: 300; color: var(--ivory-dim); }
+/* STEER is the live hand on the field — amber marks it as the acting readout */
+.ss-steer .ss-v { color: var(--amber); }
 
 /* the ADAPTIVE control: amber when steering, sage when only observing */
 #adaptive.confirm { color: var(--amber); border-color: var(--amber); }
@@ -1111,6 +1277,21 @@ body.chamber .sb-restore { display: none; }
   z-index: 10;
 }
 #session-drawer[hidden] { display: none; }
+
+/* the bank + recovery drawers are modal overlays like their siblings, but had
+   no rule — so when shown they flowed inline and displaced the whole column
+   (the spine, once the transport). Fixed-position them to match. */
+#bank-drawer, #recovery-drawer {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 18, 24, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+#bank-drawer[hidden], #recovery-drawer[hidden] { display: none; }
+
 #session-name {
   font-family: var(--mono);
   font-size: 10px;
@@ -1377,7 +1558,9 @@ body.chamber #lens-rail,
 body.chamber #lens-grip,
 body.chamber #rail-grip,
 body.chamber #control-rail,
-body.chamber #transport,
+body.chamber #spine,
+body.chamber #scope-strip,
+body.chamber #stance,
 body.chamber .mast-readouts,
 body.chamber .doc-ref { display: none; }
 body.chamber #masthead {
