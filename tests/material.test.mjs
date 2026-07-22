@@ -145,17 +145,43 @@ test('pads loop and struck materials do not', () => {
   assert.equal(resolve(MATERIALS.prophet1Strike, 200).loop, false);
 });
 
-test('every pad states its encoded loop length', () => {
+test('new pads state their encoded loop length', () => {
   // Consumers must clamp loopEnd to this rather than trusting buffer.duration:
   // Vorbis decodes long by a few hundred samples, and looping through that
   // padding is audible. Struck materials never loop and must not claim a length.
-  for (const id of MATERIAL_IDS) {
-    const m = MATERIALS[id];
-    if (m.kind === 'pad') assert.ok(m.loopSeconds > 0, `${id} must state loopSeconds`);
-    else assert.equal(m.loopSeconds, undefined, `${id} is struck and must not loop`);
-  }
+  assert.equal(MATERIALS.prophet2.loopSeconds, 60);
   assert.equal(resolve(MATERIALS.prophet2, 200).loopSeconds, 60);
   assert.equal(resolve(MATERIALS.steinway, 200).loopSeconds, 0);
+  assert.equal(MATERIALS.steinway.loopSeconds, undefined, 'struck must not loop');
+  assert.equal(MATERIALS.prophet1Strike.loopSeconds, undefined, 'struck must not loop');
+});
+
+test('PROPHET I keeps its legacy loop path — the 2.3.0 contract', () => {
+  // The engine-contract rule, not a style preference. Prophet I is what moments
+  // sealed under SM-01 2.3.0 reproduce. Its loop runs to the end of the decoded
+  // buffer, Vorbis padding included. Clamping it is a real fix and an audible
+  // change to existing material, so it may only land at an engine boundary.
+  //
+  // If this test fails because someone gave prophet1 a `loopSeconds`, that is
+  // the failure working: bump ENGINE_VERSION in the same commit, or revert.
+  assert.equal(MATERIALS.prophet1.loopSeconds, undefined,
+    'prophet1 must NOT declare loopSeconds while the engine is 2.3.0');
+  assert.equal(resolve(MATERIALS.prophet1, 200).loopSeconds, 0,
+    'resolve must report no clamp for prophet1, so consumers use the legacy path');
+
+  // the correction is recorded, ready to apply at the boundary — not applied
+  assert.equal(MATERIALS.prophet1.loopSecondsDeferred, 60,
+    'the deferred fix must stay recorded so it is not rediscovered');
+});
+
+test('PROPHET I and PROPHET II genuinely differ in loop treatment', () => {
+  // The whole point of the split, asserted as one statement.
+  const legacy = resolve(MATERIALS.prophet1, 261.63);
+  const current = resolve(MATERIALS.prophet2, 261.63);
+  assert.equal(legacy.loop, true);
+  assert.equal(current.loop, true);
+  assert.equal(legacy.loopSeconds, 0, 'legacy pad: no clamp');
+  assert.ok(current.loopSeconds > 0, 'new pad: clamped');
 });
 
 test('resolve carries the anchor trim through', () => {

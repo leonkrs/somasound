@@ -83,10 +83,13 @@ collapses) · **LONGAIGU** (redundant with AIGU). C6 deferred (1.7 % → 0.7 %).
 
 **Steinway loudness:** align the *onset*, never whole-file RMS. `C2 −1.9 · C3 −2.2 · C4 0 · C5 +2.2 dB` (60 % of the delta, so the natural 13 dB register decay survives). **C5 is the register that disappears.** These live as `trimDb` in the register map, not baked into the files.
 
-⚠ **Steinway provenance needs your confirmation before sale.** The files are
-University of Iowa Electronic Music Studios recordings. That library is widely
-treated as free to use, but the bank manifest claims to be rights-clean and SOMA
-is about to be sold under a licence. Confirm the terms, or replace the material.
+🚫 **STEINWAY LITE IS DEVELOPMENT-ONLY. It must not ship in a commercial
+release** until its commercial-use and attribution rights are verified, or its
+samples are replaced. The files are University of Iowa Electronic Music Studios
+recordings; that library is widely treated as free to use, but "widely treated
+as" is not a licence, the bank manifest claims to be rights-clean, and SOMA is
+about to be sold. This gates the Sunday Stripe link, not Stage 4 — build against
+the material freely, just do not put it in a build anyone pays for.
 
 ### Loops: built per register, and the player must clamp them
 The 60 s pads loop. Two constructions were built for every anchor — a straight
@@ -100,8 +103,35 @@ around it (under ~3 is continuous):
 
 Also: **Vorbis decodes long.** Chrome returns up to 960 samples past the encoded
 end, and looping through that padding breaks the seam (75th percentile vs 22nd
-when clamped). Pads therefore carry `loopSeconds` and consumers must set
-`loopEnd` from it, never from `buffer.duration`. `setProphetReal` now does.
+when clamped). New pads therefore carry `loopSeconds` and consumers must set
+`loopEnd` from it, never from `buffer.duration`.
+
+> 🔒 **PROPHET I IS EXCLUDED FROM THAT FIX — engine contract, not preference.**
+> An earlier version of this pass clamped `loopEnd` in `setProphetReal`, which
+> reads `PROPHET_PADS` and therefore touches **Prophet I only**. That is a real
+> bug fix *and* an audible change to how moments sealed under SM-01 2.3.0
+> reproduce. A fix that alters existing reproduction is still an alteration.
+> Reverted: Prophet I loops the whole decoded buffer exactly as it always has.
+> The corrected value lives on as `loopSecondsDeferred: 60` so it is not
+> rediscovered, and two tests pin the split. Note the clamp never benefited
+> Prophet II — nothing plays it through that path yet.
+
+### Deferred to the next engine boundary
+When `ENGINE_VERSION` next moves (2.4.0, at the first sealed `material`/`figure`):
+- **clamp Prophet I's loop** to `loopSecondsDeferred` (60 s) in `setProphetReal`,
+  and drop the field in favour of a plain `loopSeconds`;
+- consider the same clamp for the ambience path (`audio.js:972`), which loops
+  whole buffers for every field layer including `prophet_*` — same class of
+  defect, same reason for waiting.
+Declare it in the changelog for that bump. Do not slip it in earlier.
+
+### What "verified" means for these materials
+Verified: the files **load, decode, route and carry the spectral identity that
+was measured** — `prophet2_hautmed` sounds a fundamental at 262 Hz with nothing
+at 131 Hz, through the app's own chain. That is an identity check, not an
+aesthetic one. **Whether PROPHET II is musically right, whether the bloom
+transforms rather than stacks, and whether the seams are inaudible in practice
+remain human listening decisions and are not settled by any measurement here.**
 
 ### Stage order (approved)
 1. ~~engine-version audit~~ ✔ 2. ~~fundamentals~~ ✔ 3. ~~create PROPHET II + STEINWAY LITE~~ ✔ 4. explicit `when` scheduling 5. generalise the Arranger into a pure deterministic Figure generator 6. consume it from both the live lookahead scheduler and the offline renderer 7. STILL → PULSE → MURMUR 8. MURMUR I 9. minimum Library surface.

@@ -1030,12 +1030,13 @@ export class AudioEngine {
       if (!this.prophetReal) return; // toggled off while the fetch settled
       if (this._prophetSrc) { try { this._prophetSrc.stop(); } catch { /* gone */ } }
       const src = ctx.createBufferSource();
+      // Prophet I loops the WHOLE decoded buffer, Vorbis padding included.
+      // That is a real defect (see `loopSecondsDeferred` in material.js) and it
+      // is deliberately left in place: moments sealed under SM-01 2.3.0 were
+      // recorded against this behaviour, and clamping loopEnd here would change
+      // how existing material reproduces. It is corrected at the next engine
+      // boundary, not before. New materials declare `loopSeconds` and clamp.
       src.buffer = buf; src.loop = true;
-      // Loop the ENCODED length, not the decoded one. Vorbis hands back a few
-      // hundred samples of padding past the end; looping through it walks off
-      // the material and breaks the seam the pads were built to hide.
-      const loopSec = MATERIALS.prophet1.loopSeconds;
-      if (loopSec && buf.duration >= loopSec) { src.loopStart = 0; src.loopEnd = loopSec; }
       src.playbackRate.value = f / reg.freq;
       const g = ctx.createGain(); g.gain.value = 0;
       src.connect(g); g.connect(this.nodes.bankGain);

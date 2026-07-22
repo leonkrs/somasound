@@ -25,7 +25,7 @@
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// Why pads carry an explicit loopSeconds
+// Why pads carry an explicit loopSeconds — and why Prophet I does not
 //
 // Vorbis decoders hand back a few hundred samples more than were encoded (960
 // on one of these files). Looping the whole decoded buffer therefore runs off
@@ -34,6 +34,14 @@
 // percentile of ordinary sample motion, and at the 22nd when clamped to exactly
 // 60 s. Consumers must set `loopEnd` from this number rather than trusting
 // `buffer.duration`.
+//
+// That applies to materials introduced from here on. It does NOT apply to
+// Prophet I, which carries `loopSecondsDeferred` instead. Prophet I is the
+// material that existing sealed moments reproduce, and correcting its loop —
+// however genuine the defect — would change how already-sealed work sounds. A
+// bug fix that alters existing reproduction is still an alteration. It waits
+// for an engine-version boundary where the change is declared rather than
+// slipped in. `tests/material.test.mjs` pins both halves of this split.
 //
 // The 60 s pads themselves are built per register by whichever loop
 // construction measured better — a straight cut where the take already wraps in
@@ -48,7 +56,12 @@ export const MATERIALS = {
     id: 'prophet1',
     label: 'PROPHET I',
     kind: 'pad',                  // sustained, looped
-    loopSeconds: 60,
+    // NOT `loopSeconds` — deliberately. Prophet I is reproduced by moments
+    // sealed under SM-01 2.3.0, which loop the whole decoded buffer including
+    // the Vorbis padding. Clamping it is a valid bug fix AND an audible change
+    // to existing material, so it waits for an engine boundary. The corrected
+    // value is recorded here so the fix is ready, not so it can be applied.
+    loopSecondsDeferred: 60,
     tuning: 'declared',
     origin: 'instrument · Prophet-5 · owned recording',
     note: 'the shipping instrument — warm, reedy, narrow',
