@@ -11,6 +11,7 @@ import { EXPERIENCES } from '../experiences.js';
 import { PROVENANCE } from '../provenance.js';
 import { BANKS, BANK_ORDER, derive, resolve, mintSeed } from '../engine/pandora.js';
 import { saveSession } from '../library.js';
+import { materialAllowed } from '../web-demo.js';
 import { bus, WRITERS } from '../core/bus.js';
 
 // ROUTE (migration audit): shaping controls no longer call audio.set* directly —
@@ -475,7 +476,9 @@ export function buildControls(
     audio.setSuiteSpread(r.spread);
     audio.setChamberIR(r.chamber);
     audio.ambienceClear();
-    audio.ambienceAdd(panD.layer.id, `assets/bank/${panD.layer.file}`, r.layerLevel);
+    // web demo: a seed may derive a desktop-only layer — cleanly silent, never a 404
+    if (materialAllowed(panD.layer.id))
+      audio.ambienceAdd(panD.layer.id, `assets/bank/${panD.layer.file}`, r.layerLevel);
     panSync();
   }
   // DIRECT-WRITE: bulk field re-threshold (Pandora INTENTION knob), P3 class
@@ -484,7 +487,8 @@ export function buildControls(
     audio.setCutoff(r.cutoff);
     audio.setSuiteSpread(r.spread);
     suiteEngine.setClock(r.clock);
-    audio.ambienceSetLevel(panD.layer.id, r.layerLevel);
+    if (materialAllowed(panD.layer.id))
+      audio.ambienceSetLevel(panD.layer.id, r.layerLevel);
     audio.setVoice(0, { on: r.droneLevel > 0, level: r.droneLevel });
   }
   function panVary() { panSeed = mintSeed(); panD = derive(panBank, panSeed); panApplyField(); }
@@ -842,7 +846,9 @@ export function buildControls(
   const renderField = () => {
     if (!BANK) { fieldWrap.textContent = ''; return; }
     fieldWrap.innerHTML = '';
-    const fieldLayers = BANK.layers.filter(layer => layer.role !== 'played');
+    // web demo: only deployed materials appear — never a button that 404s
+    const fieldLayers = BANK.layers.filter(layer =>
+      layer.role !== 'played' && materialAllowed(layer.id));
     const groups = [...new Set(fieldLayers.map(l => l.group))];
     for (const g of groups) {
       const gl = el('div', 'field-group-label');

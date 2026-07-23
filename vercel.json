@@ -1,14 +1,13 @@
 {
-  "rewrites": [
-    { "source": "/", "destination": "/landing.html" },
-    { "source": "/instrument", "destination": "/index.html" }
-  ],
-  "headers": [
+  "routes": [
+    { "src": "^/$", "dest": "/landing.html" },
+    { "src": "^/instrument/$", "status": 308, "headers": { "Location": "/instrument" } },
+    { "src": "^/instrument$", "dest": "/index.html" },
     {
-      "source": "/assets/(.*)",
-      "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
-      ]
-    }
+      "src": "^/assets/.*\\.(ogg|mp3|wasm|task|woff2|woff)$",
+      "headers": { "Cache-Control": "public, max-age=31536000, immutable" },
+      "continue": true
+    },
+    { "handle": "filesystem" }
   ]
 }
