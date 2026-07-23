@@ -1,6 +1,7 @@
 {
   "rewrites": [
-    { "source": "/", "destination": "/enter.html" }
+    { "source": "/", "destination": "/landing.html" },
+    { "source": "/instrument", "destination": "/index.html" }
   ],
   "headers": [
     {

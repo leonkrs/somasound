@@ -9,6 +9,7 @@ import { BreathClock } from './engine/breath.js';
 import { SuiteEngine, SUITES } from './engine/suites.js';
 import { Arranger } from './engine/arrange.js';
 import { renderMix, renderStems, loopDuration } from './engine/render.js';
+import { markWebDemo, webDemoActive, webAvailableInstruments, materialAllowed } from './web-demo.js';
 import { initMidi } from './engine/midi.js';
 import { Reading } from './engine/scan.js';
 import { composeSeance, SeanceEngine, UNREAD } from './engine/seance.js';
@@ -614,7 +615,8 @@ function launchSession(session) {
     audio.setChamberIR(c.chamber || 'synth');
     audio.ambienceClear();
     for (const a of (c.ambience || []))
-      audio.ambienceAdd(a.id, `assets/bank/${a.file}`, a.level);
+      if (materialAllowed(a.id)) // web demo: desktop-only material stays silent, never 404s
+        audio.ambienceAdd(a.id, `assets/bank/${a.file}`, a.level);
     ceremonialStart();
     if (c.shimmer) audio.bloomShimmer(c.shimmer, 14, 14);
     if (Number.isInteger(c.lens)) setLens(c.lens);
@@ -784,7 +786,8 @@ function applyPandoraField(r) {
   audio.setSuiteSpread(r.spread);
   audio.setChamberIR(r.chamber);
   audio.ambienceClear();
-  if (r.layer) audio.ambienceAdd(r.layer.id, `assets/bank/${r.layer.file}`, r.layerLevel);
+  if (r.layer && materialAllowed(r.layer.id))
+    audio.ambienceAdd(r.layer.id, `assets/bank/${r.layer.file}`, r.layerLevel);
 }
 function generateRoom(intention) {
   const bank = PANDORA_BANKS[intention];
@@ -1034,11 +1037,15 @@ function renderBank() {
     acts.className = 'bank-row-acts';
     const play = document.createElement('button'); play.className = 'plate-btn'; play.textContent = 'RECALL';
     play.onclick = () => recallMoment(e.token);
-    const exp = document.createElement('button'); exp.className = 'plate-btn'; exp.textContent = '.SOMA';
-    exp.onclick = () => void exportSoma(e);
     const del = document.createElement('button'); del.className = 'plate-btn'; del.textContent = '✕';
     del.onclick = () => { writeBank(readBank().filter(x => x.id !== e.id)); renderBank(); };
-    acts.append(play, exp, del);
+    if (webDemoActive()) {
+      acts.append(play, del); // the web demo files nothing to disk
+    } else {
+      const exp = document.createElement('button'); exp.className = 'plate-btn'; exp.textContent = '.SOMA';
+      exp.onclick = () => void exportSoma(e);
+      acts.append(play, exp, del);
+    }
     row.append(meta, acts);
     bankListEl.appendChild(row);
   }
@@ -1603,7 +1610,7 @@ function applyRecipe(r) {
   else audio.prophetReal = !!r.prophetReal;
 
   const instrumentId = r.played?.instrument;
-  if (PLAYED_INSTRUMENTS.some(instrument => instrument.id === instrumentId))
+  if (webAvailableInstruments(PLAYED_INSTRUMENTS).some(instrument => instrument.id === instrumentId))
     play.setInstrument(instrumentId);
   const playMode = r.played?.mode;
   if (Object.values(PLAY_MODES).includes(playMode))
@@ -2309,7 +2316,7 @@ window.SOMA = {
   // ordinary event. `get` reads the engine, so it stays true across a recipe
   // load without anyone republishing it.
   play: {
-    list: () => PLAYED_INSTRUMENTS.map(p => ({
+    list: () => webAvailableInstruments(PLAYED_INSTRUMENTS).map(p => ({
       id: p.id, label: p.label, playable: true,
     })),
     get: () => ({ instrument: playedCurrent(audio).id, mode: play.mode() }),
@@ -2337,6 +2344,43 @@ window.SOMA = {
     modes: { ...PLAY_MODES },
   },
 };
+
+// ---------- THE WEB DEMO BOUNDARY (src/web-demo.js) ----------
+// One block, applied last so every surface above already exists. Inside the
+// desktop shell `markWebDemo` is a no-op and none of this runs.
+if (markWebDemo()) {
+  // Exports and downloadable captures stay on the desktop instrument. The
+  // buttons disappear; platform.downloadBytes refuses as the second wall.
+  for (const id of ['tape', 'save-stems', 'save-mix', 'plate-file']) {
+    const btn = document.getElementById(id);
+    if (btn) { btn.hidden = true; btn.setAttribute('aria-hidden', 'true'); }
+  }
+
+  // Small screens get an honest word before the bench: SOMA is a desktop
+  // surface. The visitor may still step through — nothing pretends.
+  const narrow = window.matchMedia('(max-width: 760px)').matches;
+  if (narrow) {
+    const notice = document.createElement('div');
+    notice.id = 'web-demo-mobile-notice';
+    notice.style.cssText =
+      'position:fixed;inset:0;z-index:98;background:#141218;color:#e6e1d3;' +
+      'display:flex;align-items:center;justify-content:center;text-align:center;' +
+      "padding:24px;font-family:'IBM Plex Mono',monospace;";
+    notice.innerHTML =
+      '<div style="max-width:34ch;font-size:12px;line-height:2.1;">' +
+      '<div style="letter-spacing:0.4em;text-indent:0.4em;margin-bottom:18px;">SOMA</div>' +
+      '<div style="color:#a39e91;">The field wants a desk — SOMA is played ' +
+      'with a keyboard, in a desktop browser. This screen can look, but it ' +
+      'cannot comfortably play.</div>' +
+      '<button id="web-demo-mobile-continue" style="margin-top:26px;background:none;' +
+      "border:1px solid #2b2733;color:#a39e91;font-family:'IBM Plex Mono',monospace;" +
+      'font-size:11px;letter-spacing:0.25em;text-indent:0.25em;padding:12px 22px;">' +
+      'LOOK ANYWAY</button></div>';
+    document.body.appendChild(notice);
+    document.getElementById('web-demo-mobile-continue')
+      .addEventListener('click', () => notice.remove());
+  }
+}
 
 resize();
 requestAnimationFrame(loop);

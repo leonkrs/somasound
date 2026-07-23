@@ -18,6 +18,7 @@ const excludedDirectories = new Set([
   'test',
   'blender',
   'docs',
+  'release-artifacts',
 ]);
 
 const excludedRootFiles = new Set([

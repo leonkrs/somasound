@@ -19,6 +19,7 @@
 import { EXPERIENCES } from './experiences.js';
 import { PROTOCOLS } from './engine/seance.js';
 import { SUITES } from './engine/suites.js';
+import { composeAvailable } from './web-demo.js';
 
 export const LIB_KEY = 'somatone.library.v1';
 export const LIBRARY_REVISION = '3.2';
@@ -369,7 +370,9 @@ export const BUILTIN_SESSIONS = [
   ...tag(DRIFTS, 'DRIFTS'),
   ...tag(NAPPES, 'NAPPES'),
   ...COMPOSITIONS,
-];
+  // The web demo lists only sessions whose every material is deployed —
+  // a curated absence, never a broken entry (no-op inside the desktop shell).
+].filter(session => composeAvailable(session));
 
 export function savedSessions() {
   try {

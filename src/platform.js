@@ -58,6 +58,11 @@ export function base64FromBytes(value, chunkBytes = BINARY_CHUNK_BYTES) {
 
 export function downloadBytes(bytes, name, type = 'application/octet-stream', runtime = globalThis) {
   const win = runtimeWindow(runtime);
+  // The deployed browser demo keeps no download path — the flag is set at
+  // boot by src/web-demo.js (markWebDemo), never inside the desktop shell.
+  if (win?.__SOMA_WEB_DEMO__ === true) {
+    throw { code: 'web-demo', message: 'Exports live in the desktop instrument.' };
+  }
   const doc = win?.document;
   if (!doc?.createElement || typeof win.Blob !== 'function' || !win.URL?.createObjectURL) {
     throw new Error('Browser downloads are unavailable in this environment.');

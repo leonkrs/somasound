@@ -11,6 +11,7 @@ import {
   PLAYED, PLAY_MODES, current as currentPlayed, currentMode,
   readoutFor,
 } from '../played.js';
+import { webAvailableInstruments } from '../web-demo.js';
 
 // `.sb-v` ellipsizes on overflow, which silently eats the value: TUNE reads
 // "136.10 Hz · …" and the transpose is simply gone. A cell must degrade
@@ -299,7 +300,7 @@ export function mountSpine(deps) {
     row.appendChild(el('span', 'spine-drawer-k', 'INSTRUMENT'));
     const grid = el('div', 'played-grid');
     const buttons = [];
-    for (const inst of PLAYED) {
+    for (const inst of webAvailableInstruments(PLAYED)) {
       const button = el('button', 'spine-opt played-opt', inst.label);
       button.title = inst.note;
       button.addEventListener('click', () => {
