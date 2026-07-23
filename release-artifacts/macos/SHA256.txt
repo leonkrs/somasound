@@ -1,0 +1,2 @@
+648781784510d7cd0ca6de7314a5461ac7c0baaeca633817e3ea0cd4f0a78c1a  SOMA Studio_0.2.0_aarch64.dmg
+macOS RC1 · arm64 · unsigned (ad-hoc) · min macOS 14.0 · built from 7052604 (codex/macos-0.2.0)
