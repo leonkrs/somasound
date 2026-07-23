@@ -255,12 +255,15 @@ body {
 #lens-caption {
   position: absolute;
   left: 32px;
+  right: calc(50% + 112px);
   bottom: 24px;
+  /* The INSTRUMENT / OBSERVE pair sits centred on this same baseline, so an
+     unbounded caption runs underneath it — on CHAIN the measure text was
+     printing straight through the buttons. Stop short of the centre instead. */
   display: flex;
   gap: 8px 14px;
   align-items: baseline;
   flex-wrap: wrap;
-  max-width: calc(100% - 64px);
   pointer-events: none;
 }
 #lens-caption-id {
@@ -278,7 +281,12 @@ body {
   font-size: 9px;
   letter-spacing: 0.06em;
   color: var(--ash);
-  white-space: nowrap;
+  white-space: normal;
+  line-height: 1.35;
+  /* the lens name is load-bearing; the gloss moves to a complete second line
+     instead of being clipped into an accidental half-sentence */
+  flex-basis: 100%;
+  min-width: 0;
 }
 /* an observe-only lens says so, deadpan — a silently dead surface is a lie */
 #lens-caption-observed {
@@ -312,6 +320,9 @@ body {
   .spine-drawer-k, .spine-step-k { min-width: 64px; }
   .bench-pages { padding-left: 8px; padding-right: 8px; }
   .bench-page { letter-spacing: 0.06em; }   /* the five pages keep their names */
+  /* At the 960 CSS-pixel Windows case the left half is too narrow to carry a
+     complete caption beside the stance. Give it the full row above instead. */
+  #lens-caption { right: 32px; bottom: 48px; }
 }
 @media (max-width: 900px) {
   #lens-caption-measure { display: none; }
@@ -542,7 +553,12 @@ body.instrument #rail-grip { cursor: default; opacity: 0.45; pointer-events: non
 .tier-tag:hover { color: var(--ivory-dim); border-color: var(--rule); }
 
 /* experiences: the one-tap binaural door */
-.experience-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Three columns only while three columns fit. At 248 px of rail each cell is
+   ~72 px, and SCHUMANN needs ~68 px before padding — so the longest names were
+   being cut to SCHUMAN and CONCENT. auto-fit drops to two columns rather than
+   clipping, and the rail is user-resizable, so a fixed count could never be
+   right at every width. */
+.beat-grid.experience-grid { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
 .experience-btn {
   display: flex;
   flex-direction: column;
@@ -560,6 +576,10 @@ body.instrument #rail-grip { cursor: default; opacity: 0.45; pointer-events: non
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.14em;
+  /* a name that still cannot fit wraps rather than losing its last letters —
+     a truncated CONCENT reads as a different word, not as a narrow column */
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 .experience-btn .xp-band {
   font-size: 8px;
