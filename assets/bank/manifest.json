@@ -40,6 +40,11 @@
     { "id": "prophet2-basse",   "file": "prophet2_basse.ogg",   "label": "PRO II · C2", "group": "PROPHET II", "origin": "instrument · Prophet-5 · owned recording", "note": "C2 · 65.46 Hz — deep but open, the chorus reads clearly" },
     { "id": "prophet2-basmed",  "file": "prophet2_basmed.ogg",  "label": "PRO II · C3", "group": "PROPHET II", "origin": "instrument · Prophet-5 · owned recording", "note": "C3 · 130.83 Hz — where PROPHET I is reedy, this one rings" },
     { "id": "prophet2-hautmed", "file": "prophet2_hautmed.ogg", "label": "PRO II · C4", "group": "PROPHET II", "origin": "instrument · Prophet-5 · owned recording", "note": "C4 · 261.80 Hz — the second harmonic outweighs the fundamental" },
-    { "id": "prophet2-aigu",    "file": "prophet2_aigu.ogg",    "label": "PRO II · C5", "group": "PROPHET II", "origin": "instrument · Prophet-5 · owned recording", "note": "C5 · 523.88 Hz — high air with body still under it" }
+    { "id": "prophet2-aigu",    "file": "prophet2_aigu.ogg",    "label": "PRO II · C5", "group": "PROPHET II", "origin": "instrument · Prophet-5 · owned recording", "note": "C5 · 523.88 Hz — high air with body still under it" },
+
+    { "id": "steinway-c2", "file": "steinway_c2.ogg", "label": "STEINWAY \u00b7 C2", "group": "STEINWAY", "role": "played", "origin": "Steinway piano - owned and controlled recording", "note": "C2 struck anchor \u00b7 65.65 Hz" },
+    { "id": "steinway-c3", "file": "steinway_c3.ogg", "label": "STEINWAY \u00b7 C3", "group": "STEINWAY", "role": "played", "origin": "Steinway piano - owned and controlled recording", "note": "C3 struck anchor \u00b7 131.19 Hz" },
+    { "id": "steinway-c4", "file": "steinway_c4.ogg", "label": "STEINWAY \u00b7 C4", "group": "STEINWAY", "role": "played", "origin": "Steinway piano - owned and controlled recording", "note": "C4 struck anchor \u00b7 262.46 Hz" },
+    { "id": "steinway-c5", "file": "steinway_c5.ogg", "label": "STEINWAY \u00b7 C5", "group": "STEINWAY", "role": "played", "origin": "Steinway piano - owned and controlled recording", "note": "C5 struck anchor \u00b7 524.30 Hz" }
   ]
 }

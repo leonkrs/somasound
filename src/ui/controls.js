@@ -842,13 +842,14 @@ export function buildControls(
   const renderField = () => {
     if (!BANK) { fieldWrap.textContent = ''; return; }
     fieldWrap.innerHTML = '';
-    const groups = [...new Set(BANK.layers.map(l => l.group))];
+    const fieldLayers = BANK.layers.filter(layer => layer.role !== 'played');
+    const groups = [...new Set(fieldLayers.map(l => l.group))];
     for (const g of groups) {
       const gl = el('div', 'field-group-label');
       gl.textContent = g;
       fieldWrap.appendChild(gl);
       const row = el('div', 'beat-grid field-grid');
-      for (const layer of BANK.layers.filter(l => l.group === g)) {
+      for (const layer of fieldLayers.filter(l => l.group === g)) {
         const btn = el('button', 'ratio-btn field-btn');
         btn.textContent = layer.label;
         btn.title = `${layer.note} · ${layer.origin}`;

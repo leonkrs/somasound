@@ -220,26 +220,22 @@ test('every material is well formed and every anchor ascends', () => {
   }
 });
 
-test('STEINWAY stays out of the published bank while it is development-only', () => {
-  // Vercel serves assets/ publicly with a one-year immutable cache, and the
-  // bank manifest is what the web app actually fetches. Steinway's rights are
-  // not confirmed, so it must not appear here — being in the manifest is the
-  // difference between a file in a repo and a file being distributed.
-  //
-  // If this fails because someone added STEINWAY to the field rack: confirm the
-  // rights and remove the .vercelignore entries in the same change, or don't.
+test('owned STEINWAY anchors are public PLAYED assets with no stale exclusion', () => {
   const manifest = JSON.parse(
     readFileSync(new URL('../assets/bank/manifest.json', import.meta.url), 'utf8'));
-  const published = manifest.layers.map(l => l.file);
-  for (const a of MATERIALS.steinway.anchors)
-    assert.ok(!published.includes(`${a.id}.ogg`),
-      `${a.id} must not be in the published bank manifest`);
-
-  // the .vercelignore must still name every one of them
+  const byFile = new Map(manifest.layers.map(layer => [layer.file, layer]));
   const ignore = readFileSync(new URL('../.vercelignore', import.meta.url), 'utf8');
-  for (const a of MATERIALS.steinway.anchors)
-    assert.ok(ignore.includes(`${a.id}.ogg`),
-      `${a.id}.ogg must be listed in .vercelignore`);
+
+  assert.match(MATERIALS.steinway.origin, /owned and controlled recording/);
+  assert.doesNotMatch(MATERIALS.steinway.origin, /Iowa/i);
+  for (const anchor of MATERIALS.steinway.anchors) {
+    const file = anchor.id + '.ogg';
+    const entry = byFile.get(file);
+    assert.ok(entry, file + ' must be in the public manifest');
+    assert.equal(entry.role, 'played', file + ' must not become an ambient Field loop');
+    assert.match(entry.origin, /owned and controlled recording/);
+    assert.ok(!ignore.includes(file), file + ' must not remain in .vercelignore');
+  }
 });
 
 test('every material file the manifest publishes actually exists', () => {

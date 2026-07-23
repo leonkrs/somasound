@@ -8,8 +8,8 @@
 // offline renderer) can ask it without touching an AudioContext.
 //
 // NOTHING HERE ENTERS `captureRecipe()`. Under docs/VERSION_CONTRACT.md the
-// ENGINE_VERSION bump to 2.4.0 is triggered by the first sealed moment that can
-// carry a material — not by materials existing. The engine stays SM-01 2.3.0.
+// Material now enters sealed recipe v2 state at the explicit SM-01 2.4.0
+// boundary. Legacy Prophet I reproduction remains isolated below.
 
 // ---------------------------------------------------------------------------
 // Why some anchors are declared and others measured
@@ -129,10 +129,10 @@ export const MATERIALS = {
   // C5 is the register that disappears: lowest onset, fastest decay.
   steinway: {
     id: 'steinway',
-    label: 'STEINWAY LITE',
+    label: 'STEINWAY',
     kind: 'struck',
     tuning: 'measured',
-    origin: 'University of Iowa Electronic Music Studios',
+    origin: 'Steinway piano - owned and controlled recording',
     note: 'struck and left to ring — the attack is the point',
     anchors: [
       { id: 'steinway_c2', freq: 65.65,  trimDb: -1.9 },
