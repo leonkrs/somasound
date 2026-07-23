@@ -1,9 +1,56 @@
 # SOMA — macOS 0.2.0 acceptance
 
-Branch `codex/macos-0.2.0`, from handoff SHA
-`d37bbe8916e61d109703906b979b3412a80cc918`.
+Branch `codex/macos-0.2.0` — initial pass from handoff SHA
+`d37bbe8916e61d109703906b979b3412a80cc918`, then rebased onto the shared RC
+checkpoint `20617328` (engine 2.4 · recipe v2 · version 0.2.0 · chamber
+curve fixed in `a86e32e5`).
 Machine of record: macOS 26.3 (25D125) · Apple Silicon (arm64) ·
 WebKit 605.1.15 · Node 22.22.3 · rustc 1.95.0 · Command Line Tools (no Xcode).
+
+---
+
+## RC re-validation (2026-07-23, after the rebase onto `20617328`)
+
+The whole automated matrix was rerun on the RC base. Deltas against the
+initial pass below — everything else held:
+
+- **Tests: 227/227 on macOS** (was 204), including the focused chamber tests;
+  `wetGain` verified at all four sites (`:254`, `:849`, `:1795`, `:1817`).
+- **Decode: 47/47 again** (43 ogg + 4 mp3) on the live context.
+- **PLAYED: all seven instruments sound** — `prophet2` and `steinway` are now
+  playable (owned Steinway material shipped in the RC) and were measured with
+  strong held levels alongside the original five.
+- **FREEZE**: FREE banks a non-silent stereo layer (1.58 s); LOCK still
+  closes on the bar line with a layer of **exactly 2.000 s** for a 2.0 s bar.
+  A follow-up audibility probe pinned the frozen layer at the master:
+  RMS 0.789 layer-only, 1.37 with a held note (`freezeLevel 1`).
+- **Suspend/resume**: `suspended → running`, RMS 0.843 with sounding
+  material after resume.
+- **First-run flow**: with the entered flag set, the RC frontend routes
+  through the library and auto-opens the CHŒUR session
+  (`ins-prophet-choir`) — intended 0.2.0 behaviour, worth confirming by hand.
+- **Correction to the initial pass**: the env table below reports
+  `getUserMedia: function`, but exposure of `navigator.mediaDevices` in a
+  WKWebView depends on the *host app's* usage strings, so the bare probe host
+  cannot settle it either way (it reported `object` on one run, `undefined`
+  on another, same engine). The packaged app carries both usage strings in
+  its Info.plist — verified in the built bundle — and live capture remains a
+  human-hour item.
+- **Packaged 0.2.0**: `SOMA Studio_0.2.0_aarch64.dmg` (70 415 951 bytes)
+  was produced with the project's own `bundle_dmg.sh` run with
+  `--skip-jenkins`, because macOS TCC denied the Finder-styling AppleScript
+  step (-1743) in this non-interactive session — functional layout (app +
+  `/Applications` link), default icon placement; the styled variant returns
+  on any interactive build. Mounted, installed to `/Applications` (in place),
+  plist verified (`0.2.0`, floor `14.0`), ad-hoc linker signature. Launch
+  observations, honestly: the very first `open` after the bundle copy exited
+  silently within two minutes (no crash report, no stderr — most plausibly a
+  copy/validation race); the two launches after that, one direct-exec and
+  one via `open`, were stable and quit cleanly. The one-hour session starts
+  with a fresh launch anyway — watch that first minute.
+
+The sections below are the initial pass at the `d37bbe8` base, kept as the
+baseline record.
 
 Two layers: the **automated engine evidence** below was produced by the
 WKWebView probe (`scripts/macos/wkprobe.m` + `scripts/macos/probe-driver.js`)

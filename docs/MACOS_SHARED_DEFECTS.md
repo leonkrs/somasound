@@ -5,6 +5,11 @@ to macOS (branch `codex/macos-0.2.0`). **Nothing here was fixed on the Mac
 branch.** A shared defect is repaired once, on the shared release branch, then
 brought back here — never forked behind a platform workaround.
 
+> **RC update (2026-07-23).** The Mac branch has since been rebased onto the
+> shared RC checkpoint `20617328` (engine 2.4, version 0.2.0). Items 1 and 2
+> below are now resolved on that shared trunk and are kept for the record;
+> items 3 and 4 still stand.
+
 Machine of record: macOS 26.3 (25D125), Apple Silicon (arm64), WebKit 605.1.15,
 Node 22.22.3, rustc 1.95.0.
 
@@ -12,8 +17,15 @@ Node 22.22.3, rustc 1.95.0.
 
 ## 1 · SERIOUS — `applyPerf` bypasses the equal-power chamber curve
 
-**Status: escalated.** Ready-to-paste correction prompt:
-`docs/CODEX_WINDOWS_CORRECTION_CHAMBER_CURVE.md`.
+**Status: RESOLVED upstream** in `a86e32e5` ("feat(performance): land PLAYED
+modes and engine 2.4", part of the shared RC). Verified on the Mac base
+`20617328`: both `applyPerf` writes now pass through `wetGain`
+(`src/engine/audio.js:1795` and `:1817`), and the full suite — including the
+focused chamber tests — runs 227/227 on macOS. The correction prompt
+(`docs/CODEX_WINDOWS_CORRECTION_CHAMBER_CURVE.md`) is kept for the record
+and must not be run.
+
+Original escalation, for the record:
 
 - **Where.** `src/engine/audio.js`
   - `:76` — `wetGain(v) = sin(clamp(v)·π/2)`, the equal-power room curve;
@@ -43,8 +55,13 @@ Node 22.22.3, rustc 1.95.0.
 
 ## 2 · COORDINATION — the release is called 0.2.0, the frozen tree says 0.1.1
 
-Not a code defect and **not escalated** — but it must be decided once, on the
-shared branch, before either installer is handed to a tester as "0.2.0".
+**Status: SETTLED upstream** — `16422d9` ("chore(release): prepare SOMA
+Studio 0.2.0 Windows RC") bumps the manifests to 0.2.0; the Mac branch now
+builds `SOMA Studio_0.2.0_aarch64.dmg` from that shared metadata.
+
+Original note, for the record — not a code defect and **not escalated**; it
+had to be decided once, on the shared branch, before either installer was
+handed to a tester as "0.2.0".
 
 - `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` (and
   `Cargo.lock`) all carry `0.1.1` at the handoff SHA; the historical Windows
