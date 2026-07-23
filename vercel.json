@@ -1,4 +1,6 @@
 {
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist-web",
   "routes": [
     { "src": "^/$", "dest": "/landing.html" },
     { "src": "^/enter\\.html$", "status": 308, "headers": { "Location": "/" } },

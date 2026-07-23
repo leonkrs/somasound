@@ -2,6 +2,8 @@
 node_modules/
 .vercel
 dist/
+dist-web/
+release-artifacts/
 src-tauri/target/
 src-tauri/gen/
 src-tauri/icons/
