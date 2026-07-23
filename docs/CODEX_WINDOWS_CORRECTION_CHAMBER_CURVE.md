@@ -1,5 +1,11 @@
 # CODEX WINDOWS CORRECTION PROMPT — CHAMBER EQUAL-POWER CURVE BYPASS
 
+> **RESOLVED — DO NOT RUN (2026-07-23).** The Windows session landed this
+> correction inside `a86e32e5` (engine 2.4 / PLAYED modes) before this prompt
+> was ever pasted, and the fix is verified on the Mac RC base `20617328`
+> (`wetGain` at `src/engine/audio.js:1795` and `:1817`, suite 227/227).
+> Kept for the record only.
+
 Paste everything below this line into the Windows Codex session, verbatim.
 
 ---
