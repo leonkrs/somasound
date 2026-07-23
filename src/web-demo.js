@@ -26,8 +26,8 @@ export const WEB_DEMO_MATERIAL_ALLOWLIST = Object.freeze([
   // TERRAIN — the distinctive places
   'dawn-chorus', 'lake-lapping', 'wind-trees', 'singing-ice',
   'water-trickle', 'thunder-rain',
-  // OCEAN / ELSEWHERE — one voice each
-  'blue-whale', 'mars-wind',
+  // OCEAN / ELSEWHERE — the far voices (marsquake keeps the door's MARS room alive)
+  'blue-whale', 'mars-wind', 'marsquake',
   // PROPHET I — the signature instrument, whole (PLAYED depends on it)
   'prophet-sub', 'prophet-grave', 'prophet-bas', 'prophet-haut',
   'prophet-aigu', 'prophet-noise',

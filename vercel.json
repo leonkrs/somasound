@@ -1,6 +1,7 @@
 {
   "routes": [
     { "src": "^/$", "dest": "/landing.html" },
+    { "src": "^/enter\\.html$", "status": 308, "headers": { "Location": "/" } },
     { "src": "^/instrument/$", "status": 308, "headers": { "Location": "/instrument" } },
     { "src": "^/instrument$", "dest": "/index.html" },
     {
