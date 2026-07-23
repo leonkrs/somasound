@@ -11,7 +11,7 @@ in the other handoff files; current contract truth lives in
 - Engine: **SM-01 2.4.0**
 - Engine hash: **`101c9e3e`**
 - Recipe: **v2**
-- Windows release code checkpoint: **WINDOWS_RELEASE_COMMIT**
+- Windows release code checkpoint: **16422d9**
 - Branch used for acceptance: **`codex/windows-final`**
 
 ## Implemented behavior

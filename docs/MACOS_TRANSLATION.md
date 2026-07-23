@@ -6,7 +6,7 @@ Mac artifact in the Windows session.
 - App: **SOMA Studio 0.2.0**
 - Engine: **SM-01 2.4.0** (`101c9e3e`)
 - Recipe: **v2**
-- Windows release code commit: **WINDOWS_RELEASE_COMMIT**
+- Windows release code commit: **16422d9**
 - Golden legacy identity: SM-01 2.3.0 / `ec828b4d`
 
 ## Audio bus graph
