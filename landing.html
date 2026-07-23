@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOMA · a playable field for sound, space and attention — ifah</title>
+<meta name="description" content="SOMA is a playable field for sound, space and attention. Play a limited SOMA in the browser. The full instrument lives on Windows and macOS.">
+<meta property="og:site_name" content="ifah">
+<meta property="og:title" content="SOMA">
+<meta property="og:description" content="A playable field for sound, space and attention.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="SOMA — ifah">
+<meta name="twitter:description" content="A playable field for sound, space and attention.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23141218'/%3E%3Ccircle cx='8' cy='8' r='3' fill='%23c4a06a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/fonts/plex-mono.css">
+<style>
+  :root {
+    --void:  #141218;
+    --ink:   #e6e1d3;
+    --dim:   #a39e91;
+    --faint: #6b6759;
+    --amber: #c4a06a;
+    --line:  #2b2733;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: var(--void);
+    color: var(--ink);
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; text-decoration: none; }
+
+  header {
+    padding: 28px 36px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .ifah {
+    font-size: 13px;
+    letter-spacing: 0.45em;
+    color: var(--dim);
+    font-weight: 500;
+  }
+  .lab {
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    color: var(--faint);
+  }
+
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 48px 24px 72px;
+  }
+  .mark {
+    font-size: clamp(44px, 9vw, 96px);
+    font-weight: 300;
+    letter-spacing: 0.38em;
+    text-indent: 0.38em; /* optically centre the letterspaced word */
+    color: var(--ink);
+    animation: breathe 14s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    0%, 100% { letter-spacing: 0.38em; opacity: 0.92; }
+    50%      { letter-spacing: 0.43em; opacity: 1; }
+  }
+  .dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--amber);
+    margin: 34px auto 30px;
+    animation: pulse 14s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 0.45; transform: scale(1); }
+    50%      { opacity: 1;    transform: scale(1.25); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mark, .dot { animation: none; }
+  }
+  .thesis {
+    font-size: 14px;
+    line-height: 2;
+    letter-spacing: 0.08em;
+    color: var(--dim);
+    max-width: 42ch;
+  }
+
+  .actions {
+    margin-top: 72px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+  }
+  .enter {
+    display: inline-block;
+    border: 1px solid var(--ink);
+    padding: 16px 44px;
+    font-size: 13px;
+    letter-spacing: 0.35em;
+    text-indent: 0.35em;
+    color: var(--ink);
+    transition: border-color 0.4s, color 0.4s, background 0.4s;
+  }
+  .enter:hover, .enter:focus-visible {
+    border-color: var(--amber);
+    color: var(--amber);
+    outline: none;
+  }
+  /* OWN SOMA — a commercial indication, not an active checkout.
+     Wire a purchase flow later by turning this into an <a> and pointing it
+     at the checkout URL; nothing else on the page needs to change. */
+  .own {
+    border: 1px solid var(--line);
+    padding: 12px 32px;
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
+    color: var(--faint);
+    cursor: default;
+    user-select: none;
+  }
+  .own .beta {
+    display: block;
+    margin-top: 8px;
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    color: var(--faint);
+  }
+
+  footer {
+    padding: 26px 36px 30px;
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    color: var(--faint);
+  }
+  @media (max-width: 640px) {
+    header, footer { padding-left: 20px; padding-right: 20px; }
+    footer { flex-direction: column; align-items: center; text-align: center; }
+    .actions { margin-top: 56px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="ifah">ifah</span>
+  <span class="lab">SM-01</span>
+</header>
+
+<main>
+  <h1 class="mark">SOMA</h1>
+  <div class="dot" aria-hidden="true"></div>
+  <p class="thesis">A playable field for sound, space and attention.</p>
+
+  <div class="actions">
+    <a class="enter" href="/instrument">ENTER&nbsp;SOMA</a>
+    <div class="own" id="own-soma" data-checkout-slot aria-disabled="true">
+      OWN&nbsp;SOMA
+      <span class="beta">Private beta · Windows + macOS</span>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <span>The browser plays a limited SOMA — the full instrument lives on desktop.</span>
+  <span>© ifah</span>
+</footer>
+
+</body>
+</html>

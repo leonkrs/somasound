@@ -16,6 +16,7 @@ import { AudioEngine } from './engine/audio.js';
 import { BreathClock } from './engine/breath.js';
 import { SuiteEngine } from './engine/suites.js';
 import { BANKS, BANK_ORDER, derive, resolve, mintSeed, mulberry32, toHex } from './engine/pandora.js';
+import { materialAllowed } from './web-demo.js';
 import { saveSession } from './library.js';
 import { PIG, wash } from './lenses/common.js';
 
@@ -51,14 +52,18 @@ function applyField() {
   audio.setSuiteSpread(r.spread);
   audio.setChamberIR(r.chamber);
   audio.ambienceClear();
-  audio.ambienceAdd(d.layer.id, `assets/bank/${d.layer.file}`, r.layerLevel);
+  // Web demo: a seed may derive a layer whose material is desktop-only — that
+  // layer stays cleanly silent (drone and suite still sound), never a 404.
+  if (materialAllowed(d.layer.id))
+    audio.ambienceAdd(d.layer.id, `assets/bank/${d.layer.file}`, r.layerLevel);
 }
 function tune() { // the horizon moved: threshold the same field, no re-derive
   const r = resolve(d, intent);
   audio.setCutoff(r.cutoff);
   audio.setSuiteSpread(r.spread);
   suite.setClock(r.clock);
-  audio.ambienceSetLevel(d.layer.id, r.layerLevel);
+  if (materialAllowed(d.layer.id))
+    audio.ambienceSetLevel(d.layer.id, r.layerLevel);
   audio.setVoice(0, { on: r.droneLevel > 0, level: r.droneLevel });
 }
 

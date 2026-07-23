@@ -3,3 +3,34 @@ serve.py
 MANIFESTO.md
 *.md
 .claude
+.github
+node_modules
+dist
+src-tauri
+scripts
+tests
+contract
+release-artifacts
+.visual-latest.png
+
+# WEB DEMO — materials outside src/web-demo.js's curated allowlist are not
+# deployed at all: hidden in the interface AND absent from the edge. Keep
+# this list in lockstep with WEB_DEMO_MATERIAL_ALLOWLIST.
+assets/bank/white_noise_flat.ogg
+assets/bank/blue_noise_bright.ogg
+assets/bank/violet_noise_air.ogg
+assets/bank/pink_noise_14hz_pulse.ogg
+assets/bank/brown_noise_40hz_pulse.ogg
+assets/bank/loon.ogg
+assets/bank/whales_dolphins.ogg
+assets/bank/dolphin.ogg
+assets/bank/marsquake.ogg
+assets/bank/ganymede.ogg
+assets/bank/insight_dinks.ogg
+assets/bank/jwst_carina.ogg
+assets/bank/jwst_ring.ogg
+assets/bank/prophet2_sub.ogg
+assets/bank/prophet2_basse.ogg
+assets/bank/prophet2_basmed.ogg
+assets/bank/prophet2_hautmed.ogg
+assets/bank/prophet2_aigu.ogg
