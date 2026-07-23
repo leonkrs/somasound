@@ -11,7 +11,7 @@ in the other handoff files; current contract truth lives in
 - Engine: **SM-01 2.4.0**
 - Engine hash: **`101c9e3e`**
 - Recipe: **v2**
-- Windows release code checkpoint: **16422d9**
+- Windows installer source commit: **`20617328cdfa1c7e5dbbec2f30958c39460c26d1`**
 - Branch used for acceptance: **`codex/windows-final`**
 
 ## Implemented behavior
@@ -41,24 +41,50 @@ in the other handoff files; current contract truth lives in
 
 ## Verification status
 
-- Automated suite: **227/227 passing** at the release checkpoint.
-- Rendered browser QA: 1440, 1152 and 960 CSS px, then 960 back to 1440.
-- No document or right-rail overflow.
-- SCHUMANN and CONCENTRATION remain complete.
-- CHAIN caption does not collide with stance controls.
-- PLAYED and CAPTURE drawers stay within the viewport.
-- Compact readouts preserve mode semantics and restore full wording on widen.
+- Automated suite: **227/227 passing** at the installer source commit.
+- Focused chamber regression: **5/5 passing**; both `applyPerf` writes use
+  the same equal-power `wetGain()` law as `setChamber`.
+- `npm run desktop:prepare`: exit 0.
+- `npm run desktop:build:windows`: exit 0.
+- Rendered browser and installed-app QA: 1440, 1152 and 960 CSS px, then back
+  to 1440. No document or right-rail overflow; SCHUMANN and CONCENTRATION
+  remain complete; CHAIN never collides; compact spine wording restores.
+- Installed-app WebAudio verification covered all seven instrument identities,
+  releases, SOLO/WITH FIELD/CHORDS routing, chord ownership/ceiling, recipe v2
+  round-trip, chamber law, exact 4B/8B PLAYED capture, rings, undo, OVER,
+  FROZEN ONLY, capture monitoring, FREE/LOCK, global tape rate and TAPE input.
+- A real packaged keyboard event created a three-oscillator SQUARE voice and
+  key-up returned the played-voice count to zero. No console errors remained.
 
-## Windows acceptance still required
+## Windows installer evidence
 
-Do not call the release finished until these fields are replaced with evidence:
+- Installer:
+  `src-tauri/target/release/bundle/nsis/SOMA Studio_0.2.0_x64-setup.exe`
+- Size: **70,744,533 bytes**
+- Timestamp: **2026-07-23 16:21:24.1144019 +02:00**
+- SHA-256:
+  **`DF99FEF16FE251274C79BBD55582D77307CFAD28598FF8B565C608DCEF14E18F`**
+- Installer source commit:
+  **`20617328cdfa1c7e5dbbec2f30958c39460c26d1`**
+- Chamber correction commit:
+  **`a86e32e54c5db562c128810857bc6835ca67e4e8`**
+- Upgrade path exercised: existing install was brought to 0.1.1, then the
+  generated setup installed 0.2.0 over it at the same location. Registry,
+  executable and uninstaller all report 0.2.0.
 
-- Installer: **PENDING**
-- Size / timestamp / SHA-256: **PENDING**
-- Installed-over-0.1.1 packaged acceptance: **PENDING**
-- Packaged UI/audio/recording/Moment acceptance: **PENDING**
-- Accepted release commit: **PENDING**
-- Production URL/deployment identifier: **PENDING**
+## Remaining acceptance limits
+
+- No physical MIDI device was available. MIDI callbacks and tests use the same
+  named note-on/note-off actions as the verified keyboard path.
+- Windows display settings were not globally changed. The installed Tauri
+  WebView was exercised at the required effective 1440/1152/960 CSS widths.
+- Programmatic audio routing and non-empty capture passed; a human must still
+  perform the subjective listening pass on the installed artifact.
+- There was no pre-existing production deployment. A CLI discovery probe using
+  `vercel ls --yes` unexpectedly created and linked the empty
+  `echofields-projects/somatone` project to GitHub; it has zero deployments.
+  Do not treat it as the established production target or publish to it until
+  the operator explicitly confirms that project/domain.
 
 ## Mac session
 

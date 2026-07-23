@@ -6,7 +6,8 @@ Mac artifact in the Windows session.
 - App: **SOMA Studio 0.2.0**
 - Engine: **SM-01 2.4.0** (`101c9e3e`)
 - Recipe: **v2**
-- Windows release code commit: **16422d9**
+- Windows installer source commit: **`20617328cdfa1c7e5dbbec2f30958c39460c26d1`**
+- Chamber correction commit: **`a86e32e54c5db562c128810857bc6835ca67e4e8`**
 - Golden legacy identity: SM-01 2.3.0 / `ec828b4d`
 
 ## Audio bus graph
@@ -84,6 +85,24 @@ manifest has 39 entries. The newly public PLAYED-only owned recordings are:
 
 They are recorded as the operator's owned and controlled recordings, with no
 University of Iowa attribution and no broader rights claim.
+
+## Windows reference artifact
+
+The accepted Windows reference installer was built from
+`20617328cdfa1c7e5dbbec2f30958c39460c26d1`:
+
+- `src-tauri/target/release/bundle/nsis/SOMA Studio_0.2.0_x64-setup.exe`
+- 70,744,533 bytes
+- 2026-07-23 16:21:24.1144019 +02:00
+- SHA-256
+  `DF99FEF16FE251274C79BBD55582D77307CFAD28598FF8B565C608DCEF14E18F`
+
+Automated tests were 227/227. The focused chamber suite is 5/5. Installed-app
+programmatic acceptance passed at effective 1440/1152/960 CSS widths and
+covered all instruments, keyboard note ownership, play modes, v2 round-trip,
+4B/8B PLAYED loops, FREEZE monitoring/rate, TAPE capture and chamber parity.
+No physical MIDI device was available, and subjective listening remains a
+human acceptance item.
 
 ## macOS blockers and verification
 
