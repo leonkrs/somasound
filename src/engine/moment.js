@@ -26,7 +26,7 @@ export const ENGINE_NAME = 'SM-01';
 // BUMP THIS on any reproduction-affecting change the material hash does not
 // already cover (wavetable fingerprints, chamber IRs, preset tables, the
 // applyRecipe clamps). The hash below auto-covers the suite library.
-export const ENGINE_VERSION = '2.4.0'; // 2.3.0: audible identity — the handmade room gains pre-delay, a moving wet stage and a longer tail; the aperture floor lifts and per-waveform makeup makes SIN/TRI/SAW/SQR distinct voices; the AIGU shimmer retunes to the carrier's harmonics (was a fixed inharmonic 5–9.5 kHz cluster)
+export const ENGINE_VERSION = '2.4.0'; // recipe v2 seals PLAYED Material and play mode
 
 // deterministic, isomorphic string hash (FNV-1a, 32-bit). NOT cryptographic —
 // the Ed25519 signature is the security layer. This only guards against a

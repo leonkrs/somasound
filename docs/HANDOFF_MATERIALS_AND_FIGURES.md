@@ -1,10 +1,10 @@
-# SOMA — Handoff (2026-07-23)
+# SOMA — Materials and Figures handoff (historical + corrected)
 
-**`feat/performance-flow` is merged into `main`** (`3c100d2`, a `--no-ff` merge of
-97 commits) and pushed. The two branches are level; new work starts from `main`.
-App **0.1.1** · engine **SM-01 2.3.0** (hash `ec828b4d`) · recipe **v1**.
-Full suite: `node --test tests/*.test.mjs` → **204 pass**.
-Commit as **Mars `<echofield@outlook.fr>`**, no AI trailer. Pushing is authorised.
+This handoff records the material measurement work that preceded the Windows
+0.2.0 boundary. Current release identity is app **0.2.0**, engine
+**SM-01 2.4.0**, recipe **v2**. For the release result use
+`docs/TOMORROW_HANDOFF.md`; for the live contract use
+`docs/VERSION_CONTRACT.md`.
 
 ### Deployment reality, checked 2026-07-23
 Earlier notes said main deploys to Vercel prod. **No Vercel project exists under
@@ -57,7 +57,7 @@ side. Both are design calls, not bugs.
 ## NEXT: Materials & Figures
 Read **`docs/FIGURE_KERNEL.md`** (the event model) and **`docs/VERSION_CONTRACT.md`** (the migration law) before writing code. Both are approved and load-bearing.
 
-Stages 1, 2, 2.5 and **3 are done**. The engine is still **SM-01 2.3.0 / `ec828b4d`** — creating materials is correctly not a bump.
+Stages 1, 2, 2.5 and **3 were completed before the boundary**. SM-01 2.4.0 now seals selected Material and play mode in recipe v2.
 
 ### PROPHET II is the BRIGHT family (operator's call, 2026-07-22)
 DARK is not used. Questions 2 and 3 of the old audition list (is DARK distinct;
@@ -82,7 +82,7 @@ Unlike DARK, **BRIGHT is essentially in tune** — 0 to +2 cents across the fami
 so nothing "runs sharp" here.
 
     PROPHET II (BRIGHT)  C1 32.70 · C2 65.46 · C3 130.83 · C4 261.80 · C5 523.88
-    STEINWAY LITE        C2 65.65 · C3 131.19 · C4 262.46 · C5 524.30
+    STEINWAY             C2 65.65 · C3 131.19 · C4 262.46 · C5 524.30
 
 With C4 present, no pitch in C1–C5 is stretched more than **5.97 semitones** —
 bounded by a tritone, pinned by a test. Prophet I keeps its **declared** values
@@ -92,13 +92,12 @@ collapses) · **LONGAIGU** (redundant with AIGU). C6 deferred (1.7 % → 0.7 %).
 
 **Steinway loudness:** align the *onset*, never whole-file RMS. `C2 −1.9 · C3 −2.2 · C4 0 · C5 +2.2 dB` (60 % of the delta, so the natural 13 dB register decay survives). **C5 is the register that disappears.** These live as `trimDb` in the register map, not baked into the files.
 
-🚫 **STEINWAY LITE IS DEVELOPMENT-ONLY. It must not ship in a commercial
-release** until its commercial-use and attribution rights are verified, or its
-samples are replaced. The files are University of Iowa Electronic Music Studios
-recordings; that library is widely treated as free to use, but "widely treated
-as" is not a licence, the bank manifest claims to be rights-clean, and SOMA is
-about to be sold. This gates the Sunday Stripe link, not Stage 4 — build against
-the material freely, just do not put it in a build anyone pays for.
+**STEINWAY rights correction (operator confirmation, 2026-07-23).** The
+four Steinway anchors are the operator's own controlled recordings and are
+authorized for use in the product. The stale University of Iowa attribution
+and deployment exclusion have been removed; the public manifest marks them
+`role: played` so they do not become ambient Field loops. This records only
+the explicit ownership/control statement and makes no broader rights claim.
 
 ### Loops: built per register, and the player must clamp them
 The 60 s pads loop. Two constructions were built for every anchor — a straight
@@ -125,14 +124,13 @@ when clamped). New pads therefore carry `loopSeconds` and consumers must set
 > rediscovered, and two tests pin the split. Note the clamp never benefited
 > Prophet II — nothing plays it through that path yet.
 
-### Deferred to the next engine boundary
-When `ENGINE_VERSION` next moves (2.4.0, at the first sealed `material`/`figure`):
-- **clamp Prophet I's loop** to `loopSecondsDeferred` (60 s) in `setProphetReal`,
-  and drop the field in favour of a plain `loopSeconds`;
-- consider the same clamp for the ambience path (`audio.js:972`), which loops
-  whole buffers for every field layer including `prophet_*` — same class of
-  defect, same reason for waiting.
-Declare it in the changelog for that bump. Do not slip it in earlier.
+### Engine 2.4.0 boundary result
+
+Recipe v2 now seals the selected Material and play mode. The generic PLAYED
+MaterialVoice honors Prophet II's explicit 60-second loop and Steinway's struck
+one-source-per-note behavior. Prophet I's legacy continuous `setProphetReal`
+path deliberately remains unchanged; only the new generic PLAYED path uses its
+declared deferred 60-second loop. Ambient Field playback remains unchanged.
 
 ### What "verified" means for these materials
 Verified: the files **load, decode, route and carry the spectral identity that
@@ -143,16 +141,18 @@ transforms rather than stacks, and whether the seams are inaudible in practice
 remain human listening decisions and are not settled by any measurement here.**
 
 ### Stage order (approved)
-1. ~~engine-version audit~~ ✔ 2. ~~fundamentals~~ ✔ 3. ~~create PROPHET II + STEINWAY LITE~~ ✔ 4. explicit `when` scheduling 5. generalise the Arranger into a pure deterministic Figure generator 6. consume it from both the live lookahead scheduler and the offline renderer 7. STILL → PULSE → MURMUR 8. MURMUR I 9. minimum Library surface.
+1. ~~engine-version audit~~ ✔ 2. ~~fundamentals~~ ✔ 3. ~~create PROPHET II + STEINWAY~~ ✔ 4. explicit `when` scheduling 5. generalise the Arranger into a pure deterministic Figure generator 6. consume it from both the live lookahead scheduler and the offline renderer 7. STILL → PULSE → MURMUR 8. MURMUR I 9. minimum Library surface.
 
-**Bump `ENGINE_VERSION` to 2.4.0 only at the commit where `material`/`figure` first enter `captureRecipe()`** — and ship the conditional legacy door in that same commit. Legacy acceptance requires the `ec828b4d` hash **and** a genuinely v1 recipe with no material/figure/body/room/form; normalise in memory to `material=none, figure=STILL`; refuse malformed legacy-hash Moments bearing v2 behaviour; **never rewrite a stored Moment on opening.** `tests/fixtures/moment-sm01-2.3.0.json` is the golden baseline — **never regenerate it**.
+**The boundary has landed.** SM-01 2.4.0 and recipe v2 entered together
+with conditional `ec828b4d` migration. The golden 2.3.0 fixture remains
+untouched and must never be regenerated.
 
 ## Audited, specified, NOT implemented
 - **FIGURE PRESENCE** — the figure is inaudible because it plays only when `suiteActive` (so always under the loudest element, ~19 dB down), has a 30 ms attack, a triangle wave with almost no harmonics, and `dur = interval × 2 × gate` → **notes overlap by 80 %**, leaving no gaps. Proposed TRACE (≡ today exactly) / PRESENT / FORWARD combining level, attack, gate, accent, a duck, and bloom. ⚠ **The duck must not reuse `applyPerf`'s `gateDip`** — that dips `sum`, which contains the figure itself. Keep it **live-only until recipe-v2**, then default absent → `trace`.
 - **DAY LAB — DROPPED (operator's call, 2026-07-22). Do not pick this up.** NIGHT LAB is the instrument's look, not a default awaiting an alternative. The audit is kept only so the decision is not re-litigated: 26 colour literals, 14 tokenised; blockers were 6 × `rgba(20,18,24,…)` modal scrims (which would stay black on paper), 4 hard-coded hex in `@keyframes`, and `--glow`/`--shadow`. The real cost was never the tokens — the six semantic accents are tuned against `#141218` and would each need a darker day variant. ~60–80 lines of design work for no musical return. If it ever returns, it is a Fable job, not an Opus one.
 
 ## Known and unfixed
-- `applyPerf` writes `chamberGain` raw instead of via `wetGain()` (audio.js, ~line 1249/1270) — flagged two sessions ago, still open, more audible since 2.3.0.
+- Fixed at SM-01 2.4.0: `applyPerf` and `setChamber` now share the equal-power `wetGain()` law, with a focused regression test.
 - FREEZE uses the deprecated `ScriptProcessor` (works fine).
 - Loops are excluded from offline mix/stems and never serialized — deliberate.
 

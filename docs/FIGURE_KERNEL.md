@@ -11,7 +11,7 @@ grammar, names or tests.
 
 ## The layer names
 
-    MATERIAL   sonic matter            (PROPHET II, STEINWAY LITE)
+    MATERIAL   sonic matter            (PROPHET II, STEINWAY)
     BODY       combined instrument     (materials joined by one figure)
     FIGURE     moment-to-moment behaviour
     ROOM       spatial and rhythmic law
