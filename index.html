@@ -214,11 +214,25 @@
         <span id="freeze-mode-v" class="spine-drawer-hint">FREEZE · FREE</span>
       </div>
       <div class="spine-drawer-row">
+        <span class="spine-drawer-k">LISTEN</span>
+        <button id="freeze-over" class="spine-opt active"
+                title="Hear the live instrument and Field with frozen layers">OVER</button>
+        <button id="freeze-only" class="spine-opt"
+                title="After banking, hear frozen layers only. The selected source returns while capturing.">FROZEN ONLY</button>
+      </div>
+      <div class="spine-drawer-row">
         <span class="spine-drawer-k">LEVEL</span>
         <input id="freeze-level" type="range" min="0" max="150" value="100"
                title="One level for every frozen layer — it rides the OUTPUT and the limiter with the live field">
         <span id="freeze-level-v" class="spine-drawer-hint">100%</span>
       </div>
+      <div class="spine-drawer-row">
+        <span class="spine-drawer-k">TAPE PITCH / SPEED</span>
+        <input id="freeze-tape-pitch" type="range" min="-12" max="12" value="0"
+               title="Tape law: pitch and loop speed move together. Available in FREE; LOCK holds time.">
+        <span id="freeze-tape-pitch-v" class="spine-drawer-hint">0 ST / 1.00x</span>
+      </div>
+      <div id="freeze-tape-law" class="annotation">changes pitch and loop duration together - like tape</div>
       <div class="spine-drawer-row">
         <span class="spine-drawer-k">ACTIONS</span>
         <button id="loop" class="plate-btn" title="Freeze the live sound as a looping layer — play, freeze, play over it, stack them. Not a recording; a held bed you build on. [W]">◉ FREEZE LAYER</button>

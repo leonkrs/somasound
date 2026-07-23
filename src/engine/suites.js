@@ -432,6 +432,17 @@ export class SuiteEngine {
     this.bpm = Math.min(180, Math.max(40, Math.round(bpm)));
   }
 
+  barLength() {
+    return 60 / this.bpm * 4;
+  }
+
+  secondsUntilNextBar() {
+    if (this.clockMode !== 'bpm') return null;
+    const beatLength = 60 / this.bpm;
+    const beatsIntoBar = this._beatCount % 4;
+    return Math.max(0, (4 - beatsIntoBar) * beatLength - this._beatTimer);
+  }
+
   // tap tempo: average interval of the recent taps
   tap() {
     const now = performance.now();
@@ -465,37 +476,44 @@ export class SuiteEngine {
   }
 
   update(dt, breath) {
-    if (!this.suite) return;
     let advance = false;
-    if (this.clockMode === 'breath') {
-      // a field may dwell for more than one breath — a fixed count, or an
-      // uneven per-chord pattern (LICHEN breathes 4·7·5·8)
-      if (breath.cyclePhase < this._prevCyclePhase) {
-        this._breathCount = (this._breathCount || 0) + 1;
-        const need = this.suite.dwell
-          ? (this.suite.dwell[this.chordIndex % this.suite.dwell.length] || 1)
-          : (this.suite.breaths || 1);
-        if (this._breathCount >= need) { advance = true; this._breathCount = 0; }
-      }
-      this._prevCyclePhase = breath.cyclePhase;
-    } else if (this.clockMode === 'bpm') {
+    if (this.clockMode === 'bpm') {
+      // PULSE remains a real global clock with or without an active suite.
+      // LOOP PLAYED therefore arms against this same phase, never a parallel
+      // timer that can drift from the audible click.
       this._beatTimer += dt;
-      const beatLen = 60 / this.bpm;
-      while (this._beatTimer >= beatLen) {
-        this._beatTimer -= beatLen;
+      const beatLength = 60 / this.bpm;
+      while (this._beatTimer >= beatLength) {
+        this._beatTimer -= beatLength;
         this._beatCount++;
-        const isChordBeat = this._beatCount % this.beatsPerChord === 0;
-        if (this.onBeat) this.onBeat(isChordBeat);
-        if (isChordBeat) advance = true;
+        const isBarBeat = this._beatCount % 4 === 0;
+        if (this.onBeat) this.onBeat(isBarBeat);
+        if (this.suite && this._beatCount % this.beatsPerChord === 0)
+          advance = true;
       }
     } else {
-      this._timer += dt;
-      if (this._timer >= this.clockMode) {
-        this._timer = 0;
-        advance = true;
+      if (!this.suite) return;
+      if (this.clockMode === 'breath') {
+        if (breath.cyclePhase < this._prevCyclePhase) {
+          this._breathCount = (this._breathCount || 0) + 1;
+          const need = this.suite.dwell
+            ? (this.suite.dwell[this.chordIndex % this.suite.dwell.length] || 1)
+            : (this.suite.breaths || 1);
+          if (this._breathCount >= need) {
+            advance = true;
+            this._breathCount = 0;
+          }
+        }
+        this._prevCyclePhase = breath.cyclePhase;
+      } else {
+        this._timer += dt;
+        if (this._timer >= this.clockMode) {
+          this._timer = 0;
+          advance = true;
+        }
       }
     }
-    if (advance) {
+    if (advance && this.suite) {
       this.chordIndex = (this.chordIndex + 1) % this.suite.chords.length;
       this._apply(this.clockMode === 'bpm' ? Math.min(1.8, 30 / this.bpm) : 1.8);
     }

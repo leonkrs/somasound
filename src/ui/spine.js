@@ -7,7 +7,10 @@
 // down out of the scattered rack; the engine setters are unchanged.
 // ============================================================
 
-import { PLAYED, current as currentPlayed, set as setPlayed, labelFor } from '../played.js';
+import {
+  PLAYED, PLAY_MODES, current as currentPlayed, currentMode,
+  readoutFor,
+} from '../played.js';
 
 // `.sb-v` ellipsizes on overflow, which silently eats the value: TUNE reads
 // "136.10 Hz · …" and the transpose is simply gone. A cell must degrade
@@ -109,7 +112,7 @@ const intervalName = (st) => {
 // deps: { audio, suite, nudgeCarrier(dir), applyTune(), refreshVoices(),
 //         updateCarrierReadout() }
 export function mountSpine(deps) {
-  const { audio, suite } = deps;
+  const { audio, suite, play: player } = deps;
 
   const drawers = new Map(); // block → drawer element
   const syncers = [];        // drawer-content refreshers, run on open
@@ -133,6 +136,18 @@ export function mountSpine(deps) {
       if (!drawer.hidden) { drawer.hidden = true; block.setAttribute('aria-expanded', 'false'); closed = true; }
     }
     return closed;
+  }
+
+  function openDrawer(id) {
+    closeDrawers();
+    for (const [block, drawer] of drawers) {
+      if (drawer.id !== id) continue;
+      drawer.hidden = false;
+      block.setAttribute('aria-expanded', 'true');
+      syncers.forEach(fn => fn());
+      return true;
+    }
+    return false;
   }
 
   // a click outside the spine dismisses any open drawer
@@ -213,10 +228,10 @@ export function mountSpine(deps) {
     });
   }
 
-  // ---------------- MIX — synth / source and the output body ----------------
+  // ---------------- MIX — PLAYED / Field and the output body ----------------
   {
     const d = document.getElementById('mix-drawer');
-    // BALANCE as a crossfade: −100 all SYNTH · 0 even · +100 all SOURCE
+    // BALANCE: -100 all PLAYED, 0 both, +100 all Field.
     const bal = sliderRow('BALANCE', -100, 100, Math.round(audio.balance * 100),
       (v) => audio.setBalance(v / 100),
       (v) => v === 0 ? 'CENTER' : (v < 0 ? `VOICE ${-v}` : `FIELD ${v}`));
@@ -227,7 +242,19 @@ export function mountSpine(deps) {
       (v) => audio.setMasterLevel(v / 100),
       (v) => `${v}%`);
     const note = el('div', 'annotation', 'VOICE (the instrument you play) against FIELD (the recorded material) · how loud your played notes sit · then the output');
-    d.append(bal.row, play.row, out.row, note);
+    const nav = el('div', 'spine-drawer-row spine-nav-row');
+    nav.appendChild(el('span', 'spine-drawer-k', 'GO TO'));
+    const playedNav = el('button', 'spine-opt spine-nav', 'PLAYED \u2197');
+    const fieldNav = el('button', 'spine-opt spine-nav', 'FIELD \u2197');
+    playedNav.addEventListener('click', () => openDrawer('played-drawer'));
+    fieldNav.addEventListener('click', () => {
+      closeDrawers();
+      const fieldButton = [...document.querySelectorAll('#controls .bench-page')]
+        .find(button => button.textContent === 'FIELD');
+      fieldButton?.click();
+    });
+    nav.append(playedNav, fieldNav);
+    d.append(bal.row, play.row, out.row, nav, note);
     syncers.push(() => {
       bal.set(Math.round(audio.balance * 100));
       play.set(Math.round(audio.playLevel * 100));
@@ -249,40 +276,71 @@ export function mountSpine(deps) {
     const lede = el('div', 'spine-drawer-row spine-drawer-lede');
     lede.append(el('span', 'spine-drawer-k', 'PLAYED'),
       el('span', 'spine-drawer-say',
-        'What the keys, MIDI and the play row sound. Changing it leaves the FIELD untouched.'));
+        'The instrument under your hands. Selection never changes the Field.'));
     playedDrawer.appendChild(lede);
+
+    const selectedRow = el('div', 'spine-drawer-row');
+    selectedRow.appendChild(el('span', 'spine-drawer-k', 'PLAYED'));
+    const selectedValue = el('span', 'spine-drawer-state');
+    selectedRow.appendChild(selectedValue);
+    playedDrawer.appendChild(selectedRow);
+
+    const mode = toggleRow('MODE', [
+      { label: 'SOLO', value: PLAY_MODES.SOLO },
+      { label: 'WITH FIELD', value: PLAY_MODES.FIELD },
+      { label: 'CHORDS', value: PLAY_MODES.CHORDS },
+    ], value => currentMode(audio) === value, value => {
+      const result = player?.setMode(value);
+      if (result?.ok) refresh();
+    });
+    playedDrawer.appendChild(mode.row);
 
     const row = el('div', 'spine-drawer-row');
     row.appendChild(el('span', 'spine-drawer-k', 'INSTRUMENT'));
     const grid = el('div', 'played-grid');
     const buttons = [];
     for (const inst of PLAYED) {
-      const b = el('button', 'spine-opt played-opt', inst.label);
-      b.title = inst.pending
-        ? `${inst.note} · arrives at engine ${inst.pending}`
-        : inst.note;
-      if (inst.pending) { b.classList.add('pending'); b.disabled = true; }
-      b.addEventListener('click', () => {
-        const r = setPlayed(audio, inst.id);
-        if (r.ok) { syncPlayed(); refresh(); }
+      const button = el('button', 'spine-opt played-opt', inst.label);
+      button.title = inst.note;
+      button.addEventListener('click', () => {
+        const result = player?.setInstrument(inst.id);
+        if (result?.ok) { syncPlayed(); refresh(); }
       });
-      buttons.push([inst, b]);
-      grid.appendChild(b);
+      buttons.push([inst, button]);
+      grid.appendChild(button);
     }
     row.appendChild(grid);
     playedDrawer.appendChild(row);
 
-    const foot = el('div', 'spine-drawer-row spine-drawer-lede');
-    foot.append(el('span', 'spine-drawer-k', ''),
-      el('span', 'spine-drawer-say',
-        'PROPHET II and STEINWAY LITE are registered and measured. They become playable when a '
-        + 'material can be sealed into a moment — offering them sooner would mean a moment that '
-        + 'does not reproduce what you heard.'));
-    playedDrawer.appendChild(foot);
+    const loopRow = el('div', 'spine-drawer-row');
+    loopRow.appendChild(el('span', 'spine-drawer-k', 'LOOP PLAYED'));
+    const four = el('button', 'spine-opt', '4 BARS');
+    const eight = el('button', 'spine-opt', '8 BARS');
+    const arm = el('button', 'plate-btn', 'ARM');
+    const chooseBars = bars => {
+      const result = player?.loopBars(bars);
+      if (result?.ok) syncPlayed();
+    };
+    four.addEventListener('click', () => chooseBars(4));
+    eight.addEventListener('click', () => chooseBars(8));
+    arm.addEventListener('click', () => {
+      player?.armLoop();
+      refresh();
+    });
+    loopRow.append(four, eight, arm);
+    playedDrawer.appendChild(loopRow);
 
-    var syncPlayed = () => {
+    const syncPlayed = () => {
       const now = currentPlayed(audio);
-      for (const [inst, b] of buttons) b.classList.toggle('active', inst.id === now.id);
+      selectedValue.textContent = now.label;
+      for (const [inst, button] of buttons)
+        button.classList.toggle('active', inst.id === now.id);
+      mode.sync();
+      const bars = player?.selectedLoopBars ?? 4;
+      four.classList.toggle('active', bars === 4);
+      eight.classList.toggle('active', bars === 8);
+      arm.classList.toggle('taping', !!audio.looperRecording
+        && audio.looperCaptureSource === 'played');
     };
     syncPlayed();
     syncers.push(syncPlayed);
@@ -307,7 +365,11 @@ export function mountSpine(deps) {
     // PLAYED — read from the engine, never from a remembered selection, so a
     // recipe load or a session recall reports correctly without being told
     const nowPlayed = currentPlayed(audio);
-    fit(roPlayed, [labelFor(nowPlayed), labelFor(nowPlayed, true)]);
+    const nowMode = currentMode(audio);
+    fit(roPlayed, [
+      readoutFor(nowPlayed, nowMode),
+      readoutFor(nowPlayed, nowMode, true),
+    ]);
     // PULSE — the tempo is the value; the unit and the click are decoration
     const clocked = suite.clockMode === 'bpm';
     const beat = suite.click ? ' · ♩' : '';
@@ -342,10 +404,14 @@ export function mountSpine(deps) {
       : 'FREE';
     // the count and the law both matter mid-performance, so the WORD yields
     // before either of them does: 2 FROZEN · LOCK 1B → 2F · LOCK 1B → 2F
-    fit(roCap, audio.looperRecording ? ['● RECORDING', '● REC']
-      : n > 0 ? [`◉ ${n} FROZEN · ${law}`, `◉ ${n}F · ${law}`, `◉ ${n}F`]
-      : taping ? ['● REC']
-      : ['● READY']);
+    const monitor = audio.freezeMonitor === 'frozen' ? 'SOLO' : 'OVER';
+    fit(roCap, audio.looperRecording ? ['RECORDING', 'REC']
+      : n > 0 ? [
+        `${n} FROZEN \u00b7 ${monitor} \u00b7 ${law}`,
+        `${n}F \u00b7 ${monitor}`,
+      ]
+      : taping ? ['REC']
+      : ['READY']);
     captureBlock?.classList.toggle('recording', !!recording);
     // the same state, spelled out where there is room for words
     if (freezeStateEl) {

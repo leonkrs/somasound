@@ -63,9 +63,13 @@ export function encodeToken(recipe) {
 }
 
 // token → recipe (throws on malformed input)
-export function decodeToken(token) {
+export function decodeToken(token, { allowFuture = false } = {}) {
   const recipe = JSON.parse(new TextDecoder().decode(b64urlDecode(token.trim())));
-  if (recipe.v !== 1 || !Array.isArray(recipe.voices)) throw new Error('not a plate token');
+  const known = recipe.v === 1 || recipe.v === 2;
+  if (!Array.isArray(recipe.voices)
+      || !Number.isInteger(recipe.v) || recipe.v < 1
+      || (!allowFuture && !known))
+    throw new Error('not a plate token');
   return recipe;
 }
 

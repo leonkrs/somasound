@@ -13,6 +13,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { buildImpulse } from '../src/engine/chamber.js';
+import { AudioEngine, wetGain } from '../src/engine/audio.js';
 
 const SR = 48000;
 
@@ -41,6 +42,41 @@ function pearson(a, b, from, to) {
   }
   return num / (Math.sqrt(da * db) || 1);
 }
+
+test('applyPerf and setChamber share the equal-power wet-gain law', () => {
+  const parameter = () => ({
+    value: 0,
+    cancelScheduledValues() {},
+    setTargetAtTime(value) { this.value = value; },
+  });
+  const audio = new AudioEngine();
+  audio.ctx = { currentTime: 0 };
+  audio.nodes = {
+    chamberGain: { gain: parameter() },
+    dryGain: { gain: parameter() },
+    sum: { gain: parameter() },
+    echoGain: { gain: parameter() },
+    shimmerGain: { gain: parameter() },
+    filter: { frequency: parameter() },
+    shaper: { curve: null },
+  };
+
+  audio.setChamber(0.42);
+  const expected = wetGain(0.42);
+  assert.ok(Math.abs(audio.nodes.chamberGain.gain.value - expected) < 1e-12);
+
+  audio.nodes.chamberGain.gain.value = -1;
+  audio.applyPerf(null);
+  assert.ok(Math.abs(audio.nodes.chamberGain.gain.value - expected) < 1e-12,
+    'releasing CYCLE restores the same curved wet value');
+
+  audio.applyPerf({
+    stutter: false, cutoffMul: 1, echoAdd: 0, chamberAdd: 0,
+    shimmerAdd: 0, driveDelta: 0,
+  });
+  assert.ok(Math.abs(audio.nodes.chamberGain.gain.value - expected) < 1e-12,
+    'a neutral CYCLE step keeps the equal-power value');
+});
 
 test('the room is stereo and long enough to be a place', () => {
   const buf = buildImpulse(fakeCtx());

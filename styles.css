@@ -1062,7 +1062,20 @@ input[type="range"]::-moz-range-thumb {
 }
 #loop-clear.holding { color: var(--iron); border-color: var(--iron); }
 #loop-clear.holding::after { width: 100%; transition: width 900ms linear; }
-#freeze-level { flex: 1; min-width: 120px; accent-color: var(--amber); }
+#freeze-level, #freeze-tape-pitch {
+  flex: 1;
+  min-width: 120px;
+  accent-color: var(--amber);
+}
+#freeze-tape-pitch:disabled { opacity: 0.35; }
+.spine-nav-row {
+  padding-top: 4px;
+  border-top: 1px solid var(--rule-soft);
+}
+.spine-nav {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 /* ---------------- the stance switch (near the world) ---------------- */
 #stance {

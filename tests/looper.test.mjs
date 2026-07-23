@@ -20,7 +20,9 @@ function mkNode(kind, edges) {
     connections: [],
     connect(dest) { node.connections.push(dest); edges.push([node, dest]); return dest; },
     disconnect() { node.connections = []; },
-    start(when) { node.started = true; node.startedAt = when; },
+    start(when, offset = 0) {
+      node.started = true; node.startedAt = when; node.offset = offset;
+    },
     stop() { node.stopped = true; },
   };
   return node;
@@ -44,7 +46,7 @@ class MockCtx {
   createGain() { return mkNode('gain', this.edges); }
   createBufferSource() {
     const n = mkNode('bufferSource', this.edges);
-    n.loop = false; n.buffer = null;
+    n.loop = false; n.buffer = null; n.playbackRate = { value: 1 };
     this.sources.push(n);
     return n;
   }
@@ -68,10 +70,16 @@ function rig() {
   const master = mkNode('master', ctx.edges);
   const liveBus = mkNode('liveBus', ctx.edges);
   const freezeBus = mkNode('freezeBus', ctx.edges);
+  const playGain = mkNode('playGain', ctx.edges);
+  const fieldGate = mkNode('fieldGate', ctx.edges);
+  const shimmerGate = mkNode('shimmerGate', ctx.edges);
   liveBus.connect(master);
   freezeBus.connect(master);
-  audio.nodes = { limiter: mkNode('limiter', ctx.edges), master, liveBus, freezeBus };
-  return { audio, ctx, master, liveBus, freezeBus };
+  audio.nodes = {
+    limiter: mkNode('limiter', ctx.edges), master, liveBus, freezeBus,
+    playGain, fieldGate, shimmerGate,
+  };
+  return { audio, ctx, master, liveBus, freezeBus, playGain, fieldGate };
 }
 
 // feed one block of PCM through a capture's ScriptProcessor
@@ -241,6 +249,98 @@ test('layers report duration and phase for the CAPTURE block', () => {
   assert.ok(Math.abs(audio.looperLayers()[0].phase - 0.5) < 1e-9, 'phase advances');
   ctx.currentTime += layer.duration / 2;       // full cycle
   assert.ok(audio.looperLayers()[0].phase < 1e-9, 'phase wraps');
+});
+
+test('LOOP PLAYED taps only PLAYED and banks exactly four bars', () => {
+  const { audio, ctx, playGain, liveBus } = rig();
+  const bar = 0.1;
+  assert.equal(audio.looperArmPlayed(bar, 4, 0.05), true);
+  const proc = ctx.scripts[0];
+  assert.equal(audio.looperCaptureSource, 'played');
+  assert.ok(ctx.edges.some(([from, to]) => from === playGain && to === proc));
+  assert.ok(!ctx.edges.some(([from, to]) => from === liveBus && to === proc),
+    'the Field/live mix is not part of LOOP PLAYED');
+  pumpFor(ctx, proc, 0.6);
+  assert.equal(audio.looperCount, 1);
+  const layer = audio.looperLayers()[0];
+  assert.ok(Math.abs(layer.duration - bar * 4) < 1 / ctx.sampleRate,
+    'the kept buffer is exactly four bars');
+  assert.equal(audio._loops[0].source, 'played');
+  assert.equal(audio._loops[0].bars, 4);
+});
+
+test('LOOP PLAYED banks exactly eight bars from its declared boundary', () => {
+  const { audio, ctx } = rig();
+  const bar = 0.08;
+  assert.equal(audio.looperArmPlayed(bar, 8, 0.03), true);
+  pumpFor(ctx, ctx.scripts[0], 0.8);
+  assert.equal(audio.looperCount, 1);
+  assert.ok(Math.abs(audio.looperLayers()[0].duration - bar * 8) < 1 / ctx.sampleRate);
+  assert.equal(audio._loops[0].startedAt, 0.03 + bar * 8,
+    'phase origin is the exact end bar boundary');
+});
+
+test('OVER hears live and frozen while FROZEN ONLY restores live only for capture', () => {
+  const { audio, ctx, liveBus } = rig();
+  audio.looperArm(); pump(ctx.scripts[0]); audio.looperArm();
+  assert.equal(audio.setFreezeMonitor('over'), 'over');
+  assert.equal(liveBus.gain.value, 1, 'OVER leaves live monitoring open');
+
+  assert.equal(audio.setFreezeMonitor('frozen'), 'frozen');
+  assert.equal(liveBus.gain.value, 0, 'after banking, only frozen layers remain');
+
+  audio.looperArm();
+  assert.equal(liveBus.gain.value, 1, 'the capture source is audible while recording');
+  pump(ctx.scripts[1]);
+  audio.looperArm();
+  assert.equal(liveBus.gain.value, 0, 'banking returns to frozen-only listening');
+
+  audio.looperUndo();
+  assert.equal(liveBus.gain.value, 0, 'one frozen layer still holds frozen-only');
+  audio.looperUndo();
+  assert.equal(liveBus.gain.value, 1, 'with no frozen layer, live is available again');
+});
+
+test('FROZEN ONLY monitors only PLAYED during a PLAYED capture', () => {
+  const { audio, ctx, fieldGate, liveBus } = rig();
+  audio.playMode = 'field';
+  audio.looperArm(); pump(ctx.scripts[0]); audio.looperArm();
+  audio.setFreezeMonitor('frozen');
+  assert.equal(liveBus.gain.value, 0);
+  audio.looperArmPlayed(0.1, 4, 0.05);
+  assert.equal(liveBus.gain.value, 1, 'selected source is monitored');
+  assert.equal(fieldGate.gain.value, 0, 'background Field stays out of the monitor');
+});
+
+test('TAPE PITCH / SPEED moves every layer together and preserves phase/count', () => {
+  const { audio, ctx } = rig();
+  audio.looperArm(); pump(ctx.scripts[0]); audio.looperArm();
+  audio.looperArm(); pump(ctx.scripts[1]); audio.looperArm();
+  assert.equal(audio.looperCount, 2);
+  const neutralDuration = audio.looperLayers()[0].duration;
+  ctx.currentTime += neutralDuration / 2;
+  const result = audio.setFreezeTapeSemitones(12);
+  assert.equal(result.ok, true);
+  assert.equal(audio.freezeTapeRate, 2);
+  assert.equal(audio.looperCount, 2);
+  assert.ok(audio._loops.every(layer => layer.rate === 2));
+  assert.ok(audio._loops.every(layer => layer.src.playbackRate.value === 2));
+  assert.ok(Math.abs(audio.looperLayers()[0].duration - neutralDuration / 2) < 1e-12,
+    'tape-up shortens duration as it raises pitch');
+  assert.ok(Math.abs(audio.looperLayers()[0].phase - 0.5) < 1e-9,
+    'the restart keeps the layer at the same phase');
+});
+
+test('TAPE PITCH / SPEED is guarded in LOCK and entering LOCK restores neutral time', () => {
+  const { audio, ctx } = rig();
+  audio.looperArm(); pump(ctx.scripts[0]); audio.looperArm();
+  assert.equal(audio.setFreezeTapeSemitones(-7).ok, true);
+  audio.setFreezeMode('lock', 1);
+  assert.equal(audio.freezeTapeSemitones, 0, 'LOCK restores neutral speed');
+  const refused = audio.setFreezeTapeSemitones(5);
+  assert.equal(refused.ok, false);
+  assert.match(refused.reason, /AVAILABLE IN FREE/);
+  assert.equal(audio.freezeTapeSemitones, 0);
 });
 
 test('clear stops every layer and abandons any capture in progress', () => {

@@ -13,7 +13,7 @@
 
 import { buildImpulse, getImpulse, shapeImpulse } from './chamber.js';
 import { extractPartials } from './sample.js';
-import { MATERIALS, nearestAnchor } from './material.js';
+import { MATERIALS, nearestAnchor, resolve, trimGain } from './material.js';
 
 // a gentle default for the operator's own spectrum — near-harmonic
 const DEFAULT_SCULPT = [1, 0.5, 0.33, 0.25, 0.2, 0.16, 0.13, 0.11, 0.09, 0.07, 0.05, 0.04, 0, 0, 0, 0];
@@ -105,6 +105,9 @@ export class AudioEngine {
     this.clickLevel = 0.7; // metronome loudness, 0..1 (operator-handled)
     this.adaptiveCutoffMul = 1; // the STATE ENGINE's hand on the aperture (1 = released)
     this.playLevel = 1;    // how loud the played voices (keys/MIDI) sit in the field
+    this.playedInstrument = 'sine';
+    this.playMode = 'field'; // solo | field | chords
+    this._playedGeneration = 0;
     this.perf = { cutoffMul: 1 }; // performance modulation (the CYCLE's hand)
     this._lastPerfDrive = null;
     // the studio door
@@ -128,12 +131,15 @@ export class AudioEngine {
     this.stems = { pedal: 1, field: 1, bass: 0.85, figure: 0.8, air: 1 };
     this._bassFreq = null;
     this.nodes = null;      // built lazily on first engage (user gesture)
-    this._midiVoices = new Map();
+    this._playedVoices = new Map();
+    this._midiVoices = this._playedVoices; // compatibility for diagnostics
     // the LOOPER: stack live takes as independent layers (see looperArm below)
     this._loopRec = null;   // the capture in progress, or null when idle
     this._loops = [];        // banked loops: [{ src, gain, startedAt, duration }]
     this.freezeLevel = 1;    // one global level for every frozen layer
     this.freezeMode = 'free'; // 'free' | 'lock' — one global duration law
+    this.freezeMonitor = 'over'; // 'over' | 'frozen' - global listening law
+    this.freezeTapeSemitones = 0; // honest tape pitch/speed, never independent pitch
     this._barLen = null;     // seconds per bar, supplied by the clock when LOCK
     this._cycleLen = null;   // the locked cycle, set by the first locked layer
     this._cycleOrigin = null;// audio time that cycle began, so layers share phase
@@ -173,21 +179,26 @@ export class AudioEngine {
     // operator can seat what they play against the running field — separate
     // from the suite's own figure, which stays on figureGain.
     const playGain = ctx.createGain();
-    playGain.gain.value = this.playLevel;
+    playGain.gain.value = this.playLevel * (this.balance > 0 ? 1 - this.balance : 1);
     const sum = ctx.createGain();
-    // two sub-buses feed the sum, so the operator can balance the synthesised
-    // instrument against the recorded / field material (MASTER · BALANCE).
+    // Both synthesis and recorded material are part of the automatic Field.
+    // BALANCE sits at the declared boundary between that Field and PLAYED.
     const synthBus = ctx.createGain();   // bank, suite, bass, figure, breath air
     const sourceBus = ctx.createGain();  // bed, live input, the field library
-    synthBus.gain.value = this.balance > 0 ? 1 - this.balance : 1;
-    sourceBus.gain.value = this.balance < 0 ? 1 + this.balance : 1;
-    synthBus.connect(sum);
-    sourceBus.connect(sum);
+    const fieldGate = ctx.createGain();  // all automatic/background sound
+    const fieldBalance = this.balance < 0 ? 1 + this.balance : 1;
+    fieldGate.gain.value = this.playMode === 'field' ? fieldBalance : 0;
+    synthBus.gain.value = 1;
+    sourceBus.gain.value = 1;
+    synthBus.connect(fieldGate);
+    sourceBus.connect(fieldGate);
+    fieldGate.connect(sum);
     bankGain.connect(synthBus);
     suiteGain.connect(synthBus);
     bassGain.connect(synthBus);
     figureGain.connect(synthBus);
-    playGain.connect(synthBus);
+    // PLAYED bypasses the Field gate: SOLO/CHORDS never mute the hands.
+    playGain.connect(sum);
 
     // the studio door: a bed player and a live input, both entering the
     // chain BEFORE the filter — the instrument processes them like its
@@ -375,8 +386,11 @@ export class AudioEngine {
     shimmerShelf.type = 'highshelf';
     shimmerShelf.frequency.value = 6000;
     shimmerShelf.gain.value = -6;
+    const shimmerGate = ctx.createGain();
+    shimmerGate.gain.value = this.playMode === 'field' ? 1 : 0;
     shimmerGain.connect(shimmerShelf);
-    shimmerShelf.connect(breathGain);
+    shimmerShelf.connect(shimmerGate);
+    shimmerGate.connect(breathGain);
     const freqs = shimmerHz(this.voices[0].freq);
     this._shimmerOscs = [];
     freqs.forEach((f, i) => {
@@ -408,7 +422,8 @@ export class AudioEngine {
       shaper, breathGain, analyser, master, limiter, voiceNodes,
       suiteNodes, noiseGain, convolver, chamberGain, dryGain, tapeDest,
       echoDelay, echoGain, shimmerGain, ceremonyGain, bedGain, inputGain,
-      ambGain, adaptiveGain, masterOut, synthBus, sourceBus, liveBus, freezeBus,
+      ambGain, adaptiveGain, masterOut, synthBus, sourceBus, fieldGate,
+      shimmerGate, liveBus, freezeBus,
     };
     this._timeData = new Float32Array(analyser.fftSize);
     this._freqData = new Uint8Array(analyser.frequencyBinCount);
@@ -750,7 +765,7 @@ export class AudioEngine {
   // silent to well forward of the drone. Held voices follow at once.
   setPlayLevel(v) {
     this.playLevel = Math.max(0, Math.min(1.5, v));
-    if (this.nodes) this.nodes.playGain.gain.setTargetAtTime(this.playLevel, this.ctx.currentTime, 0.05);
+    this._applyPlayRouting();
     return this.playLevel;
   }
 
@@ -864,16 +879,11 @@ export class AudioEngine {
     this.nodes.shimmerGain.gain.setTargetAtTime(this.shimmer * 0.085, this.ctx.currentTime, 0.5);
   }
 
-  // the balance between the synthesised instrument and the recorded / field
-  // material. Center holds both full; toward one side attenuates the other, so
-  // the operator can foreground the synth or the samples without cutting either
-  // at rest. −1 = all instrument, 0 = both, +1 = all recorded.
+  // BALANCE is the performance boundary: PLAYED against the complete automatic
+  // Field. Center holds both full; -1 is PLAYED only and +1 is Field only.
   setBalance(v) {
     this.balance = Math.max(-1, Math.min(1, v));
-    if (!this.nodes) return this.balance;
-    const t = this.ctx.currentTime;
-    this.nodes.synthBus.gain.setTargetAtTime(this.balance > 0 ? 1 - this.balance : 1, t, 0.08);
-    this.nodes.sourceBus.gain.setTargetAtTime(this.balance < 0 ? 1 + this.balance : 1, t, 0.08);
+    this._applyPlayRouting();
     return this.balance;
   }
 
@@ -1278,7 +1288,10 @@ export class AudioEngine {
   // N-whole-bar cycle; every later layer starts on that same cycle phase and
   // captures exactly one cycle. One global mode — no per-layer quantisation.
   setFreezeMode(mode, barLen = null) {
-    this.freezeMode = mode === 'lock' ? 'lock' : 'free';
+    const next = mode === 'lock' ? 'lock' : 'free';
+    if (next === 'lock' && this.freezeTapeSemitones !== 0)
+      this._setFreezeTapeSemitones(0);
+    this.freezeMode = next;
     if (barLen > 0) this._barLen = barLen;
     return this.freezeMode;
   }
@@ -1297,106 +1310,147 @@ export class AudioEngine {
     const lock = this.freezeMode === 'lock' && this._barLen > 0;
     if (this._loopRec) {
       if (!lock) return this._loopStop();
-      // a locked capture closes on the next bar line, not on the press
-      const r = this._loopRec;
-      if (r.stopAt == null) {
+      const rec = this._loopRec;
+      if (rec.stopAt == null) {
         const now = this.ctx.currentTime;
-        const bars = Math.max(1, Math.ceil((now - r.startAt) / this._barLen));
-        r.stopAt = r.startAt + bars * this._barLen;
+        const bars = Math.max(1, Math.ceil((now - rec.startAt) / this._barLen));
+        rec.stopAt = rec.startAt + bars * this._barLen;
         this._changed();
       }
       return this._loops.length;
     }
-    this._loopStart(lock);
+    this._loopStart(lock, { source: 'mix' });
     this._changed();
     return this._loops.length;
   }
 
-  _loopStart(lock = false) {
+  // Deterministic performance capture: one press declares the entire window.
+  // It is still an ordinary frozen layer; only its source and stop law differ.
+  looperArmPlayed(barLen, bars, startDelay = barLen) {
+    if (!(barLen > 0) || ![4, 8].includes(bars) || this._loopRec) return false;
+    this._barLen = barLen;
+    const started = this._loopStart(false, {
+      source: 'played', fixedBars: bars, startDelay: Math.max(0, startDelay),
+    });
+    this._changed();
+    return started;
+  }
+
+  _loopStart(lock = false, {
+    source = 'mix', fixedBars = null, startDelay = null,
+  } = {}) {
     if (!this.nodes) this._build();
     if (this._loopRec) return false;
     const ctx = this.ctx, chans = 2;
     const now = ctx.currentTime;
-    // where this capture's kept region begins, and (when the cycle is known)
-    // where it must end. We tap immediately and trim to the musical window, so
-    // the boundary is sample-accurate rather than press-accurate.
     let startAt = now, stopAt = null;
-    if (lock) {
+    const fixed = [4, 8].includes(fixedBars) && this._barLen > 0;
+    if (fixed) {
+      startAt = now + (startDelay ?? this._barLen);
+      stopAt = startAt + fixedBars * this._barLen;
+    } else if (lock) {
       if (this._cycleLen && this._cycleOrigin != null) {
         const k = Math.ceil((now - this._cycleOrigin) / this._cycleLen);
         startAt = this._cycleOrigin + Math.max(0, k) * this._cycleLen;
-        stopAt = startAt + this._cycleLen;   // later layers take exactly one cycle
+        stopAt = startAt + this._cycleLen;
       } else {
-        startAt = now + this._barLen;        // one bar of count-in
+        startAt = now + this._barLen;
       }
     }
+    const tap = source === 'played' ? this.nodes.playGain : this.nodes.liveBus;
+    if (!tap) return false;
     const proc = ctx.createScriptProcessor(4096, chans, chans);
-    const mute = ctx.createGain(); mute.gain.value = 0; // a silent sink, only to pull the node
+    const mute = ctx.createGain(); mute.gain.value = 0;
     const grabbed = [[], []];
-    const rec = { proc, mute, grabbed, chans, sr: ctx.sampleRate, tapStart: now, startAt, stopAt, lock };
+    const rec = {
+      proc, mute, tap, source, fixedBars, grabbed, chans, sr: ctx.sampleRate,
+      tapStart: now, startAt, stopAt, lock, quantized: lock || fixed,
+    };
     proc.onaudioprocess = e => {
       for (let c = 0; c < chans; c++)
         grabbed[c].push(e.inputBuffer.getChannelData(c).slice());
-      // a locked capture closes itself the moment its window is complete
       if (rec.stopAt != null && ctx.currentTime >= rec.stopAt) this._loopStop();
     };
-    // tap the LIVE bus, never the master path — the layers already running
-    // return on freezeBus downstream, so they are never re-recorded
-    this.nodes.liveBus.connect(proc);
+    tap.connect(proc);
     proc.connect(mute); mute.connect(ctx.destination);
     this._loopRec = rec;
+    this._applyPlayRouting();
     return true;
   }
 
-  // assemble the captured PCM into a looping source; empty captures bank nothing
   _loopStop() {
-    const r = this._loopRec;
+    const rec = this._loopRec;
     this._loopRec = null;
-    if (!r) return this._loops.length;
-    r.proc.onaudioprocess = null;
-    try { this.nodes.liveBus.disconnect(r.proc); } catch { /* fine */ }
-    try { r.proc.disconnect(); r.mute.disconnect(); } catch { /* fine */ }
-    let n = 0;
-    for (const blk of r.grabbed[0]) n += blk.length;
-    if (!n) { this._changed(); return this._loops.length; }
-    const ctx = this.ctx;
-    // trim the tap to the musical window (LOCK); FREE keeps everything
-    let from = 0, to = n;
-    if (r.lock) {
-      from = Math.max(0, Math.round((r.startAt - r.tapStart) * r.sr));
-      const end = r.stopAt != null ? Math.round((r.stopAt - r.tapStart) * r.sr) : n;
-      to = Math.min(n, end);
+    if (!rec) return this._loops.length;
+    rec.proc.onaudioprocess = null;
+    try { rec.tap.disconnect(rec.proc); } catch { /* fine */ }
+    try { rec.proc.disconnect(); rec.mute.disconnect(); } catch { /* fine */ }
+    let samples = 0;
+    for (const block of rec.grabbed[0]) samples += block.length;
+    if (!samples) {
+      this._applyPlayRouting();
+      this._changed();
+      return this._loops.length;
     }
-    const len = to - from;
-    if (len <= 0) { this._changed(); return this._loops.length; }
-    const buf = ctx.createBuffer(r.chans, len, r.sr);
-    for (let c = 0; c < r.chans; c++) {
-      const d = buf.getChannelData(c);
-      let off = 0, written = 0;
-      for (const blk of r.grabbed[c]) {
-        const s = Math.max(from, off), e2 = Math.min(to, off + blk.length);
-        if (e2 > s) { d.set(blk.subarray(s - off, e2 - off), written); written += e2 - s; }
-        off += blk.length;
+    const ctx = this.ctx;
+    let from = 0, to = samples;
+    if (rec.quantized) {
+      from = Math.max(0, Math.round((rec.startAt - rec.tapStart) * rec.sr));
+      const end = rec.stopAt != null
+        ? Math.round((rec.stopAt - rec.tapStart) * rec.sr) : samples;
+      to = Math.min(samples, end);
+    }
+    const length = to - from;
+    if (length <= 0) {
+      this._applyPlayRouting();
+      this._changed();
+      return this._loops.length;
+    }
+    const buf = ctx.createBuffer(rec.chans, length, rec.sr);
+    for (let c = 0; c < rec.chans; c++) {
+      const data = buf.getChannelData(c);
+      let offset = 0, written = 0;
+      for (const block of rec.grabbed[c]) {
+        const begin = Math.max(from, offset);
+        const finish = Math.min(to, offset + block.length);
+        if (finish > begin) {
+          data.set(block.subarray(begin - offset, finish - offset), written);
+          written += finish - begin;
+        }
+        offset += block.length;
       }
     }
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
+    const rate = Math.pow(2, this.freezeTapeSemitones / 12);
+    if (src.playbackRate) src.playbackRate.value = rate;
     const gain = ctx.createGain();
     gain.gain.value = 1;
     src.connect(gain);
-    gain.connect(this.nodes.freezeBus); // rejoins master → OUTPUT → limiter
-    // the first locked layer defines the cycle; later ones join its phase
+    gain.connect(this.nodes.freezeBus);
+
     let startedAt = ctx.currentTime;
-    if (r.lock) {
-      if (!this._cycleLen) { this._cycleLen = buf.duration; this._cycleOrigin = r.startAt; }
+    if (rec.lock) {
+      if (!this._cycleLen) {
+        this._cycleLen = buf.duration;
+        this._cycleOrigin = rec.startAt;
+      }
       const k = Math.ceil((ctx.currentTime - this._cycleOrigin) / this._cycleLen);
       startedAt = this._cycleOrigin + Math.max(0, k) * this._cycleLen;
       src.start(startedAt);
+    } else if (rec.fixedBars) {
+      startedAt = rec.stopAt;
+      const late = Math.max(0, ctx.currentTime - startedAt);
+      src.start(ctx.currentTime, buf.duration ? (late * rate) % buf.duration : 0);
     } else {
       src.start();
     }
-    this._loops.push({ src, gain, startedAt, duration: buf.duration });
+    this._loops.push({
+      src, gain, buffer: buf, startedAt, duration: buf.duration, rate,
+      source: rec.source, bars: rec.fixedBars,
+    });
+    this._applyPlayRouting();
     this._changed();
     return this._loops.length;
   }
@@ -1416,12 +1470,13 @@ export class AudioEngine {
     this._loopRec = null;
     if (r) {
       r.proc.onaudioprocess = null;
-      try { this.nodes.liveBus.disconnect(r.proc); } catch { /* fine */ }
+      try { r.tap.disconnect(r.proc); } catch { /* fine */ }
       try { r.proc.disconnect(); r.mute.disconnect(); } catch { /* fine */ }
     }
     // an empty stack has no cycle — the next locked layer defines a fresh one
     this._cycleLen = null;
     this._cycleOrigin = null;
+    this._applyPlayRouting();
     this._changed();
   }
 
@@ -1432,6 +1487,7 @@ export class AudioEngine {
     try { l.src.stop(); } catch { /* already stopped */ }
     try { l.src.disconnect(); l.gain.disconnect(); } catch { /* fine */ }
     if (!this._loops.length) { this._cycleLen = null; this._cycleOrigin = null; }
+    this._applyPlayRouting();
     this._changed();
     return this._loops.length;
   }
@@ -1444,17 +1500,67 @@ export class AudioEngine {
     return this.freezeLevel;
   }
 
+  get freezeTapeRate() {
+    return Math.pow(2, this.freezeTapeSemitones / 12);
+  }
+
+  setFreezeTapeSemitones(semitones) {
+    if (this.freezeMode === 'lock') {
+      return {
+        ok: false, semitones: this.freezeTapeSemitones,
+        reason: 'AVAILABLE IN FREE - LOCK HOLDS TIME',
+      };
+    }
+    this._setFreezeTapeSemitones(semitones);
+    return { ok: true, semitones: this.freezeTapeSemitones, reason: null };
+  }
+
+  _setFreezeTapeSemitones(semitones) {
+    const next = Math.max(-12, Math.min(12, Math.round(Number(semitones) || 0)));
+    if (next === this.freezeTapeSemitones) return next;
+    const now = this.ctx?.currentTime ?? 0;
+    const rate = Math.pow(2, next / 12);
+    if (this.ctx && this.nodes) {
+      for (const layer of this._loops) {
+        const oldRate = layer.rate || 1;
+        const oldDuration = layer.duration / oldRate;
+        const rawPhase = oldDuration > 0 ? (now - layer.startedAt) / oldDuration : 0;
+        const phase = ((rawPhase % 1) + 1) % 1;
+        try { layer.src.stop(); } catch { /* already stopped */ }
+        try { layer.src.disconnect(); } catch { /* fine */ }
+        const src = this.ctx.createBufferSource();
+        src.buffer = layer.buffer;
+        src.loop = true;
+        if (src.playbackRate) src.playbackRate.value = rate;
+        src.connect(layer.gain);
+        src.start(now, phase * layer.duration);
+        layer.src = src;
+        layer.rate = rate;
+        layer.startedAt = now - phase * (layer.duration / rate);
+      }
+    }
+    this.freezeTapeSemitones = next;
+    this._changed();
+    return next;
+  }
+
   // what the CAPTURE block draws: each layer's length and where it currently
   // sits in its own cycle (0..1). Duration and phase are the performance facts.
   looperLayers() {
     const now = this.ctx ? this.ctx.currentTime : 0;
-    return this._loops.map(l => ({
-      duration: l.duration,
-      phase: l.duration > 0 ? ((now - l.startedAt) / l.duration) % 1 : 0,
-    }));
+    return this._loops.map(l => {
+      const duration = l.duration / (l.rate || 1);
+      const raw = duration > 0 ? (now - l.startedAt) / duration : 0;
+      return {
+        duration,
+        phase: ((raw % 1) + 1) % 1,
+        rate: l.rate || 1,
+      };
+    });
   }
 
   get looperRecording() { return !!this._loopRec; }
+  get looperCaptureSource() { return this._loopRec?.source ?? null; }
   get looperCount() { return this._loops.length; }
 
   setInputLevel(v) {
@@ -1494,46 +1600,174 @@ export class AudioEngine {
     this.chamberFromBuffer(buf);
   }
 
-  // ---- MIDI: the field played by hand ----
+  // ---- PLAYED: one note engine for keyboard, MIDI and named actions ----
 
-  midiNoteOn(note, velocity = 0.8) {
+  setPlayedInstrument(id) {
+    const synth = { sine: 'sine', triangle: 'triangle', sawtooth: 'sawtooth', square: 'square' };
+    if (!synth[id] && !MATERIALS[id])
+      throw new Error('unknown played instrument: ' + id);
+    this.releasePlayedVoices();
+    this._playedGeneration++;
+    this.playedInstrument = id;
+    return id;
+  }
+
+  setPlayMode(mode) {
+    if (!['solo', 'field', 'chords'].includes(mode))
+      throw new Error('unknown play mode: ' + mode);
+    this.playMode = mode;
+    this._applyPlayRouting();
+    return mode;
+  }
+
+  _applyPlayRouting(immediate = false) {
     if (!this.nodes) return;
-    this.midiNoteOff(note); // retrigger cleanly
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
+    const frozenOnly = this.freezeMonitor === 'frozen';
+    const capturing = !!this._loopRec;
+    const playedCapture = capturing && this._loopRec.source === 'played';
+    const fieldBalance = this.balance < 0 ? 1 + this.balance : 1;
+    const playedBalance = this.balance > 0 ? 1 - this.balance : 1;
+    const fieldTarget = this.playMode === 'field'
+      && !(frozenOnly && playedCapture) ? fieldBalance : 0;
+    const playedTarget = this.playLevel * playedBalance;
+    const liveTarget = !frozenOnly || this._loops.length === 0 || capturing ? 1 : 0;
+    const t = this.ctx.currentTime;
+    const set = (node, target) => {
+      if (!node?.gain) return;
+      node.gain.cancelScheduledValues?.(t);
+      if (immediate) node.gain.setValueAtTime?.(target, t);
+      else node.gain.setTargetAtTime(target, t, 0.04);
+    };
+    set(this.nodes.fieldGate, fieldTarget);
+    set(this.nodes.shimmerGate, fieldTarget);
+    set(this.nodes.playGain, playedTarget);
+    set(this.nodes.liveBus, liveTarget);
+  }
+
+  setFreezeMonitor(mode) {
+    if (!['over', 'frozen'].includes(mode))
+      throw new Error('unknown freeze monitor: ' + mode);
+    this.freezeMonitor = mode;
+    this._applyPlayRouting();
+    return mode;
+  }
+
+  _playedRelease(id, voice, tau = 0.12) {
+    if (!voice || voice.released) return;
+    voice.released = true;
+    const t = this.ctx.currentTime;
+    voice.gain?.gain?.cancelScheduledValues(t);
+    voice.gain?.gain?.setTargetAtTime(0, t, tau);
+    const sources = voice.sources || voice.oscs || [];
+    for (const source of sources) {
+      try { source.stop(t + Math.max(0.3, tau * 8)); } catch { /* already ended */ }
+    }
+    if (this._playedVoices.get(id) === voice) this._playedVoices.delete(id);
+  }
+
+  playedNoteOn(id, note, velocity = 0.8) {
+    if (!this.nodes) return false;
+    this.playedNoteOff(id);
     const freq = 440 * Math.pow(2, (note - 69) / 12);
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(0.22 * velocity, t + 0.03);
-    gain.connect(this.nodes.playGain);
-    const oscs = [0, this.detune, -this.detune].map((det, i) => {
-      const o = ctx.createOscillator();
-      this._applyWave(o, this.suiteWave);
-      o.frequency.value = freq;
-      o.detune.value = det;
-      const g = ctx.createGain();
-      g.gain.value = i === 0 ? 1 : 0.35;
-      o.connect(g);
-      g.connect(gain);
-      o.start(t);
-      return o;
-    });
-    this._midiVoices.set(note, { oscs, gain, freq });
+    const wave = { sine: 'sine', triangle: 'triangle', sawtooth: 'sawtooth', square: 'square' }[this.playedInstrument];
+    if (wave) {
+      const ctx = this.ctx, t = ctx.currentTime;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.22 * velocity * waveMakeup(wave), t + 0.02);
+      gain.connect(this.nodes.playGain);
+      const sources = [0, this.detune, -this.detune].map((det, i) => {
+        const osc = ctx.createOscillator();
+        this._applyWave(osc, wave);
+        osc.frequency.value = freq;
+        osc.detune.value = det;
+        const voiceGain = ctx.createGain();
+        voiceGain.gain.value = i === 0 ? 1 : 0.35;
+        osc.connect(voiceGain);
+        voiceGain.connect(gain);
+        osc.start(t);
+        return osc;
+      });
+      this._playedVoices.set(id, { kind: 'synth', sources, gain, freq, released: false });
+      return true;
+    }
+    this._startMaterialVoice(id, this.playedInstrument, freq, velocity, this._playedGeneration);
+    return true;
+  }
+
+  async _startMaterialVoice(id, materialId, freq, velocity, generation) {
+    const pending = { kind: 'pending', freq, released: false, cancelled: false };
+    this._playedVoices.set(id, pending);
+    try {
+      const spec = resolve(materialId, freq);
+      const material = MATERIALS[materialId];
+      const buf = await this._loadPad(spec.anchor);
+      if (pending.cancelled || generation !== this._playedGeneration
+          || this._playedVoices.get(id) !== pending) return;
+      const ctx = this.ctx, t = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = spec.rate;
+      if (spec.loop) {
+        src.loop = true;
+        const loopSeconds = spec.loopSeconds || material.loopSecondsDeferred || 0;
+        if (loopSeconds) src.loopEnd = Math.min(loopSeconds, buf.duration);
+      }
+      const gain = ctx.createGain();
+      const level = (material.kind === 'struck' ? 0.62 : 0.34)
+        * velocity * trimGain(spec.trimDb);
+      // A piano's recorded onset is the attack. Pads take a short anti-click
+      // ramp, but struck Materials are never faded in.
+      if (material.kind === 'struck') gain.gain.setValueAtTime(level, t);
+      else {
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(level, t + 0.035);
+      }
+      src.connect(gain);
+      gain.connect(this.nodes.playGain);
+      const voice = {
+        kind: material.kind, material: materialId, sources: [src], gain, freq,
+        released: false,
+      };
+      this._playedVoices.set(id, voice);
+      src.onended = () => {
+        if (this._playedVoices.get(id) === voice) this._playedVoices.delete(id);
+      };
+      src.start(t);
+      if (!spec.loop) src.stop(t + buf.duration / spec.rate + 0.1);
+    } catch (error) {
+      if (this._playedVoices.get(id) === pending) this._playedVoices.delete(id);
+      console.error('PLAYED material failed', materialId, error);
+    }
+  }
+
+  playedNoteOff(id) {
+    const voice = this._playedVoices.get(id);
+    if (!voice) return false;
+    if (voice.kind === 'pending') {
+      voice.cancelled = true;
+      this._playedVoices.delete(id);
+      return true;
+    }
+    this._playedRelease(id, voice, voice.kind === 'struck' ? 0.35 : 0.16);
+    return true;
+  }
+
+  releasePlayedVoices() {
+    for (const id of [...this._playedVoices.keys()]) this.playedNoteOff(id);
+  }
+
+  // Compatibility for callers outside the main controller.
+  midiNoteOn(note, velocity = 0.8) {
+    return this.playedNoteOn('legacy:' + note, note, velocity);
   }
 
   midiNoteOff(note) {
-    if (!this.nodes) return;
-    const v = this._midiVoices.get(note);
-    if (!v) return;
-    this._midiVoices.delete(note);
-    const t = this.ctx.currentTime;
-    v.gain.gain.cancelScheduledValues(t);
-    v.gain.gain.setTargetAtTime(0, t, 0.12);
-    v.oscs.forEach(o => o.stop(t + 0.8));
+    return this.playedNoteOff('legacy:' + note);
   }
 
   midiFreqs() {
-    return [...this._midiVoices.values()].map(v => v.freq);
+    return [...this._playedVoices.values()].map(v => v.freq).filter(Number.isFinite);
   }
 
   _applyFilter() {
@@ -1558,7 +1792,7 @@ export class AudioEngine {
       this.nodes.sum.gain.cancelScheduledValues(t);
       this.nodes.sum.gain.setTargetAtTime(1, t, 0.05);
       this.nodes.echoGain.gain.setTargetAtTime(this.echo, t, 0.1);
-      this.nodes.chamberGain.gain.setTargetAtTime(this.chamber, t, 0.1);
+      this.nodes.chamberGain.gain.setTargetAtTime(wetGain(this.chamber), t, 0.1);
       this.nodes.shimmerGain.gain.setTargetAtTime(this.shimmer * 0.085, t, 0.2);
       if (this._lastPerfDrive !== null) {
         this.nodes.shaper.curve = softClipCurve(this.drive);
@@ -1580,7 +1814,7 @@ export class AudioEngine {
     this.nodes.echoGain.gain.setTargetAtTime(
       Math.min(0.6, this.echo + p.echoAdd), t, 0.06);
     this.nodes.chamberGain.gain.setTargetAtTime(
-      Math.min(1, this.chamber + p.chamberAdd), t, 0.08);
+      wetGain(Math.min(1, this.chamber + p.chamberAdd)), t, 0.08);
     this.nodes.shimmerGain.gain.setTargetAtTime(
       Math.min(1, this.shimmer + p.shimmerAdd) * 0.085, t, 0.1);
     const d = Math.min(2.5, this.drive + p.driveDelta);

@@ -17,14 +17,20 @@ import { PROVENANCE } from './provenance.js';
 import { encodeWav } from './util/wav.js';
 import { makeZip } from './util/zip.js';
 import { decodeToken, filePlate } from './engine/record.js';
-import { sealMoment, openMoment, EngineMismatch, momentLink, momentTokenFromURL, ENGINE } from './engine/moment.js';
+import {
+  sealMoment, openMoment, EngineMismatch, momentLink, momentTokenFromURL,
+  ENGINE, RECIPE_VERSION, normalizeLegacyRecipe,
+} from './engine/moment.js';
 import { BANKS as PANDORA_BANKS, derive as pandoraDerive, resolve as pandoraResolve, mintSeed as pandoraSeed } from './engine/pandora.js';
 import { BREATH_PLANS } from './engine/breathplans.js';
 import { getSession, saveSession } from './library.js';
 import { buildControls } from './ui/controls.js';
 import { buildInstrumentDepth } from './ui/instrument-depth.js';
 import { mountSpine } from './ui/spine.js';
-import { PLAYED as PLAYED_INSTRUMENTS, current as playedCurrent, set as playedSet } from './played.js';
+import {
+  PLAYED as PLAYED_INSTRUMENTS, PLAY_MODES, PlayController,
+  current as playedCurrent, validateLoopPlayed,
+} from './played.js';
 import { catalogueFieldPresentation, clampRailWidth } from './ui/library-flow.js';
 import { PIG, wash } from './lenses/common.js';
 
@@ -68,6 +74,12 @@ const audio = new AudioEngine();
 const inputController = new AudioInputController(audio);
 const breath = new BreathClock();
 const suite = new SuiteEngine(audio);
+const play = new PlayController(audio, {
+  chordOffsets: () => suite.suite?.chords?.[suite.chordIndex]?.offsets
+    ?? SUITES[0].chords[0].offsets,
+  armPlayedLoop: bars => loopPlayedArm(bars),
+  voiceCeiling: 24,
+});
 const arranger = new Arranger(audio, suite);
 const seance = new SeanceEngine({ audio, suite, arranger, breath });
 const cycle = new CycleEngine(audio, suite);
@@ -1318,7 +1330,10 @@ function setKeyboardPlay(on) {
   if (b) { b.classList.toggle('confirm', on); b.textContent = on ? '▸ PLAYING' : '▸ PLAY'; }
   const c = document.getElementById('chamber-play');
   if (c) c.classList.toggle('on', on);
-  if (!on) { for (const n of heldPlayKeys.values()) audio.midiNoteOff(n); heldPlayKeys.clear(); }
+  if (!on) {
+    for (const k of heldPlayKeys.keys()) play.noteOff('kbd:' + k);
+    heldPlayKeys.clear();
+  }
 }
 window.addEventListener('keydown', e => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1335,13 +1350,16 @@ window.addEventListener('keydown', e => {
   // the drone. (Hardware MIDI keyboards still play their literal notes.)
   const rootMidi = Math.round(69 + 12 * Math.log2(audio.voices[0].freq / 440)) + suite.pitch;
   const note = rootMidi + playLadder(idx) + 12 * playOctave;
-  audio.midiNoteOn(note, 0.7);
+  play.noteOn('kbd:' + k, note, 0.7);
   heldPlayKeys.set(k, note);
   pokes.push({ x: W * (0.14 + 0.72 * (idx / PLAY_KEYS.length)), y: H * 0.5, age: 0 });
 });
 window.addEventListener('keyup', e => {
   const k = e.key.toLowerCase();
-  if (heldPlayKeys.has(k)) { audio.midiNoteOff(heldPlayKeys.get(k)); heldPlayKeys.delete(k); }
+  if (heldPlayKeys.has(k)) {
+    play.noteOff('kbd:' + k);
+    heldPlayKeys.delete(k);
+  }
 });
 document.getElementById('play-keys').addEventListener('click', () => setKeyboardPlay(!keyboardPlay));
 document.getElementById('chamber-play')?.addEventListener('click', () => setKeyboardPlay(!keyboardPlay));
@@ -1423,15 +1441,28 @@ function setCarrier(hz) {            // an absolute carrier set (quick-tunings)
   ui.refreshVoices();
   updateCarrierReadout();
 }
-const spine = mountSpine({ audio, suite, nudgeCarrier, applyTune, setCarrier, updateCarrierReadout });
+const spine = mountSpine({
+  audio, suite, play, nudgeCarrier, applyTune, setCarrier, updateCarrierReadout,
+});
 
 // ---------- observation plates ----------
 // the current state IS a recipe: capture, sign, reproduce (Manifesto §07 —
 // presets are calibration references; plates are filed observations)
 
 function captureRecipe() {
+  const instrument = playedCurrent(audio);
   return {
-    v: 1,
+    v: RECIPE_VERSION,
+    material: instrument.kind === 'material' ? instrument.material : 'none',
+    figure: 'STILL',
+    played: {
+      instrument: instrument.id,
+      mode: play.mode(),
+      chord: suite.suite ? {
+        suite: suite.suite.id,
+        index: suite.chordIndex,
+      } : null,
+    },
     voices: audio.voices.map(v => ({ on: v.on, freq: v.freq, wave: v.wave, level: v.level, pan: v.pan })),
     suiteSpread: audio.suiteSpread,
     beat: audio.beat,
@@ -1452,7 +1483,9 @@ function captureRecipe() {
     cycle: cycle.serialize(),
     sculpt: [...audio.sculpt],
     arp: { ...arranger.arp },
-    suite: suite.suite ? { id: suite.suite.id, clock: suite.clockMode } : null,
+    suite: suite.suite ? {
+      id: suite.suite.id, clock: suite.clockMode, chord: suite.chordIndex,
+    } : null,
     bpm: suite.bpm,
     pitch: suite.pitch,
     click: suite.click,
@@ -1471,6 +1504,7 @@ function captureRecipe() {
 }
 
 function applyRecipe(r) {
+  if (r?.v === 1) r = normalizeLegacyRecipe(r);
   r.voices.slice(0, audio.voices.length).forEach((v, i) => audio.setVoice(i, {
     on: !!v.on,
     freq: Math.min(2000, Math.max(30, Number(v.freq) || 136.10)),
@@ -1545,6 +1579,13 @@ function applyRecipe(r) {
       : ['breath', 'bpm'].includes(c) ? c
       : Number.isFinite(Number(c)) && Number(c) > 0 ? Number(c) : 'breath');
     suite.select(r.suite.id);
+    const chordIndex = Number.isInteger(r.suite.chord)
+      ? r.suite.chord : r.played?.chord?.index;
+    if (Number.isInteger(chordIndex) && suite.suite?.chords?.length) {
+      suite.chordIndex = Math.max(0,
+        Math.min(suite.suite.chords.length - 1, chordIndex));
+      suite.retranspose();
+    }
   } else {
     suite.select(null);
   }
@@ -1560,6 +1601,14 @@ function applyRecipe(r) {
   // moment at standby never prematurely builds the audio context
   if (audio.nodes) audio.setProphetReal(!!r.prophetReal);
   else audio.prophetReal = !!r.prophetReal;
+
+  const instrumentId = r.played?.instrument;
+  if (PLAYED_INSTRUMENTS.some(instrument => instrument.id === instrumentId))
+    play.setInstrument(instrumentId);
+  const playMode = r.played?.mode;
+  if (Object.values(PLAY_MODES).includes(playMode))
+    play.setMode(playMode);
+
   rebuildControls();
   updateCarrierReadout();
 }
@@ -1776,12 +1825,17 @@ const loopClearBtn = document.getElementById('loop-clear');
 const loopCountEl = document.getElementById('loop-count');
 const freezeLevelEl = document.getElementById('freeze-level');
 const freezeLevelVal = document.getElementById('freeze-level-v');
+const freezeTapePitchEl = document.getElementById('freeze-tape-pitch');
+const freezeTapePitchVal = document.getElementById('freeze-tape-pitch-v');
+const freezeTapeLaw = document.getElementById('freeze-tape-law');
 const freezeRings = document.getElementById('freeze-rings');
 const captureDrawer = document.getElementById('capture-drawer');
 
 const freezeFreeBtn = document.getElementById('freeze-free');
 const freezeLockBtn = document.getElementById('freeze-lock');
 const freezeModeVal = document.getElementById('freeze-mode-v');
+const freezeOverBtn = document.getElementById('freeze-over');
+const freezeOnlyBtn = document.getElementById('freeze-only');
 
 // LOCK needs a pulse to lock TO: either the suite runs on the clock, or the
 // free metronome is ticking. Without one, the bar line is meaningless.
@@ -1804,6 +1858,8 @@ function refreshLoopUi() {
   const lock = audio.freezeMode === 'lock';
   freezeFreeBtn?.classList.toggle('active', !lock);
   freezeLockBtn?.classList.toggle('active', lock);
+  freezeOverBtn?.classList.toggle('active', audio.freezeMonitor === 'over');
+  freezeOnlyBtn?.classList.toggle('active', audio.freezeMonitor === 'frozen');
   // LOCK stays clickable even without a pulse: a dead button explains nothing,
   // and the pulse can appear at any moment. Engaging it without one says why.
   freezeLockBtn?.classList.toggle('unavailable', !pulseDefined() && !lock);
@@ -1813,6 +1869,21 @@ function refreshLoopUi() {
       ? `FREEZE · LOCK${bars ? ` ${bars}B` : ''}`
       : 'FREEZE · FREE';
   }
+  if (freezeTapePitchEl) {
+    freezeTapePitchEl.value = String(audio.freezeTapeSemitones);
+    freezeTapePitchEl.disabled = lock;
+  }
+  if (freezeTapePitchVal) {
+    const semitones = audio.freezeTapeSemitones;
+    freezeTapePitchVal.textContent = lock
+      ? 'AVAILABLE IN FREE - LOCK HOLDS TIME'
+      : (semitones > 0 ? '+' : '') + semitones + ' ST / '
+        + audio.freezeTapeRate.toFixed(2) + 'x';
+  }
+  if (freezeTapeLaw)
+    freezeTapeLaw.textContent = lock
+      ? 'AVAILABLE IN FREE - LOCK HOLDS TIME'
+      : 'changes pitch and loop duration together - like tape';
 }
 audio.onLooperChange = refreshLoopUi;   // a locked take closes on a bar line, not a press
 
@@ -1823,6 +1894,27 @@ function freezeArm() {
   if (audio.freezeMode === 'lock' && pulseDefined()) audio.looperArm(barLength());
   else audio.looperArm();
   refreshLoopUi();
+}
+
+function loopPlayedArm(bars) {
+  const request = validateLoopPlayed(suite.clockMode, bars);
+  if (!request.ok) {
+    showDesktopStatus(request.reason, 'info', 4200);
+    return request;
+  }
+  if (audio.looperRecording) {
+    showDesktopStatus('A FREEZE CAPTURE IS ALREADY IN PROGRESS', 'info', 3200);
+    return { ok: false, bars, reason: 'capture already in progress' };
+  }
+  if (!audio.engaged) ensureEngaged();
+  const delay = suite.secondsUntilNextBar();
+  const ok = audio.looperArmPlayed(suite.barLength(), bars, delay);
+  if (ok) {
+    showDesktopStatus('LOOP PLAYED ARMED - ' + bars + ' BARS', 'ok', 2600);
+    refreshLoopUi();
+    spine.refresh();
+  }
+  return { ok, bars, reason: ok ? null : 'unable to arm capture' };
 }
 function freezeUndo() { audio.looperUndo(); refreshLoopUi(); }
 function freezeClear() { audio.looperClear(); refreshLoopUi(); }
@@ -1837,6 +1929,22 @@ function setFreezeMode(mode) {
 
 // CLEAR ALL erases the performance, so it must be HELD — never a stray tap or
 // keydown. The fill on the button IS the confirmation; letting go cancels.
+function setFreezeMonitor(mode) {
+  audio.setFreezeMonitor(mode);
+  refreshLoopUi();
+  spine.refresh();
+  return mode;
+}
+
+function setFreezeTapePitch(semitones) {
+  const result = audio.setFreezeTapeSemitones(semitones);
+  if (!result.ok)
+    showDesktopStatus(result.reason, 'info', 3200);
+  refreshLoopUi();
+  spine.refresh();
+  return result;
+}
+
 const CLEAR_HOLD_MS = 900;
 let clearHoldTimer = null;
 function startClearHold() {
@@ -1862,6 +1970,8 @@ loopBtn?.addEventListener('click', freezeArm);
 loopUndoBtn?.addEventListener('click', freezeUndo);
 freezeFreeBtn?.addEventListener('click', () => setFreezeMode('free'));
 freezeLockBtn?.addEventListener('click', () => setFreezeMode('lock'));
+freezeOverBtn?.addEventListener('click', () => setFreezeMonitor('over'));
+freezeOnlyBtn?.addEventListener('click', () => setFreezeMonitor('frozen'));
 loopClearBtn?.addEventListener('pointerdown', startClearHold);
 loopClearBtn?.addEventListener('pointerup', cancelClearHold);
 loopClearBtn?.addEventListener('pointerleave', cancelClearHold);
@@ -1870,6 +1980,9 @@ freezeLevelEl?.addEventListener('input', () => {
   const v = Number(freezeLevelEl.value);
   audio.setFreezeLevel(v / 100);
   freezeLevelVal.textContent = `${v}%`;
+});
+freezeTapePitchEl?.addEventListener('input', () => {
+  setFreezeTapePitch(Number(freezeTapePitchEl.value));
 });
 
 // FOOTSWITCH KEYS — W freezes, X releases the last layer, Shift+X clears all.
@@ -1958,8 +2071,6 @@ for (const l of LENSES) l.init();
 // ---------- the loop ----------
 let last = performance.now();
 let frame = 0;
-let metroAccum = 0, metroBeat = 0;  // free-play click clock (ticks when no suite runs)
-
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
@@ -1971,17 +2082,6 @@ function loop(now) {
   suite.update(dt, breath);
   arranger.update(dt);
   seance.update(dt);
-
-  // the click keeps laboratory time even with no suite running, so a played
-  // take lands on the grid (and exports tempo-locked to a DAW). When a suite
-  // sounds, its own clock ticks the beat — so exactly one metronome is heard.
-  if (suite.click && audio.engaged && !audio.suiteActive) {
-    metroAccum += dt;
-    const beat = 60 / suite.bpm;
-    while (metroAccum >= beat) { metroAccum -= beat; audio.clickTick(metroBeat % 4 === 0); metroBeat++; }
-  } else {
-    metroAccum = 0; metroBeat = 0;
-  }
   cycle.update(dt);
   driveStateEngine(dt); // the closed loop: observe → estimate → adapt
 
@@ -2155,6 +2255,10 @@ window.addEventListener('beforeunload', () => {
 // MIDI: notes excite the field where a hand would
 const roMidi = document.getElementById('ro-midi');
 initMidi(audio, {
+  onNoteOn: (note, velocity, channel) =>
+    play.noteOn('midi:' + channel + ':' + note, note, velocity),
+  onNoteOff: (note, channel) =>
+    play.noteOff('midi:' + channel + ':' + note),
   onNote: (note) => {
     pokes.push({
       x: W * (0.2 + 0.6 * Math.min(1, Math.max(0, (note - 36) / 48))),
@@ -2193,7 +2297,11 @@ window.SOMA = {
   spine,      // the bottom console — spine.refresh() redraws its readouts
   // the FREEZE performance actions — the same entry points a MIDI footswitch
   // will call once pedal mapping arrives
-  freeze: { arm: freezeArm, undo: freezeUndo, clear: freezeClear },
+  freeze: {
+    arm: freezeArm, undo: freezeUndo, clear: freezeClear,
+    setMonitor: setFreezeMonitor,
+    setTapePitchSpeed: setFreezeTapePitch,
+  },
   // THE PLAYED INSTRUMENT — one named action, so MIDI learn, a hardware
   // controller and a future plugin parameter all drive the same path instead
   // of each reaching for the spine's DOM node. `set` returns {ok, id, reason}
@@ -2201,9 +2309,32 @@ window.SOMA = {
   // ordinary event. `get` reads the engine, so it stays true across a recipe
   // load without anyone republishing it.
   play: {
-    list: () => PLAYED_INSTRUMENTS.map(p => ({ id: p.id, label: p.label, playable: !p.pending })),
-    get: () => playedCurrent(audio).id,
-    set: (id) => { const r = playedSet(audio, id); if (r.ok) spine.refresh(); return r; },
+    list: () => PLAYED_INSTRUMENTS.map(p => ({
+      id: p.id, label: p.label, playable: true,
+    })),
+    get: () => ({ instrument: playedCurrent(audio).id, mode: play.mode() }),
+    setInstrument: id => {
+      const result = play.setInstrument(id);
+      if (result.ok) spine.refresh();
+      return result;
+    },
+    setMode: mode => {
+      const result = play.setMode(mode);
+      if (result.ok) spine.refresh();
+      return result;
+    },
+    loopBars: bars => {
+      const result = play.loopBars(bars);
+      if (result.ok) spine.refresh();
+      return result;
+    },
+    armLoop: () => play.armLoop(),
+    noteOn: (owner, note, velocity) => play.noteOn(owner, note, velocity),
+    noteOff: owner => play.noteOff(owner),
+    releaseAll: () => play.releaseAll(),
+    // Compatibility with the pre-2.4 console action.
+    set: id => window.SOMA.play.setInstrument(id),
+    modes: { ...PLAY_MODES },
   },
 };
 

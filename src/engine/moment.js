@@ -26,7 +26,7 @@ export const ENGINE_NAME = 'SM-01';
 // BUMP THIS on any reproduction-affecting change the material hash does not
 // already cover (wavetable fingerprints, chamber IRs, preset tables, the
 // applyRecipe clamps). The hash below auto-covers the suite library.
-export const ENGINE_VERSION = '2.3.0'; // 2.3.0: audible identity — the handmade room gains pre-delay, a moving wet stage and a longer tail; the aperture floor lifts and per-waveform makeup makes SIN/TRI/SAW/SQR distinct voices; the AIGU shimmer retunes to the carrier's harmonics (was a fixed inharmonic 5–9.5 kHz cluster)
+export const ENGINE_VERSION = '2.4.0'; // 2.3.0: audible identity — the handmade room gains pre-delay, a moving wet stage and a longer tail; the aperture floor lifts and per-waveform makeup makes SIN/TRI/SAW/SQR distinct voices; the AIGU shimmer retunes to the carrier's harmonics (was a fixed inharmonic 5–9.5 kHz cluster)
 
 // deterministic, isomorphic string hash (FNV-1a, 32-bit). NOT cryptographic —
 // the Ed25519 signature is the security layer. This only guards against a
@@ -56,6 +56,41 @@ export const ENGINE = {
   hash: computeEngineHash(SUITES),
 };
 
+export const RECIPE_VERSION = 2;
+export const LEGACY_ENGINE_HASH = 'ec828b4d';
+const LEGACY_FORBIDDEN = [
+  'material', 'figure', 'body', 'room', 'form', 'played', 'playMode',
+];
+
+export function isGenuineV1Recipe(recipe) {
+  return recipe?.v === 1
+    && LEGACY_FORBIDDEN.every(key =>
+      !Object.prototype.hasOwnProperty.call(recipe, key));
+}
+
+function legacyInstrument(recipe) {
+  if (recipe?.prophetReal) return 'prophet1';
+  const wave = recipe?.voices?.[0]?.wave;
+  return ['sine', 'triangle', 'sawtooth', 'square'].includes(wave)
+    ? wave : 'sine';
+}
+
+export function normalizeLegacyRecipe(recipe) {
+  if (!isGenuineV1Recipe(recipe))
+    throw new EngineMismatch('legacy hash requires a genuine inert v1 recipe');
+  return {
+    ...recipe,
+    material: 'none',
+    figure: 'STILL',
+    played: {
+      instrument: legacyInstrument(recipe),
+      mode: 'field',
+      chord: null,
+    },
+    _legacyV1: true,
+  };
+}
+
 export class EngineMismatch extends Error {
   constructor(msg, sealed, current) {
     super(msg);
@@ -69,6 +104,8 @@ export class EngineMismatch extends Error {
 // coordinate and the TIME anchor. Pass Date.now() as `sealed` from the app —
 // this module stays clock-pure so a moment round-trips bit-for-bit in tests.
 export function sealMoment(recipe, { sealed = 0, space = null, by = null } = {}) {
+  if (recipe?.v !== RECIPE_VERSION)
+    throw new EngineMismatch('this engine seals recipe v' + RECIPE_VERSION + ' only');
   const m = {
     engine: { name: ENGINE.name, version: ENGINE.version, hash: ENGINE.hash },
     sealed,
@@ -82,18 +119,36 @@ export function sealMoment(recipe, { sealed = 0, space = null, by = null } = {})
 // version/hash mismatch REFUSES rather than playing a field that would drift.
 // Pass {strict:false} only to inspect a moment, never to sound it.
 export function openMoment(token, { strict = true } = {}) {
-  const recipe = decodeToken(token); // throws if it is not a plate at all
-  const m = recipe.m;
-  if (strict) {
-    if (!m || !m.engine)
-      throw new EngineMismatch('this token carries no engine contract — refuse');
-    if (m.engine.hash !== ENGINE.hash)
+  const recipe = decodeToken(token, { allowFuture: true });
+  if (!strict) return recipe;
+
+  const sealed = recipe.m?.engine;
+  const current = {
+    name: ENGINE.name, version: ENGINE.version, hash: ENGINE.hash,
+  };
+  if (!sealed)
+    throw new EngineMismatch('this token carries no engine contract - refuse');
+
+  if (sealed.hash === ENGINE.hash) {
+    if (recipe.v !== RECIPE_VERSION)
       throw new EngineMismatch(
-        `sealed against ${m.engine.name}@${m.engine.version} (${m.engine.hash}); `
-        + `this engine is ${ENGINE.version} (${ENGINE.hash}) — refuse`,
-        m.engine, { name: ENGINE.name, version: ENGINE.version, hash: ENGINE.hash });
+        'SM-01 2.4.0 requires recipe v2; unknown or mismatched recipe refused',
+        sealed, current);
+    return recipe;
   }
-  return recipe;
+
+  if (sealed.hash === LEGACY_ENGINE_HASH) {
+    if (!isGenuineV1Recipe(recipe))
+      throw new EngineMismatch(
+        'legacy hash is accepted only for a genuine v1 recipe with no v2 state',
+        sealed, current);
+    return normalizeLegacyRecipe(recipe);
+  }
+
+  throw new EngineMismatch(
+    'sealed against ' + sealed.name + '@' + sealed.version + ' (' + sealed.hash
+      + '); this engine is ' + ENGINE.version + ' (' + ENGINE.hash + ') - refuse',
+    sealed, current);
 }
 
 export const MOMENT_PARAM = 'm';

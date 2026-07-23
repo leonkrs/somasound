@@ -1,104 +1,219 @@
-// THE PLAYED INSTRUMENT — what your hands are on.
+// PLAYED - the instrument under the player's hands.
 //
-// SOMA has always been able to answer this; it has never been able to SAY it.
-// The carrier's waveform lived in a VOICES panel and the Prophet A/B lived in
-// a different one, so a player arriving with a MIDI keyboard had to go looking
-// through two surfaces to learn what they were about to play.
-//
-// This module is the single answer, and deliberately the single ACTION. The
-// spine cell reads it, and `SOMA.play.set()` is the one named entry point that
-// changes it — so MIDI learn, hardware, or a plugin parameter can drive the
-// same path later without any of them reaching into a DOM node. Nothing here
-// touches the FIELD: choosing what you play never disturbs what is playing
-// under you.
+// This module owns the public performance actions. UI, keyboard, MIDI, hardware
+// and future plugin surfaces all invoke the same controller; none reach into DOM
+// state. Instrument choice is deliberately independent from the Field.
 
 import { MATERIALS } from './engine/material.js';
 
-// ---------------------------------------------------------------------------
-// What is genuinely playable TODAY, and what is honestly not yet.
-//
-// `pending` entries are shown and are NOT selectable. That is on purpose. A
-// recipe under grammar v1 records the played instrument as `voices[0].wave`
-// plus the boolean `prophetReal` — it has no way to say "PROPHET II". Offering
-// it would mean either a silent divergence when the moment is reopened, or an
-// ENGINE_VERSION bump smuggled in behind a UI change. Both are worse than a
-// greyed row that says what it is waiting for. They become selectable at 2.4.0,
-// when `material` legitimately enters the recipe, and this list is the only
-// thing that has to change.
-// ---------------------------------------------------------------------------
+export const PLAY_MODES = Object.freeze({
+  SOLO: 'solo',
+  FIELD: 'field',
+  CHORDS: 'chords',
+});
 
 export const PLAYED = [
-  { id: 'sine',     label: 'SINE',     short: 'SIN', kind: 'synth', wave: 'sine',
-    note: 'the bare tone — no harmonics above the fundamental' },
+  { id: 'sine', label: 'SINE', short: 'SIN', kind: 'synth', wave: 'sine',
+    note: 'the bare tone - no harmonics above the fundamental' },
   { id: 'triangle', label: 'TRIANGLE', short: 'TRI', kind: 'synth', wave: 'triangle',
-    note: 'odd harmonics, steeply rolled off — soft but present' },
-  { id: 'sawtooth', label: 'SAW',      short: 'SAW', kind: 'synth', wave: 'sawtooth',
-    note: 'every harmonic — the brightest of the four' },
-  { id: 'square',   label: 'SQUARE',   short: 'SQR', kind: 'synth', wave: 'square',
-    note: 'odd harmonics, hollow — reads as a woodwind' },
-
-  { id: 'prophet1', label: 'PROPHET I', short: 'P I', kind: 'real',
-    note: 'the owned Prophet-5 recording, pitched to the carrier — chorus and drift a wavetable cannot carry' },
-
-  { id: 'prophet2', label: 'PROPHET II', short: 'P II', kind: 'material',
-    material: 'prophet2', pending: '2.4.0',
-    note: 'registered and measured — playable once a material may be sealed into a moment' },
-  { id: 'steinway', label: 'STEINWAY LITE', short: 'STW', kind: 'material',
-    material: 'steinway', pending: '2.4.0',
-    note: 'registered and measured — development only until its rights are confirmed' },
+    note: 'odd harmonics, steeply rolled off - soft but present' },
+  { id: 'sawtooth', label: 'SAW', short: 'SAW', kind: 'synth', wave: 'sawtooth',
+    note: 'every harmonic - the brightest of the four' },
+  { id: 'square', label: 'SQUARE', short: 'SQR', kind: 'synth', wave: 'square',
+    note: 'odd harmonics, hollow - reads as a woodwind' },
+  { id: 'prophet1', label: 'PROPHET I', short: 'P I', kind: 'material', material: 'prophet1',
+    note: 'the owned Prophet-5 recording - warm, reedy and narrow' },
+  { id: 'prophet2', label: 'PROPHET II', short: 'P II', kind: 'material', material: 'prophet2',
+    note: 'five measured looping anchors - bright, wide and singing' },
+  { id: 'steinway', label: 'STEINWAY', short: 'STW', kind: 'material', material: 'steinway',
+    note: 'four struck anchors with their physical attack and natural tail' },
 ];
 
-export const playable = () => PLAYED.filter(p => !p.pending);
+export const playable = () => [...PLAYED];
+export const byId = id => PLAYED.find(p => p.id === id) || null;
 
-export const byId = (id) => PLAYED.find(p => p.id === id) || null;
-
-/**
- * What is being played right now, read from the engine rather than remembered.
- * There is no separate stored selection to drift out of sync: the engine's own
- * state IS the selection, so a recipe load or a session recall reports
- * correctly without this module being told.
- */
 export function current(audio) {
+  const selected = byId(audio?.playedInstrument);
+  if (selected) return selected;
+
+  // Conditional legacy reading for v1 sessions before applyRecipe normalises
+  // them into the 2.4 controller.
   if (audio?.prophetReal) return byId('prophet1');
   const wave = audio?.voices?.[0]?.wave ?? 'sine';
   return PLAYED.find(p => p.kind === 'synth' && p.wave === wave) ?? byId('sine');
 }
 
-/**
- * Change the played instrument. The one action — UI, MIDI, hardware and any
- * future plugin surface all come through here.
- *
- * Returns `{ ok, id, reason }` rather than throwing: a controller sending an
- * out-of-range value is a normal event, not an exception.
- */
+export function currentMode(audio) {
+  return Object.values(PLAY_MODES).includes(audio?.playMode)
+    ? audio.playMode : PLAY_MODES.FIELD;
+}
+
 export function set(audio, id) {
   const inst = byId(id);
   if (!inst) return { ok: false, id: null, reason: 'unknown instrument' };
-  if (inst.pending)
-    return { ok: false, id, reason: `${inst.label} arrives at engine ${inst.pending}` };
   if (!audio) return { ok: false, id, reason: 'no engine' };
 
-  if (inst.kind === 'real') {
+  if (typeof audio.setPlayedInstrument === 'function') {
+    audio.setPlayedInstrument(id);
+  } else if (inst.kind === 'synth') {
+    // Compatibility for small consumers and old test doubles.
+    if (audio.prophetReal && typeof audio.setProphetReal === 'function')
+      audio.setProphetReal(false);
+    audio.setVoice?.(0, { wave: inst.wave });
+    audio.playedInstrument = id;
+  } else if (inst.id === 'prophet1' && typeof audio.setProphetReal === 'function') {
     audio.setProphetReal(true);
+    audio.playedInstrument = id;
   } else {
-    // leave the real pad first, or the carrier stays ducked under it
-    if (audio.prophetReal) audio.setProphetReal(false);
-    // a wave-only patch: level, pan, freq and on-ness are the player's, not ours
-    audio.setVoice(0, { wave: inst.wave });
+    return { ok: false, id, reason: 'engine has no playable Material path' };
   }
   return { ok: true, id, reason: null };
 }
 
-/** The collapsed spine reading, at two widths. */
+export function setMode(audio, mode) {
+  if (!Object.values(PLAY_MODES).includes(mode))
+    return { ok: false, mode: null, reason: 'unknown play mode' };
+  if (!audio) return { ok: false, mode, reason: 'no engine' };
+  if (typeof audio.setPlayMode === 'function') audio.setPlayMode(mode);
+  else audio.playMode = mode;
+  return { ok: true, mode, reason: null };
+}
+
 export const labelFor = (inst, compact = false) =>
-  compact ? (inst?.short ?? '—') : (inst?.label ?? '—');
+  compact ? (inst?.short ?? '\u2014') : (inst?.label ?? '\u2014');
+
+export const modeLabel = (mode, compact = false) => {
+  if (mode === PLAY_MODES.SOLO) return 'SOLO';
+  if (mode === PLAY_MODES.CHORDS) return 'CHORDS';
+  return compact ? 'FIELD' : 'WITH FIELD';
+};
+
+export const readoutFor = (inst, mode, compact = false) =>
+  `${labelFor(inst, compact)} \u00b7 ${modeLabel(mode, compact)}`;
+
+export const pendingMaterials = () => [];
+
+export function validateLoopPlayed(clockMode, bars) {
+  if (clockMode !== 'bpm')
+    return { ok: false, bars, reason: 'CLOCK PULSE TO LOOP PLAYED' };
+  if (bars !== 4 && bars !== 8)
+    return { ok: false, bars: null, reason: 'loop length must be 4 or 8 bars' };
+  return { ok: true, bars, reason: null };
+}
+
+const clampMidi = note => Math.max(0, Math.min(127, Math.round(Number(note) || 0)));
+const clampVelocity = velocity => Math.max(0, Math.min(1, Number(velocity) || 0));
 
 /**
- * Which registered materials exist but cannot be played yet, and why. The
- * drawer states this rather than hiding it, so the gap is legible instead of
- * looking like a missing feature.
+ * One performance entry point with atomic ownership of chord voices.
+ *
+ * `owner` is a stable physical input id such as "kbd:q" or "midi:0:60".
+ * Repeated note-ons release the old group before retriggering. Voice pressure is
+ * relieved a complete, oldest key-group at a time, so note-off can never leave
+ * an orphaned chord tone.
  */
-export const pendingMaterials = () =>
-  PLAYED.filter(p => p.pending).map(p => ({
-    ...p, registered: !!MATERIALS[p.material],
+export class PlayController {
+  constructor(audio, {
+    chordOffsets = () => [0],
+    armPlayedLoop = null,
+    voiceCeiling = 24,
+  } = {}) {
+    this.audio = audio;
+    this.chordOffsets = chordOffsets;
+    this.armPlayedLoop = armPlayedLoop;
+    this.voiceCeiling = Math.max(1, voiceCeiling | 0);
+    this.groups = new Map();
+    this.serial = 0;
+    this.selectedLoopBars = 4;
+  }
+
+  current() { return current(this.audio); }
+  mode() { return currentMode(this.audio); }
+
+  setInstrument(id) {
+    this.releaseAll();
+    return set(this.audio, id);
+  }
+
+  setMode(mode) {
+    this.releaseAll();
+    return setMode(this.audio, mode);
+  }
+
+  loopBars(bars) {
+    if (bars !== 4 && bars !== 8)
+      return { ok: false, bars: null, reason: 'loop length must be 4 or 8 bars' };
+    this.selectedLoopBars = bars;
+    return { ok: true, bars, reason: null };
+  }
+
+  armLoop() {
+    if (typeof this.armPlayedLoop !== 'function')
+      return { ok: false, bars: this.selectedLoopBars, reason: 'loop capture unavailable' };
+    return this.armPlayedLoop(this.selectedLoopBars);
+  }
+
+  _offsets() {
+    if (this.mode() !== PLAY_MODES.CHORDS) return [0];
+    const supplied = this.chordOffsets();
+    const values = Array.isArray(supplied)
+      ? supplied.map(Number).filter(Number.isFinite).map(Math.round)
+      : [];
+    return [...new Set(values.length ? values : [0])];
+  }
+
+  _voiceCount() {
+    let n = 0;
+    for (const group of this.groups.values()) n += group.voices.length;
+    return n;
+  }
+
+  _makeRoom(wanted) {
+    while (this.groups.size && this._voiceCount() + wanted > this.voiceCeiling) {
+      const oldest = this.groups.keys().next().value;
+      this.noteOff(oldest);
+    }
+  }
+
+  noteOn(owner, note, velocity = 0.8) {
+    if (!this.audio || typeof this.audio.playedNoteOn !== 'function')
+      return { ok: false, reason: 'played voice engine unavailable', voices: [] };
+
+    const key = String(owner);
+    this.noteOff(key);
+    const offsets = this._offsets();
+    this._makeRoom(offsets.length);
+
+    // A single chord larger than the ceiling is bounded deterministically.
+    const bounded = offsets.slice(0, this.voiceCeiling);
+    const voices = bounded.map((offset, index) => {
+      const voiceId = `${key}:${++this.serial}:${index}`;
+      const midi = clampMidi(Number(note) + offset);
+      this.audio.playedNoteOn(voiceId, midi, clampVelocity(velocity));
+      return { voiceId, midi, offset };
+    });
+    this.groups.set(key, { note: clampMidi(note), voices });
+    return { ok: true, reason: null, voices };
+  }
+
+  noteOff(owner) {
+    const key = String(owner);
+    const group = this.groups.get(key);
+    if (!group) return false;
+    for (const { voiceId } of group.voices) this.audio?.playedNoteOff?.(voiceId);
+    this.groups.delete(key);
+    return true;
+  }
+
+  releaseAll() {
+    for (const key of [...this.groups.keys()]) this.noteOff(key);
+    this.audio?.releasePlayedVoices?.();
+  }
+}
+
+export function materialStatus() {
+  return PLAYED.filter(p => p.kind === 'material').map(p => ({
+    ...p,
+    registered: !!MATERIALS[p.material],
   }));
+}
