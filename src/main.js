@@ -1543,7 +1543,8 @@ function applyRecipe(r) {
   audio.ambienceClear();
   if (Array.isArray(r.ambience))
     for (const a of r.ambience.slice(0, 8))
-      if (a && typeof a.url === 'string' && a.url.startsWith('assets/bank/'))
+      if (a && typeof a.url === 'string' && a.url.startsWith('assets/bank/')
+          && materialAllowed(String(a.id))) // web demo: desktop-only material stays silent
         audio.ambienceAdd(String(a.id), a.url,
           Math.min(1, Math.max(0, Number(a.level) || 0.5)));
   if (Number.isFinite(Number(r.echo)))
@@ -2321,6 +2322,11 @@ window.SOMA = {
     })),
     get: () => ({ instrument: playedCurrent(audio).id, mode: play.mode() }),
     setInstrument: id => {
+      // web demo: an existing-but-excluded instrument's material is not deployed
+      if (webDemoActive()
+          && PLAYED_INSTRUMENTS.some(p => p.id === id)
+          && !webAvailableInstruments(PLAYED_INSTRUMENTS).some(p => p.id === id))
+        return { ok: false, id, reason: 'this instrument lives in the desktop build' };
       const result = play.setInstrument(id);
       if (result.ok) spine.refresh();
       return result;
