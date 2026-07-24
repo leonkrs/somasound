@@ -40,7 +40,6 @@ static NSDictionary<NSString *, NSString *> *MimeByExt(void) {
       @"svg": @"image/svg+xml", @"ico": @"image/x-icon", @"ogg": @"audio/ogg",
       @"mp3": @"audio/mpeg", @"wav": @"audio/wav", @"m4a": @"audio/mp4",
       @"wasm": @"application/wasm", @"woff2": @"font/woff2", @"woff": @"font/woff",
-      @"task": @"application/octet-stream", @"soma": @"application/x-soma",
     };
   });
   return m;
@@ -65,7 +64,14 @@ static NSDictionary<NSString *, NSString *> *MimeByExt(void) {
     [task didFinish];
     return;
   }
-  NSString *mime = MimeByExt()[filePath.pathExtension.lowercaseString] ?: @"application/octet-stream";
+  // Mirror the packaged app's serving: tauri-utils sniffs content magic first
+  // (wasm → application/wasm), then falls back by extension, and unknown
+  // extensions fall back to text/html — reproduce that worst case faithfully.
+  NSString *mime = MimeByExt()[filePath.pathExtension.lowercaseString];
+  if (!mime) {
+    if (data.length >= 4 && memcmp(data.bytes, "\0asm", 4) == 0) mime = @"application/wasm";
+    else mime = @"text/html";
+  }
   NSHTTPURLResponse *resp = [[NSHTTPURLResponse alloc] initWithURL:url statusCode:200
       HTTPVersion:@"HTTP/1.1"
       headerFields:@{@"Content-Type": mime,
