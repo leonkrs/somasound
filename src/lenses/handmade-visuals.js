@@ -104,7 +104,9 @@ function drawSensorOnset(ctx, w, h, status, hasHand, t) {
   const idle = status === 'IDLE';
   const calibrating = status === 'CALIBRATING';
   const searching = observing && !hasHand;
-  const closed = status === 'UNAVAILABLE' || status === 'CAMERA CLOSED';
+  // every stage-specific failure closes the iris and names its stage
+  const closed = !idle && !calibrating && !observing
+    && /FAILED|CLOSED|ENDED|UNAVAILABLE/.test(status);
   ctx.fillStyle = wash(PIG.void, (idle || closed) ? 0.6 : 0.32);
   ctx.fillRect(0, 0, w, h);
   const cx = w / 2, cy = h * 0.44;
@@ -126,16 +128,46 @@ function drawSensorOnset(ctx, w, h, status, hasHand, t) {
     line(ctx, cx - R * 0.4, cy, cx + R * 0.4, cy, PIG.copper, 0.5);
     line(ctx, cx, cy - R * 0.4, cx, cy + R * 0.4, PIG.copper, 0.5);
   }
+  // a failure names its exact stage — the code IS the title
+  const stageCode = closed && status !== 'UNAVAILABLE' && status !== 'CAMERA CLOSED';
   const title = idle ? 'OPEN THE HAND SENSOR'
     : calibrating ? 'OPENING THE LENS'
     : searching ? 'PRESENT YOUR HAND'
-    : status === 'UNAVAILABLE' ? 'NO CAMERA ON THIS DEVICE' : 'THE SENSOR IS CLOSED';
-  text(ctx, title, cx, cy + R + 36, PIG.ivory, 0.92, 'center', BIG_FONT);
+    : status === 'UNAVAILABLE' ? 'NO CAMERA ON THIS DEVICE'
+    : stageCode ? status : 'THE SENSOR IS CLOSED';
+  text(ctx, title, cx, cy + R + 36, PIG.ivory, 0.92, 'center',
+    stageCode ? fitFont(ctx, title, w - 48) : BIG_FONT);
   const sub = idle ? 'A LOCAL SENSOR · FRAMES NEVER LEAVE THIS MACHINE · TAP TO OPEN'
     : calibrating ? 'THE CAMERA STAYS ON THIS DEVICE'
     : searching ? 'HOLD A HAND IN VIEW — △ TUTOR TEACHES THE GRAMMAR'
     : closed ? 'TAP TO TRY AGAIN' : '';
   text(ctx, sub, cx, cy + R + 54, PIG.ash, 0.62, 'center');
+  if (closed) {
+    // COPY DIAGNOSTIC — the restrained action an external tester can reach
+    // without developer tools; drawn only while the sensor is failed
+    const r = diagButtonRect(w, h);
+    ctx.fillStyle = wash(PIG.void, 0.85);
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.strokeStyle = wash(PIG.ash, 0.5);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(r.x, r.y, r.w, r.h);
+    text(ctx, '⎘ COPY DIAGNOSTIC', r.x + r.w / 2, r.y + 15, PIG.ivoryDim, 0.85,
+      'center', '10px monospace');
+  }
+  if (closed && status !== 'UNAVAILABLE' && status !== 'CAMERA CLOSED') {
+    // the exact failed stage, in the sensor's own voice — what the external
+    // tester reads aloud (or copies) instead of opening developer tools
+    text(ctx, status, cx, cy + R + 72, PIG.copper, 0.85, 'center');
+  }
+  if (closed) {
+    const r = diagButtonRect(w, h);
+    ctx.fillStyle = wash(PIG.void, 0.85);
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.strokeStyle = wash(PIG.ash, 0.5);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(r.x, r.y, r.w, r.h);
+    text(ctx, 'COPY DIAGNOSTIC', r.x + r.w / 2, r.y + 15, PIG.ivoryDim, 0.85, 'center', '10px monospace');
+  }
   if (idle) {
     const verbs = 'HOME HOLDS · ENTER SELECTS · MOVE PLAYS · PINCH SHAPES';
     const manual = '△ TUTOR DEMONSTRATES · ⌗ CODEX IS THE MANUAL';
@@ -434,6 +466,13 @@ function footer(ctx, w, h, protocol, status, detail) {
 export function codexButtonRect(w) {
   const bw = 96, bh = 22, pad = 14;
   return { x: w - bw - pad, y: 12, w: bw, h: bh };
+}
+
+// COPY DIAGNOSTIC — under the closed iris, only drawn in a failure state
+export function diagButtonRect(w, h) {
+  const bw = 150, bh = 22;
+  const cy = h * 0.44, R = Math.min(w, h) * 0.13;
+  return { x: w / 2 - bw / 2, y: cy + R + 84, w: bw, h: bh };
 }
 
 function drawCodexTab(ctx, w, open) {
