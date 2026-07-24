@@ -117,7 +117,11 @@
         if (frames === 1) note('FIRST FRAME CALLBACK', { mode });
         try {
           const before = performance.now();
+          // heartbeat the first few calls: a crash INSIDE detectForVideo then
+          // leaves "BEFORE DETECT n" as the last line, not a silent gap
+          if (inferences < 5) note('BEFORE DETECT', { n: inferences + 1 });
           const result = landmarker.detectForVideo(video, now ?? performance.now());
+          if (inferences < 5) note('AFTER DETECT', { n: inferences + 1 });
           if (inferences === 0) note('FIRST INFERENCE COMPLETED', { ms: Math.round(performance.now() - before) });
           inferences++;
           if (result?.landmarks?.length) handsSeen++;

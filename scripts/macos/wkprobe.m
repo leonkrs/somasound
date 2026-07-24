@@ -167,6 +167,15 @@ static NSDictionary<NSString *, NSString *> *MimeByExt(void) {
   }];
 }
 
+// A silent stall and a dead page look identical from the outside — this
+// callback names the difference. Exit 3 = the WebContent process terminated
+// (wasm/GPU crash class), distinct from the watchdog's exit 2.
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
+  printf("{\"type\":\"webcontent-terminated\"}\n");
+  fflush(stdout);
+  exit(3);
+}
+
 - (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation
       withError:(NSError *)error {
   printf("{\"type\":\"fatal\",\"where\":\"navigation\",\"error\":\"%s\"}\n",
