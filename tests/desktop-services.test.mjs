@@ -137,3 +137,17 @@ test('recovery decisions distinguish stale, clean-newer and unclean state', () =
   assert.equal(recoveryDecision(candidate, 100, true), 'offer-newer');
   assert.equal(recoveryDecision(candidate, 100, false), 'offer-unclean');
 });
+
+test('starting a session preserves the stored recovery candidate', async () => {
+  const store = new Map();
+  const storage = {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: key => store.delete(key),
+  };
+  const { RecoveryService, RECOVERY_KEY } = await import('../src/recovery.js');
+  storage.setItem(RECOVERY_KEY, JSON.stringify({ modified: 200, title: 'HELD FIELD' }));
+  const service = new RecoveryService({ capture: () => ({}), storage });
+  service.startSession(); // marks the session open — the candidate must survive
+  assert.equal(JSON.parse(storage.getItem(RECOVERY_KEY)).title, 'HELD FIELD');
+});

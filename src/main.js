@@ -1273,10 +1273,12 @@ window.addEventListener('drop', async e => {
 
 // ---------- keyboard: operators use keys ----------
 // the bottom drawers must be dismissable at a moment, not only via their own
-// button — Escape closes whichever is open (bank, recovery, plate, save form).
+// button — Escape closes whichever is open (bank, plate, save form). The
+// recovery panel is deliberately NOT here: PREVIOUS FIELD FOUND is a decision,
+// and Escape must neither discard it silently nor choose START FRESH.
 function closeAnyDrawer() {
   let closed = false;
-  for (const id of ['bank-drawer', 'recovery-drawer', 'plate-drawer', 'session-drawer']) {
+  for (const id of ['bank-drawer', 'plate-drawer', 'session-drawer']) {
     const d = document.getElementById(id);
     if (d && !d.hidden) { d.hidden = true; closed = true; }
   }
@@ -1284,12 +1286,30 @@ function closeAnyDrawer() {
   return closed;
 }
 
+// THE SAFE BACK — one internal step out, never browser history, never a
+// reload, never the field: topmost layer first (the active lens gets first
+// refusal — HANDMADE steps its own overlays, stations and fullscreen), then
+// open drawers, then CHAMBER/OBSERVE back to the bench, then a catalogue
+// session surface back one layer. When nothing applies, it does nothing.
+function safeBack() {
+  const fakeEscape = { code: 'Escape', key: 'Escape', preventDefault: () => {} };
+  if (LENSES[active].onKey?.(fakeEscape)) return true;
+  if (closeAnyDrawer()) return true;
+  if (inChamber) { exitChamber(); return true; }
+  if (mode === 'session') { exitSession(); return true; }
+  return false;
+}
+
 window.addEventListener('keydown', e => {
   if (e.target.matches?.('input, textarea, select, [contenteditable]')) return;
+  // Command+[ — the macOS step-out chord, same safe action as Escape
+  if (e.metaKey && e.key === '[') {
+    if (safeBack()) { e.preventDefault(); }
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (LENSES[active].onKey?.(e)) { e.preventDefault(); return; }
-  if (e.key === 'Escape' && closeAnyDrawer()) { e.preventDefault(); return; }
-  if (e.key === 'Escape' && inChamber) { e.preventDefault(); exitChamber(); return; }
-  if (e.key === 'Escape' && mode === 'session') { e.preventDefault(); exitSession(); return; }
+  if (e.key === 'Escape' && safeBack()) { e.preventDefault(); return; }
   // SPACE (engage) and every lens remain available inside a catalogue field.
   if (e.code === 'Space') { e.preventDefault(); toggleEngage(); return; }
   // OBSERVE holds one surface for an audience; shaping stays on its quiet bar.
@@ -1672,7 +1692,7 @@ document.getElementById('recovery-restore').addEventListener('click', () => {
     applyRecipe(recoveryCandidate.document.state);
     documentService.markDirty();
     document.getElementById('recovery-drawer').hidden = true;
-    showDesktopStatus('RECOVERY RESTORED', 'ok');
+    showDesktopStatus('FIELD RESUMED', 'ok');
   } catch (error) {
     document.getElementById('recovery-status').textContent =
       normaliseNativeError(error, 'Recovery could not be restored.').message;
@@ -1680,7 +1700,8 @@ document.getElementById('recovery-restore').addEventListener('click', () => {
 });
 document.getElementById('recovery-dismiss').addEventListener('click', () => {
   document.getElementById('recovery-drawer').hidden = true;
-  recoveryCandidate = null;
+  recoveryCandidate = null; // the stored candidate itself is left untouched
+  showDesktopStatus('STARTING FRESH', 'info');
 });
 
 void initialiseDocumentLifecycle();
@@ -2178,6 +2199,7 @@ function drawScope() {
 // modules booted — flag it (so the fallback timer stands down) and dismiss
 // the not-served warning
 window.__somatoneBooted = true;
+document.getElementById('boot-plate')?.remove(); // operational — the plate leaves at once
 document.getElementById('boot-warning')?.remove();
 
 // ---------- the bench remembers ----------

@@ -51,6 +51,23 @@
     </div>
   </div>
 </div>
+<!-- A restrained boot plate: appears only if the instrument is still not
+     operational after ~400 ms, and main.js removes it the moment boot
+     completes. No progress bar, no animation, no minimum display time. -->
+<div id="boot-plate" style="position:fixed;inset:0;z-index:98;background:#141218;color:#e6e1d3;font-family:'IBM Plex Mono',monospace;display:none;align-items:center;justify-content:center;text-align:center;">
+  <div style="font-size:13px;line-height:2.4;">
+    <div style="letter-spacing:0.4em;text-indent:0.4em;font-size:22px;">SOMA</div>
+    <div style="color:#a39e91;letter-spacing:0.2em;font-size:11px;">LOADING THE INSTRUMENT…</div>
+  </div>
+</div>
+<script>
+  (function () {
+    setTimeout(function () {
+      var plate = document.getElementById('boot-plate');
+      if (plate && !window.__somatoneBooted) plate.style.display = 'flex';
+    }, 400);
+  })();
+</script>
 <script>
   // Reveal the not-served notice ONLY on a genuine boot failure — never on a
   // normal served load (main.js sets __somatoneBooted then removes the node).
@@ -307,11 +324,11 @@
 
 <div id='recovery-drawer' hidden>
   <div class='plate-panel'>
-    <div class='ctl-section-label'>RECOVERED FIELD</div>
-    <p class='annotation'>A newer local recovery was found. Restore it before continuing?</p>
+    <div class='ctl-section-label'>PREVIOUS FIELD FOUND</div>
+    <p class='annotation'>A more recent local session is available.</p>
     <div class='plate-actions'>
-      <button id='recovery-restore' class='plate-btn confirm'>RESTORE</button>
-      <button id='recovery-dismiss' class='plate-btn'>DISMISS</button>
+      <button id='recovery-restore' class='plate-btn confirm'>RESUME FIELD</button>
+      <button id='recovery-dismiss' class='plate-btn'>START FRESH</button>
     </div>
     <div id='recovery-status' class='annotation'></div>
   </div>
